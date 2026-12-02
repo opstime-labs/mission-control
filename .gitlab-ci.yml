@@ -363,7 +363,12 @@ stage_6_verify_and_recover:
     - echo "=== [STAGE 6] POLLING INGRESS ENDPOINT:${HEALTH_URL} ==="
     - |
       if curl --fail --retry 5 --retry-delay 2 --max-time 5 "${HEALTH_URL}"; then
-        echo "SUCCESS: Primary ingress probe verified."
+        echo "SUCCESS: Target ingress healthy on primary slot."
+
+        echo "--> [DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
+        docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
+          zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" -I
+
         exit 0
       fi
 
