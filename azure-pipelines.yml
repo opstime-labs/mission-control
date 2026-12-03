@@ -38,7 +38,7 @@ parameters:
   - name: ENABLE_TRIVY_SCAN
     displayName: 'Enforce Trivy Container Security Gate (Breaks on HIGH/CRITICAL)'
     type: boolean
-    default: false
+    default: true
   - name: ENABLE_RAW_RELEASE_PUBLISH
     displayName: 'Publish Raw Binary Archive (.tar.gz + SHA256) to Nexus'
     type: boolean
