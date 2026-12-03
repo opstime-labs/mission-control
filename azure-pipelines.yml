@@ -524,10 +524,17 @@ stages:
               if curl --fail --retry 5 --retry-delay 2 --max-time 5 "${HEALTH_URL}"; then
                 echo "SUCCESS: Primary ingress probe verified."
 
-                echo "[DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
-                docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
-                  zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" -I
-                  
+                echo "--> [DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
+                mkdir -p "$(Build.SourcesDirectory)/dast-reports"
+                chmod 777 "$(Build.SourcesDirectory)/dast-reports"
+                docker run --rm --network host \
+                  -v "$(Build.SourcesDirectory)/dast-reports:/zap/wrk:rw" \
+                  ghcr.io/zaproxy/zaproxy:stable \
+                  zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" \
+                  -r zap-baseline-report.html \
+                  -J zap-baseline-report.json \
+                  -I
+
                 exit 0
               fi
 
@@ -590,6 +597,13 @@ stages:
               VAULT_PASS: $(ANSIBLE_VAULT_PASSWORD)
               JIRA_USER: $(JIRA_USER)
               JIRA_TOKEN: $(JIRA_TOKEN)
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: '$(Build.SourcesDirectory)/dast-reports'
+              artifact: 'dast-reports'
+              publishLocation: 'pipeline'
+            displayName: 'Publish ZAP DAST Report'
 
   # =========================================================================
   # AUDIT SUMMARY: FINAL JIRA RECORDING

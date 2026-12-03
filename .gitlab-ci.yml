@@ -366,8 +366,15 @@ stage_6_verify_and_recover:
         echo "SUCCESS: Target ingress healthy on primary slot."
 
         echo "--> [DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
-        docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
-          zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" -I
+        mkdir -p "${CI_PROJECT_DIR}/dast-reports"
+        chmod 777 "${CI_PROJECT_DIR}/dast-reports"
+        docker run --rm --network host \
+          -v "${CI_PROJECT_DIR}/dast-reports:/zap/wrk:rw" \
+          ghcr.io/zaproxy/zaproxy:stable \
+          zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" \
+          -r zap-baseline-report.html \
+          -J zap-baseline-report.json \
+          -I
 
         exit 0
       fi
@@ -405,3 +412,8 @@ stage_6_verify_and_recover:
       fi
       echo "CRITICAL: Automated rollback failed or fallback slot unhealthy!" >&2
       exit 1
+  artifacts:
+  when: always
+  paths:
+    - dast-reports/
+  expire_in: 30 days

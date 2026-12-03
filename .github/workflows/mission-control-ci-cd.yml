@@ -512,9 +512,16 @@ jobs:
           curl --fail --retry 5 --retry-delay 2 --max-time 5 "${HEALTH_URL}"
           echo "SUCCESS: Primary ingress probe verified."
 
-          echo "[DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
-          docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
-          zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" -I
+          echo "--> [DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
+          mkdir -p "${GITHUB_WORKSPACE}/dast-reports"
+          chmod 777 "${GITHUB_WORKSPACE}/dast-reports"
+          docker run --rm --network host \
+            -v "${GITHUB_WORKSPACE}/dast-reports:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" \
+            -r zap-baseline-report.html \
+            -J zap-baseline-report.json \
+            -I
 
       # PHASE 1 RECOVERY: Automated Ansible Rollback
       - name: Phase 1 Recovery (Rollback to Previous Slot)
@@ -593,6 +600,13 @@ jobs:
 
           echo "::error::CRITICAL DOUBLE FAULT: Both deployment slots failed. SIL node locked in 503 Fail-Safe mode for forensic analysis."
           exit 1
+      - name: Publish ZAP DAST Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-reports
+          path: dast-reports/
+          retention-days: 30
 
   # =========================================================================
   # AUDIT SUMMARY & NOTIFICATION (Post Execution)
