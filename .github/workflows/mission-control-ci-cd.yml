@@ -512,6 +512,10 @@ jobs:
           curl --fail --retry 5 --retry-delay 2 --max-time 5 "${HEALTH_URL}"
           echo "SUCCESS: Primary ingress probe verified."
 
+          echo "[DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
+          docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
+          zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" -I
+
       # PHASE 1 RECOVERY: Automated Ansible Rollback
       - name: Phase 1 Recovery (Rollback to Previous Slot)
         if: steps.probe.outcome == 'failure'
