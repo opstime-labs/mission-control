@@ -2,7 +2,6 @@
 # ==============================================================================
 # MISSION-CONTROL AUTONOMOUS LOCAL SIL NODE WATCHDOG
 # Target Node: Raspberry Pi 400 (Debian ARM64 SIL Target)
-# Mandate: Leonardo DRS (Kanata) - C#/.NET Mission Systems[cite: 10, 11]
 # Standard: IEEE 828 Configuration Management & Autonomous Survival[cite: 10, 11]
 # ==============================================================================
 set -euo pipefail

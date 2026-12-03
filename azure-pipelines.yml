@@ -1,8 +1,7 @@
 # =============================================================================
 # AZURE DEVOPS DELIVERY PIPELINE: MISSIONCONTROL
-# Client Context: Leonardo DRS Systems Integration Lab (SIL) Emulation
 # Standard: IEEE 828-2012 Configuration Management & Controlled Goods (CGP)
-# Self-Hosted Agent Pool: Homelab Ubuntu Mini PC (10.0.0.182)
+# Self-Hosted Agent Pool: Homelab Ubuntu Mini PC
 # =============================================================================
 
 name: $(Date:yyyyMMdd)$(Rev:.r)-$(Build.SourceBranchName)
