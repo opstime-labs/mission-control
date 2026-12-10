@@ -1,3 +1,4 @@
+def hostWorkspace = ''
 pipeline {
     agent any
 
@@ -193,7 +194,7 @@ pipeline {
                         script: "docker inspect jenkins-controller --format '{{ range .Mounts }}{{ if eq .Destination \"/var/jenkins_home\" }}{{ .Source }}{{ end }}{{ end }}'",
                         returnStdout: true
                     ).trim()
-                    def hostWorkspace = WORKSPACE.replace('/var/jenkins_home', jenkinsHomeHost)
+                    hostWorkspace = WORKSPACE.replace('/var/jenkins_home', jenkinsHomeHost)
 
                     withCredentials([
                         string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN'),
