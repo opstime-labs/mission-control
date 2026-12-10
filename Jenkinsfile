@@ -347,6 +347,7 @@ pipeline {
                             # 1. Build local container image for vulnerability gating
                             echo "--> Building candidate container with Chiseled runtime..."
                             docker buildx build \
+                              --pull \
                               --load \
                               --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
                               --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
@@ -374,6 +375,7 @@ pipeline {
 
                                 echo "--> Building & publishing multi-arch release images (amd64 + arm64)..."
                                 docker buildx build \
+                                  --pull \
                                   --platform linux/amd64,linux/arm64 \
                                   --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
                                   --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
