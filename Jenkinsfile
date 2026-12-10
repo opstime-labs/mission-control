@@ -359,8 +359,10 @@ pipeline {
                                 echo "--> [V&V Security Gate] Scanning candidate container via Trivy (--exit-code 1)..."
                                 docker run --rm \
                                   -v /var/run/docker.sock:/var/run/docker.sock \
+                                  -v "${hostWorkspace}:/workspace:ro" \
+                                  -w /workspace \
                                   aquasec/trivy:latest image \
-                                  --ignorefile .trivyignore.yaml \
+                                  --ignorefile /workspace/.trivyignore.yaml \
                                   --severity HIGH,CRITICAL \
                                   --scanners vuln,secret \
                                   --exit-code 1 \
