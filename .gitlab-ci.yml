@@ -246,7 +246,17 @@ stage_4_container_gate:
     - |
       if [ "$[[ inputs.ENABLE_TRIVY_SCAN ]]" = "true" ]; then
         echo "--> [V&V Security Gate] Executing Aquasec Trivy scan (--exit-code 1)..."
-        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --ignorefile .trivyignore.yaml --severity HIGH,CRITICAL --scanners vuln,secret --exit-code 1 --format table "${LOCAL_SCAN_TAG}"
+        docker run --rm \
+        -v /var/run/docker.sock:/var/run/docker.sock \
+        -v "${CI_PROJECT_DIR}:/workspace:ro" \
+        -w /workspace \
+        aquasec/trivy:0.77.0 image \
+        --ignorefile /workspace/.trivyignore.yaml \
+        --severity HIGH,CRITICAL \
+        --scanners vuln,secret \
+        --exit-code 1 \
+        --format table \
+        "${LOCAL_SCAN_TAG}"
       fi
     - docker rmi "${LOCAL_SCAN_TAG}" 2>/dev/null || true
     - |

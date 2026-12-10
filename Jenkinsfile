@@ -362,7 +362,7 @@ pipeline {
                                   -v /var/run/docker.sock:/var/run/docker.sock \
                                   -v "${hostWorkspace}:/workspace:ro" \
                                   -w /workspace \
-                                  aquasec/trivy:latest image \
+                                  aquasec/trivy:0.77.0 image \
                                   --ignorefile /workspace/.trivyignore.yaml \
                                   --severity HIGH,CRITICAL \
                                   --scanners vuln,secret \
