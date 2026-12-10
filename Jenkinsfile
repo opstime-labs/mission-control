@@ -199,6 +199,7 @@ pipeline {
                     withCredentials([
                         string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN'),
                         string(credentialsId: 'nuget-source-url', variable: 'NUGET_SOURCE_URL'),
+                        string(credentialsId: 'homelab-dns-flags', variable: 'HOMELAB_DNS_FLAGS'),
                         usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')
                     ]) {
                         // triple-double-quoted block: Pass Groovy host references, escape container runtime bash variables
@@ -222,6 +223,7 @@ pipeline {
                               -e ContinuousIntegrationBuild=true \
                               -e SONAR_TOKEN="\${SONAR_TOKEN}" \
                               -e NUGET_SOURCE_URL="\${NUGET_SOURCE_URL}" \
+                              \${HOMELAB_DNS_FLAGS} \
                               "${env.DOTNET_BUILDER_IMAGE}" \
                               bash -c '
                                 set -euo pipefail
@@ -349,6 +351,9 @@ pipeline {
                     ]) {
                         sh """
                             set -euo pipefail
+                            
+                            # Configure Docker Buildx for multi-architecture builds
+                            docker buildx use jenkins-builder
 
                             # 1. Build local container image for vulnerability gating
                             echo "--> Building candidate container with Chiseled runtime..."
@@ -488,7 +493,8 @@ pipeline {
             steps {
                 withCredentials([
                     sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE'),
-                    file(credentialsId: 'ansible-vault-password-file', variable: 'VAULT_KEY_FILE')
+                    file(credentialsId: 'ansible-vault-password-file', variable: 'VAULT_KEY_FILE'),
+                    string(credentialsId: 'homelab-dns-flags', variable: 'HOMELAB_DNS_FLAGS'),
                 ]) {
                     // Double-quoted outer sh to cleanly interpolate Groovy path variables, using strict Bash variables internally
                     sh """
@@ -516,6 +522,7 @@ pipeline {
                           -v "\${HOST_WORKSPACE}:/workspace" \
                           -e ANSIBLE_HOST_KEY_CHECKING=False \
                           -w /workspace \
+                          \${HOMELAB_DNS_FLAGS} \
                           alpine/ansible:latest \
                           ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
                             --private-key "/workspace/\${KEY_TMP#./}" \
