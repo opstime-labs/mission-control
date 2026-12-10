@@ -1,0 +1,4 @@
+vulnerabilities:
+  - id: CVE-2026-136270
+    expired_at: 2026-12-24
+    statement: Upstream mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled awaiting libc6 2.39-0ubuntu8.13 rebuild; OUTPUT_CHARSET not exposed.
