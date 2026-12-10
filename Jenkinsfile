@@ -57,8 +57,8 @@ pipeline {
         // =========================================================================
         string(
             name: 'DEPLOY_TARGET_HOST',
-            defaultValue: '10.0.0.163',
-            description: 'Physical IP or FQDN of the target SIL node (e.g., 10.0.0.163 or rpi-400.homelab.local)'
+            defaultValue: 'sil-target.homelab.local',
+            description: 'Physical IP or FQDN of the target SIL node (e.g., sil-target.homelab.local)'
         )
         string(
             name: 'INGRESS_PORT',
@@ -67,12 +67,12 @@ pipeline {
         )
         string(
             name: 'SONAR_HOST_URL',
-            defaultValue: 'http://10.0.0.182:9000',
+            defaultValue: 'http://nexus.homelab.local:9000',
             description: 'Internal SonarQube static code analysis server endpoint'
         )
         string(
             name: 'NEXUS_RAW_HOST_URL',
-            defaultValue: 'http://10.0.0.182:8081/repository/raw-hosted',
+            defaultValue: 'http://nexus.homelab.local:8081/repository/raw-hosted',
             description: 'Internal Nexus raw release artifacts base URL'
         )
         string(
@@ -107,9 +107,9 @@ pipeline {
         // -------------------------------------------------------------------------
         REGISTRY_HOST                     = 'nexus.homelab.local:8082'
         IMAGE_NAME                        = 'mission-control/sensor-gateway'
-        NEXUS_RAW_BASE                    = "${params.NEXUS_RAW_HOST_URL ?: 'http://10.0.0.182:8081/repository/raw-hosted'}"
+        NEXUS_RAW_BASE                    = "${params.NEXUS_RAW_HOST_URL ?: 'http://nexus.homelab.local:8081/repository/raw-hosted'}"
         DOTNET_BUILDER_IMAGE              = 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2'
-        SONAR_HOST_URL                    = "${params.SONAR_HOST_URL ?: 'http://10.0.0.182:9000'}"
+        SONAR_HOST_URL                    = "${params.SONAR_HOST_URL ?: 'http://nexus.homelab.local:9000'}"
         SONAR_PROJECT_KEY                 = 'mission-control-api'
         JIRA_API_URL                      = "${params.JIRA_ISSUE_API_ENDPOINT ?: 'https://cp4learning.atlassian.net/rest/api/2/issue'}"
 
@@ -118,7 +118,7 @@ pipeline {
         // -------------------------------------------------------------------------
         DEPLOY_SIL_AGENT_NAME             = 'sil-agent-01'
         DEPLOY_HOST_USER                  = 'deployer'
-        DEPLOY_HOST_IP                    = "${params.DEPLOY_TARGET_HOST ?: '10.0.0.163'}"
+        DEPLOY_HOST_IP                    = "${params.DEPLOY_TARGET_HOST ?: 'sil-target.homelab.local'}"
         DEPLOY_HOST_SSH                   = "${env.DEPLOY_HOST_USER}@${env.DEPLOY_HOST_IP}"
         HEALTH_CHECK_URL                  = "http://${env.DEPLOY_HOST_IP}:${params.INGRESS_PORT ?: '8085'}${params.HEALTH_CHECK_ENDPOINT ?: '/health'}"
         LOCAL_SCAN_TAG                    = "mission-control/sensor-gateway:scan-${BUILD_NUMBER}"
@@ -197,9 +197,10 @@ pipeline {
 
                     withCredentials([
                         string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN'),
+                        string(credentialsId: 'nuget-source-url', variable: 'NUGET_SOURCE_URL'),
                         usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')
                     ]) {
-                        // Double-quoted block: Pass Groovy host references, escape container runtime bash variables
+                        // triple-double-quoted block: Pass Groovy host references, escape container runtime bash variables
                         sh """
                             set -euo pipefail
 
@@ -219,6 +220,7 @@ pipeline {
                               -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
                               -e ContinuousIntegrationBuild=true \
                               -e SONAR_TOKEN="\${SONAR_TOKEN}" \
+                              -e NUGET_SOURCE_URL="\${NUGET_SOURCE_URL}" \
                               "${env.DOTNET_BUILDER_IMAGE}" \
                               bash -c '
                                 set -euo pipefail
@@ -340,16 +342,20 @@ pipeline {
             }
             steps {
                 script {
-                    withCredentials([usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
+                    withCredentials([
+                        usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS'),
+                        string(credentialsId: 'nuget-source-url', variable: 'NUGET_SOURCE_URL')
+                    ]) {
                         sh """
                             set -euo pipefail
 
                             # 1. Build local container image for vulnerability gating
                             echo "--> Building candidate container with Chiseled runtime..."
-                            docker buildx build \
+                            docker buildx build \                              
                               --load \
                               --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
                               --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
+                              --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
                               -t "${env.LOCAL_SCAN_TAG}" \
                               -f Dockerfile .
 
@@ -377,6 +383,7 @@ pipeline {
                                   --platform linux/amd64,linux/arm64 \
                                   --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
                                   --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
+                                  --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
                                   -t "${env.REGISTRY_HOST}/${env.IMAGE_NAME}:${env.TARGET_RELEASE_TAG}" \
                                   -t "${env.REGISTRY_HOST}/${env.IMAGE_NAME}:latest" \
                                   --push \

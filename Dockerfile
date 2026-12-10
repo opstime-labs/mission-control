@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 # Stage 1: Build & Publish via .NET 10 SDK
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 WORKDIR /src
@@ -10,13 +12,17 @@ COPY Directory.Build.props nuget.config ./
 COPY src/MissionControl.Api/MissionControl.Api.csproj src/MissionControl.Api/
 COPY src/MissionControl.Api/packages.lock.json src/MissionControl.Api/
 
-RUN dotnet restore src/MissionControl.Api/MissionControl.Api.csproj \
+# Mount the Nexus URL as a BuildKit secret only for the restore step
+RUN --mount=type=secret,id=nuget_source_url \
+    export NUGET_SOURCE_URL="$(cat /run/secrets/nuget_source_url 2>/dev/null || echo 'https://api.nuget.org/v3/index.json')" && \
+    dotnet restore "MissionControl.Api/MissionControl.Api.csproj" \
     --configfile nuget.config \
     --locked-mode
 
 COPY src/native/ src/native/
 COPY src/MissionControl.Api/ src/MissionControl.Api/
 WORKDIR /src/src/MissionControl.Api
+
 RUN dotnet publish MissionControl.Api.csproj \
     -c Release \
     --no-restore \

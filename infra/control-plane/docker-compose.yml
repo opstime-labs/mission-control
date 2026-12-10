@@ -89,21 +89,23 @@ services:
 
   # ----------------------------------------------------------------------------
   # 4. CI/CD ORCHESTRATION TIER: Jenkins (Docker-out-of-Docker)
+  # Command: docker compose up -d jenkins
   # ----------------------------------------------------------------------------
   jenkins:
-    image: jenkins/jenkins:lts-jdk17
+    image: jenkins/jenkins:2.580.3-lts-jdk21
     container_name: jenkins-controller
-    restart: always
-    user: "1000:998"   # Maps to host UID (chand) and Docker GID (998)
-    environment:
-      - JAVA_OPTS=-Djenkins.install.runSetupWizard=false -Dorg.apache.commons.jelly.tags.core.UseDynamicProperties=true
+    restart: unless-stopped
+    user: "1000:1000"
+    group_add:
+      - "${DOCKER_GID:-998}" # Matches: --group-add $(getent group docker | awk -F: '{print $3}')
     ports:
       - "8080:8080"   # Jenkins Web UI & Webhook Receiver
       - "50000:50000" # JNLP Agent Connector Port
     volumes:
-      - /var/jenkins_home:/var/jenkins_home
+      - ${HOME}/jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
       - /usr/bin/docker:/usr/bin/docker:ro
+      - /usr/libexec/docker/cli-plugins:/usr/libexec/docker/cli-plugins:ro
     networks:
       defence-control-plane:
         ipv4_address: 172.28.0.30
@@ -113,3 +115,4 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
+  
