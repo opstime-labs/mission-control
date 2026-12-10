@@ -1,3 +1,4 @@
+def hostWorkspace = ''
 pipeline {
     agent any
 
@@ -193,7 +194,7 @@ pipeline {
                         script: "docker inspect jenkins-controller --format '{{ range .Mounts }}{{ if eq .Destination \"/var/jenkins_home\" }}{{ .Source }}{{ end }}{{ end }}'",
                         returnStdout: true
                     ).trim()
-                    def hostWorkspace = WORKSPACE.replace('/var/jenkins_home', jenkinsHomeHost)
+                    hostWorkspace = WORKSPACE.replace('/var/jenkins_home', jenkinsHomeHost)
 
                     withCredentials([
                         string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN'),
@@ -351,7 +352,8 @@ pipeline {
 
                             # 1. Build local container image for vulnerability gating
                             echo "--> Building candidate container with Chiseled runtime..."
-                            docker buildx build \                              
+                            docker buildx build \
+                              --pull \
                               --load \
                               --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
                               --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
@@ -364,7 +366,10 @@ pipeline {
                                 echo "--> [V&V Security Gate] Scanning candidate container via Trivy (--exit-code 1)..."
                                 docker run --rm \
                                   -v /var/run/docker.sock:/var/run/docker.sock \
-                                  aquasec/trivy:latest image \
+                                  -v "${hostWorkspace}:/workspace:ro" \
+                                  -w /workspace \
+                                  aquasec/trivy:0.77.0 image \
+                                  --ignorefile /workspace/.trivyignore.yaml \
                                   --severity HIGH,CRITICAL \
                                   --scanners vuln,secret \
                                   --exit-code 1 \
@@ -380,6 +385,7 @@ pipeline {
 
                                 echo "--> Building & publishing multi-arch release images (amd64 + arm64)..."
                                 docker buildx build \
+                                  --pull \
                                   --platform linux/amd64,linux/arm64 \
                                   --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
                                   --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
