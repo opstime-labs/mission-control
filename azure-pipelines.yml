@@ -497,7 +497,7 @@ stages:
                     docker run --rm \
                       --network host \
                       -v "$(Build.SourcesDirectory):/workspace" \
-                      -e ANSIBLE_HOST_KEY_CHECKING=False \          
+                      -e ANSIBLE_HOST_KEY_CHECKING=False \
                       -w /workspace \
                       alpine/ansible:latest \
                       ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
