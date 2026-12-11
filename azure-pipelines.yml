@@ -58,7 +58,7 @@ parameters:
   - name: DEPLOY_TARGET_HOST
     displayName: 'Target SIL Node IP / FQDN'
     type: string
-    default: '10.0.0.163'
+    default: 'sil-target.homelab.local'
   - name: INGRESS_PORT
     displayName: 'Target Ingress Port (NGINX)'
     type: string
@@ -87,17 +87,17 @@ variables:
   
   # Network Topology & Artifact Registry Coordinates
   - name: CI_CONTROLLER_HOST
-    value: '10.0.0.182'
+    value: 'nexus.homelab.local'
   - name: REGISTRY_HOST
     value: 'nexus.homelab.local:8082'
   - name: IMAGE_NAME
     value: 'mission-control/sensor-gateway'
   - name: NEXUS_RAW_BASE
-    value: 'http://10.0.0.182:8081/repository/raw-hosted'
+    value: 'http://nexus.homelab.local:8081/repository/raw-hosted'
   - name: DOTNET_BUILDER_IMAGE
     value: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2'
   - name: SONAR_HOST_URL
-    value: 'http://10.0.0.182:9000'
+    value: 'http://nexus.homelab.local:9000'
   - name: SONAR_PROJECT_KEY
     value: 'mission-control-api'
   - name: JIRA_API_URL
@@ -205,8 +205,9 @@ stages:
                 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
                 -e ContinuousIntegrationBuild=true \
                 -e SONAR_TOKEN="${SONAR_TOKEN}" \
-                -e SONAR_HOST_URL="$(SONAR_HOST_URL)" \
+                -e SONAR_HOST_URL="$(SONAR_HOST_URL)" \           
                 -e SONAR_PROJECT_KEY="$(SONAR_PROJECT_KEY)" \
+                -e NUGET_SOURCE_URL="${NUGET_SOURCE_URL}" \
                 "$(DOTNET_BUILDER_IMAGE)" \
                 bash -c '
                   set -euo pipefail
@@ -256,7 +257,8 @@ stages:
               # CRITICAL: These must match your Azure DevOps Pipeline Variables / Variable Groups exactly
               NEXUS_USER: $(NEXUS_USER)
               NEXUS_PASS: $(NEXUS_PASS)
-              SONAR_TOKEN: $(SONAR_TOKEN)          
+              SONAR_TOKEN: $(SONAR_TOKEN)
+              NUGET_SOURCE_URL: $(NUGET_SOURCE_URL)
 
           - task: PublishPipelineArtifact@1
             displayName: 'Stash Raw Publish Output'
@@ -351,15 +353,19 @@ stages:
 
               echo "--> Building candidate container image (Chiseled base)..."
               docker build \
+                --builder default \
+                --allow network.host \
+                --pull \
                 --build-arg BUILD_NUMBER=$(Build.BuildId) \
                 --build-arg GIT_COMMIT=$(SHORT_SHA) \
+                --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
                 -t "${LOCAL_SCAN_TAG}" \
                 -f Dockerfile .
 
               if [ "${{ parameters.ENABLE_TRIVY_SCAN }}" = "true" ]; then
                 echo "--> [V&V Security Gate] Executing Aquasec Trivy container scan (--exit-code 1)..."
                 docker run --rm \
-                  -v /var/run/docker.sock:/var/run/docker.sock \                  
+                  -v /var/run/docker.sock:/var/run/docker.sock \      
                   -v "$(Build.SourcesDirectory):/workspace:ro" \
                   -w /workspace \
                   aquasec/trivy:0.77.0 image \
@@ -397,6 +403,7 @@ stages:
                   --name azdo-builder \
                   --driver docker-container \
                   --driver-opt network=host \
+                  --buildkitd-flags '--allow-insecure-entitlement network.host' \
                   --config /tmp/buildkitd.toml \
                   --use
 
@@ -404,10 +411,12 @@ stages:
 
                 echo "--> Building and pushing multi-architecture release images (amd64, arm64)..."
                 docker buildx build \
+                   --allow network.host \
                   --builder azdo-builder \
                   --platform linux/amd64,linux/arm64 \
                   --build-arg BUILD_NUMBER=$(Build.BuildId) \
                   --build-arg GIT_COMMIT=$(SHORT_SHA) \
+                  --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
                   -t "$(REGISTRY_HOST)/$(IMAGE_NAME):$(TARGET_RELEASE_TAG)" \
                   -t "$(REGISTRY_HOST)/$(IMAGE_NAME):latest" \
                   --push \
@@ -420,6 +429,7 @@ stages:
             env:
               NEXUS_USER: $(NEXUS_USER)
               NEXUS_PASS: $(NEXUS_PASS)
+              NUGET_SOURCE_URL: $(NUGET_SOURCE_URL)
 
   # =========================================================================
   # STAGE 4.5 & 5: RELEASE READINESS REVIEW & SIL ANSIBLE CUTOVER
@@ -485,8 +495,9 @@ stages:
                     echo "--> Baseline active slot on target SIL node: [${CURRENT_ACTIVE}]"
 
                     docker run --rm \
+                      --network host \
                       -v "$(Build.SourcesDirectory):/workspace" \
-                      -e ANSIBLE_HOST_KEY_CHECKING=False \
+                      -e ANSIBLE_HOST_KEY_CHECKING=False \          
                       -w /workspace \
                       alpine/ansible:latest \
                       ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
@@ -552,6 +563,7 @@ stages:
 
               # Execute Phase 1 Rollback
               if docker run --rm \
+                --network host \
                 -v "$(Build.SourcesDirectory):/workspace" \
                 -e ANSIBLE_HOST_KEY_CHECKING=False \
                 -w /workspace \
@@ -584,6 +596,7 @@ stages:
 
               echo "##vso[task.logissue type=error]CRITICAL DOUBLE FAULT: Rollback failed! Invoking Phase 2 Fail-Safe Lockdown..."
               docker run --rm \
+                --network host \
                 -v "$(Build.SourcesDirectory):/workspace" \
                 -e ANSIBLE_HOST_KEY_CHECKING=False \
                 -w /workspace \
