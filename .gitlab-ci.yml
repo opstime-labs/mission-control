@@ -33,7 +33,7 @@ spec:
       description: "Orchestration mechanism for targeting the physical SIL hardware node"
     DEPLOY_TARGET_HOST:
       type: string
-      default: "10.0.0.163"
+      default: "sil-target.homelab.local"
       description: "Physical IP or FQDN of the target SIL node (Raspberry Pi 400)"
     INGRESS_PORT:
       type: string
@@ -69,9 +69,9 @@ variables:
   # Internal Artifact & Code Analysis Endpoints
   REGISTRY_HOST: "nexus.homelab.local:8082"
   IMAGE_NAME: "mission-control/sensor-gateway"
-  NEXUS_RAW_BASE: "http://10.0.0.182:8081/repository/raw-hosted"
+  NEXUS_RAW_BASE: "http://nexus.homelab.local:8081/repository/raw-hosted"
   DOTNET_BUILDER_IMAGE: "nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2"
-  SONAR_HOST_URL: "http://10.0.0.182:9000"
+  SONAR_HOST_URL: "http://nexus.homelab.local:9000"
   SONAR_PROJECT_KEY: "mission-control-api"
   JIRA_API_URL: "https://cp4learning.atlassian.net/rest/api/2/issue"
 
@@ -146,6 +146,7 @@ stage_2_build_and_test:
         -e SONAR_TOKEN="${SONAR_TOKEN}" \
         -e SONAR_HOST_URL="${SONAR_HOST_URL}" \
         -e SONAR_PROJECT_KEY="${SONAR_PROJECT_KEY}" \
+        -e NUGET_SOURCE_URL="${NUGET_SOURCE_URL}" \
         "$DOTNET_BUILDER_IMAGE" \
         bash -c '
           set -euo pipefail
@@ -241,8 +242,18 @@ stage_4_container_gate:
   script:
     - set -euo pipefail
     - LOCAL_SCAN_TAG="${IMAGE_NAME}:scan-${CI_PIPELINE_IID}"
-    - echo "--> Building candidate container with Chiseled runtime..."
-    - docker build --build-arg BUILD_NUMBER=${CI_PIPELINE_IID} --build-arg GIT_COMMIT=${SHORT_SHA} -t "${LOCAL_SCAN_TAG}" -f Dockerfile .
+    - echo "--> Building candidate container with Chiseled runtime..."    
+    - |
+      docker buildx build \
+        --builder default \
+        --allow network.host \
+        --pull \
+        --load \
+        --build-arg BUILD_NUMBER=${CI_PIPELINE_IID} \
+        --build-arg GIT_COMMIT=${SHORT_SHA} \
+        --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
+        -t "${LOCAL_SCAN_TAG}" \
+        -f Dockerfile .
     - |
       if [ "$[[ inputs.ENABLE_TRIVY_SCAN ]]" = "true" ]; then
         echo "--> [V&V Security Gate] Executing Aquasec Trivy scan (--exit-code 1)..."
@@ -272,15 +283,23 @@ stage_4_container_gate:
           docker buildx rm gitlab-builder
         fi
 
-        docker buildx create --name gitlab-builder --driver docker-container --driver-opt network=host --config /tmp/buildkitd.toml --use
+        docker buildx create \
+          --name gitlab-builder \
+          --driver docker-container \
+          --driver-opt network=host \
+          --buildkitd-flags '--allow-insecure-entitlement network.host' \
+          --config /tmp/buildkitd.toml \
+          --use
         docker buildx inspect --bootstrap
 
         echo "--> Building & publishing multi-arch images amd64 & arm64..."
         docker buildx build \
           --builder gitlab-builder \
+          --allow network.host \
           --platform linux/amd64,linux/arm64 \
           --build-arg BUILD_NUMBER=${CI_PIPELINE_IID} \
           --build-arg GIT_COMMIT=${SHORT_SHA} \
+          --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
           -t "${REGISTRY_HOST}/${IMAGE_NAME}:${TARGET_RELEASE_TAG}" \
           -t "${REGISTRY_HOST}/${IMAGE_NAME}:latest" \
           --push \
@@ -332,6 +351,7 @@ stage_5_deploy_sil:
     - echo "--> Baseline active slot on target SIL node:[${CURRENT_ACTIVE}]"
     - |
       docker run --rm \
+        --network host \
         -v "$CI_PROJECT_DIR:/workspace" \
         -e ANSIBLE_HOST_KEY_CHECKING=False \
         -w /workspace \
@@ -363,8 +383,13 @@ stage_5_deploy_ssh_fallback:
 # STAGE 6: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
 # ==============================================================================
 stage_6_verify_and_recover:
-  stage: verify_and_recover
-  needs: [stage_1_audit_gate, stage_5_deploy_sil]
+  stage: verify_and_recover  
+  needs:
+    - job: stage_1_audit_gate
+    - job: stage_5_deploy_sil
+      optional: true
+    - job: stage_5_deploy_ssh_fallback
+      optional: true
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP" && "$[[ inputs.ENABLE_INGRESS_HEALTH_CHECK ]]" == "true"'
   script:
@@ -398,6 +423,7 @@ stage_6_verify_and_recover:
       trap 'shred -u -z -n 3 "${KEY_TMP}" "${VAULT_TMP}" 2>/dev/null || rm -f "${KEY_TMP}" "${VAULT_TMP}"' EXIT INT TERM
 
       if docker run --rm \
+        --network host \
         -v "$CI_PROJECT_DIR:/workspace" \
         -e ANSIBLE_HOST_KEY_CHECKING=False \
         -w /workspace \
@@ -423,7 +449,7 @@ stage_6_verify_and_recover:
       echo "CRITICAL: Automated rollback failed or fallback slot unhealthy!" >&2
       exit 1
   artifacts:
-  when: always
-  paths:
-    - dast-reports/
-  expire_in: 30 days
+    when: always
+    paths:
+      - dast-reports/
+    expire_in: 30 days
