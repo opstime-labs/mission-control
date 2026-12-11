@@ -205,7 +205,7 @@ stages:
                 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
                 -e ContinuousIntegrationBuild=true \
                 -e SONAR_TOKEN="${SONAR_TOKEN}" \
-                -e SONAR_HOST_URL="$(SONAR_HOST_URL)" \           
+                -e SONAR_HOST_URL="$(SONAR_HOST_URL)" \
                 -e SONAR_PROJECT_KEY="$(SONAR_PROJECT_KEY)" \
                 -e NUGET_SOURCE_URL="${NUGET_SOURCE_URL}" \
                 "$(DOTNET_BUILDER_IMAGE)" \
