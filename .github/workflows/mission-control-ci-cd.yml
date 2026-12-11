@@ -353,7 +353,7 @@ jobs:
         run: |
           echo "--> [V&V Security Gate] Scanning candidate container via Trivy..."
           docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \            
+            -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -w /workspace \
             aquasec/trivy:0.77.0 image \
