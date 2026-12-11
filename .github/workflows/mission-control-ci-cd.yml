@@ -44,7 +44,7 @@ on:
       DEPLOY_TARGET_HOST:
         description: "Physical IP/FQDN of target SIL node"
         type: string
-        default: "10.0.0.163"
+        default: "sil-target.homelab.local"
       INGRESS_PORT:
         description: "NGINX reverse-proxy ingress port"
         type: string
@@ -66,14 +66,14 @@ env:
   ContinuousIntegrationBuild: 'true'
   REGISTRY_HOST: 'nexus.homelab.local:8082'
   IMAGE_NAME: 'mission-control/sensor-gateway'
-  NEXUS_RAW_BASE: 'http://10.0.0.182:8081/repository/raw-hosted'
+  NEXUS_RAW_BASE: 'http://nexus.homelab.local:8081/repository/raw-hosted'
   DOTNET_BUILDER_IMAGE: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2'
-  SONAR_HOST_URL: 'http://10.0.0.182:9000'
+  SONAR_HOST_URL: 'http://nexus.homelab.local:9000'
   SONAR_PROJECT_KEY: 'mission-control-api'
   JIRA_API_URL: 'https://cp4learning.atlassian.net/rest/api/2/issue'
   DEPLOY_SIL_AGENT_NAME: 'sil-agent-01'
   DEPLOY_HOST_USER: 'deployer'
-  DEPLOY_HOST_IP: ${{ inputs.DEPLOY_TARGET_HOST || '10.0.0.163' }}
+  DEPLOY_HOST_IP: ${{ inputs.DEPLOY_TARGET_HOST || 'sil-target.homelab.local' }}
   INGRESS_PORT: ${{ inputs.INGRESS_PORT || '8085' }}
   HEALTH_CHECK_ENDPOINT: ${{ inputs.HEALTH_CHECK_ENDPOINT || '/health' }}
 
@@ -149,6 +149,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
+          NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
         run: |
           set -euo pipefail
 
@@ -158,6 +159,7 @@ jobs:
           # Execute container with user mapped and universal execute access granted on scanner cache
           docker run --rm \
             --user root \
+            --network host \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -w /workspace \
             --tmpfs /tmp:rw,exec,nosuid,size=2048m \
@@ -170,6 +172,7 @@ jobs:
             -e SONAR_TOKEN="${SONAR_TOKEN}" \
             -e SONAR_HOST_URL="${SONAR_HOST_URL}" \
             -e SONAR_PROJECT_KEY="${SONAR_PROJECT_KEY}" \
+            -e NUGET_SOURCE_URL="${NUGET_SOURCE_URL}" \
             "${DOTNET_BUILDER_IMAGE}" \
             bash -c '
               set -euo pipefail
@@ -321,6 +324,7 @@ jobs:
         with:
           driver-opts: |
             network=host
+            buildkitd-flags: --allow-insecure-entitlement network.host
           buildkitd-config-inline: |
             [registry."nexus.homelab.local:8082"]
               http = true
@@ -329,12 +333,16 @@ jobs:
       - name: Build Local Candidate Container for Trivy Gating
         env:
           LOCAL_SCAN_TAG: "mission-control/sensor-gateway:scan-${{ github.run_number }}"
+          NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
         run: |
           echo "--> Building candidate container with Chiseled runtime..."
           docker buildx build \
+            --allow network.host \
+            --pull \
             --load \
             --build-arg BUILD_NUMBER=${{ github.run_number }} \
             --build-arg GIT_COMMIT=${{ needs.audit-gate.outputs.git_commit_short }} \
+            --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
             -t "${LOCAL_SCAN_TAG}" \
             -f Dockerfile .
 
@@ -362,6 +370,7 @@ jobs:
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
+          NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
         run: |
           set -euo pipefail
           echo "${NEXUS_PASS}" | docker login -u "${NEXUS_USER}" --password-stdin "${REGISTRY_HOST}"
@@ -369,9 +378,11 @@ jobs:
 
           echo "--> Publishing multi-arch images (amd64, arm64) to Nexus..."
           docker buildx build \
+            --allow network.host \
             --platform linux/amd64,linux/arm64 \
             --build-arg BUILD_NUMBER=${{ github.run_number }} \
             --build-arg GIT_COMMIT=${{ needs.audit-gate.outputs.git_commit_short }} \
+            --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
             -t "${REGISTRY_HOST}/${IMAGE_NAME}:${TARGET_RELEASE_TAG}" \
             -t "${REGISTRY_HOST}/${IMAGE_NAME}:latest" \
             --push \
@@ -458,6 +469,7 @@ jobs:
           echo "--> Baseline active slot on target SIL node: [${CURRENT_ACTIVE}]"
 
           docker run --rm \
+            --network host \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -e ANSIBLE_HOST_KEY_CHECKING=False \
             -w /workspace \
@@ -550,6 +562,7 @@ jobs:
           trap 'shred -u -z -v -n 3 "${KEY_TMP}" "${VAULT_TMP}" 2>/dev/null || rm -f "${KEY_TMP}" "${VAULT_TMP}"' EXIT INT TERM
 
           docker run --rm \
+            --network host \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -e ANSIBLE_HOST_KEY_CHECKING=False \
             -w /workspace \
@@ -593,6 +606,7 @@ jobs:
           trap 'shred -u -z -v -n 3 "${KEY_TMP}" 2>/dev/null || rm -f "${KEY_TMP}"' EXIT INT TERM
 
           docker run --rm \
+            --network host \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -e ANSIBLE_HOST_KEY_CHECKING=False \
             -w /workspace \
