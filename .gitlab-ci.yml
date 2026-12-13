@@ -368,7 +368,7 @@ stage_4_2_verify_release:
       optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false -> IMAGE_REF empty -> fail closed
     - job: stage_4_1_sign_image
       optional: true
-    - job: stage_4_5_rrr_gate
+    - job: stage_4_3_rrr_gate
     - job: stage_3_publish_raw
       optional: true
   rules:
