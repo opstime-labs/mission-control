@@ -7,7 +7,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | `cosign.pub` | Container image signatures (by digest) | GitLab CI variable `COSIGN_PRIVATE_KEY_B64` + `COSIGN_PASSWORD` |
 | `release-blob.pub` | Raw release tarball `.sig` | GitLab CI variable `RELEASE_BLOB_KEY_B64` |
 
-## One-time setup (on your workstation, outside the repo)
+## One-time setup (on my workstation, outside the repo)
 ```bash
 mkdir -p ~/mc-keys && cd ~/mc-keys && chmod 700 .
 # 1. cosign key pair (prompts for a password; store it in your password manager)

@@ -344,29 +344,29 @@ stage_4_container_gate:
       dotenv: image.env
 
 # ==============================================================================
-# STAGE 4.2: SIGN THE PUSHED IMAGE BY DIGEST (cosign, key-based)
+# STAGE 4.1: SIGN THE PUSHED IMAGE BY DIGEST (cosign, key-based)
 # ==============================================================================
-stage_4_2_sign_image:
+stage_4_1_sign_image:
   stage: sign
   needs: [stage_1_audit_gate, stage_4_container_gate]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_CONTAINER_PUBLISH ]]" == "true"'
   script:
     - set -euo pipefail
-    - echo "=== [STAGE 4.2] SIGNING ${IMAGE_REF} ==="
+    - echo "=== [STAGE 4.1] SIGNING ${IMAGE_REF} ==="
     - ci/scripts/sign-image.sh "${IMAGE_REF}"
 
 # ==============================================================================
-# STAGE 4.8: VERIFY SIGNATURES BEFORE DEPLOY (fails closed)
+# STAGE 4.2: VERIFY SIGNATURES BEFORE DEPLOY (fails closed)
 # Verifies what is IN THE REGISTRY / NEXUS, not the local build output.
 # ==============================================================================
-stage_4_8_verify_release:
+stage_4_2_verify_release:
   stage: verify_release
   needs:
     - job: stage_1_audit_gate
     - job: stage_4_container_gate
       optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false -> IMAGE_REF empty -> fail closed
-    - job: stage_4_2_sign_image
+    - job: stage_4_1_sign_image
       optional: true
     - job: stage_4_5_rrr_gate
     - job: stage_3_publish_raw
@@ -393,9 +393,9 @@ stage_4_8_verify_release:
       fi
 
 # ==============================================================================
-# STAGE 4.5: RELEASE READINESS REVIEW (MANUAL V&V GATE)
+# STAGE 4.3: RELEASE READINESS REVIEW (MANUAL V&V GATE)
 # ==============================================================================
-stage_4_5_rrr_gate:
+stage_4_3_rrr_gate:
   stage: release_readiness
   needs: [stage_1_audit_gate, stage_4_container_gate]
   rules:
@@ -422,8 +422,8 @@ stage_5_deploy_sil:
     - job: stage_1_audit_gate
     - job: stage_4_container_gate
       optional: true
-    - job: stage_4_5_rrr_gate
-    - job: stage_4_8_verify_release
+    - job: stage_4_3_rrr_gate
+    - job: stage_4_2_verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "ANSIBLE"'
   script:
@@ -453,7 +453,7 @@ stage_5_deploy_sil:
 
 stage_5_deploy_ssh_fallback:
   stage: deploy_sil
-  needs: [stage_1_audit_gate, stage_4_5_rrr_gate, stage_4_8_verify_release]
+  needs: [stage_1_audit_gate, stage_4_3_rrr_gate, stage_4_2_verify_release]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "STANDALONE_SSH"'
   script:
