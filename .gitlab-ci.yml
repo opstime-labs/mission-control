@@ -53,7 +53,9 @@ stages:
   - build_and_test
   - publish_raw
   - container_gate
+  - sign
   - release_readiness
+  - verify_release
   - deploy_sil
   - verify_and_recover
   - audit_summary
@@ -74,6 +76,13 @@ variables:
   SONAR_HOST_URL: "http://nexus.homelab.local:9000"
   SONAR_PROJECT_KEY: "mission-control-api"
   JIRA_API_URL: "https://cp4learning.atlassian.net/rest/api/2/issue"
+
+  # Release signing (Level 2). Private keys live in protected + masked CI variables:
+  #   COSIGN_PRIVATE_KEY_B64, COSIGN_PASSWORD, RELEASE_BLOB_KEY_B64
+  # Public keys (trust anchors) are pinned in ci/keys/. See docs/signing.md.
+  COSIGN_IMAGE: "ghcr.io/sigstore/cosign/cosign:v3.1.6"
+  COSIGN_PUBLIC_KEY_PATH: "ci/keys/cosign.pub"
+  RELEASE_BLOB_PUBLIC_KEY_PATH: "ci/keys/release-blob.pub"
 
   # SIL Deployment Target Details
   DEPLOY_SIL_AGENT_NAME: "sil-agent-01"
@@ -225,11 +234,23 @@ stage_3_publish_raw:
     - tar -czf "${RELEASE_DIR}/${ARTIFACT_NAME}" -C "$CI_PROJECT_DIR/publish_raw" .
     - cd "${RELEASE_DIR}"
     - sha256sum "${ARTIFACT_NAME}" > "${CHECKSUM_NAME}"
+    - echo "--> Signing release tarball (Ed25519)..."
+    - ${CI_PROJECT_DIR}/ci/scripts/sign-blob.sh "${ARTIFACT_NAME}"
     - UPLOAD_URL="${NEXUS_RAW_BASE}/sensor-gateway/${CI_PIPELINE_IID}"
-    - echo "--> Uploading tarball to Nexus raw feed..."
-    - curl -s -f -u "$NEXUS_USER:$NEXUS_PASS" --upload-file "${ARTIFACT_NAME}" "${UPLOAD_URL}/${ARTIFACT_NAME}"
-    - echo "--> Uploading SHA-256 verification hash..."
-    - curl -s -f -u "$NEXUS_USER:$NEXUS_PASS" --upload-file "${CHECKSUM_NAME}" "${UPLOAD_URL}/${CHECKSUM_NAME}"
+    # Credentials go in a 600 config file, not on the curl command line (ps / /proc leak).
+    - CURL_CONF=$(mktemp)
+    - chmod 600 "${CURL_CONF}"
+    - trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
+    - printf 'user = "%s:%s"\n' "$NEXUS_USER" "$NEXUS_PASS" > "${CURL_CONF}"
+    - |
+      for f in "${ARTIFACT_NAME}" "${CHECKSUM_NAME}" "${ARTIFACT_NAME}.sig"; do
+        echo "--> Uploading ${f} to Nexus raw feed..."
+        curl -s -f -K "${CURL_CONF}" --upload-file "${f}" "${UPLOAD_URL}/${f}"
+      done
+    - echo "RAW_ARTIFACT_URL=${UPLOAD_URL}/${ARTIFACT_NAME}" > "${CI_PROJECT_DIR}/raw.env"
+  artifacts:
+    reports:
+      dotenv: raw.env
 
 # ==============================================================================
 # STAGE 4: CONTAINER SECURITY GATE & MULTI-ARCH PUBLISH
@@ -302,17 +323,79 @@ stage_4_container_gate:
           --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
           -t "${REGISTRY_HOST}/${IMAGE_NAME}:${TARGET_RELEASE_TAG}" \
           -t "${REGISTRY_HOST}/${IMAGE_NAME}:latest" \
+          --metadata-file /tmp/buildx-meta.json \
           --push \
           -f Dockerfile .
+
+        # Record the pushed manifest-list digest: sign, verify and deploy this, never the tag.
+        IMAGE_DIGEST=$(grep -o '"containerimage.digest": *"sha256:[a-f0-9]\{64\}"' /tmp/buildx-meta.json | grep -o 'sha256:[a-f0-9]\{64\}')
+        [ -n "${IMAGE_DIGEST}" ] || { echo "Could not read pushed image digest" >&2; exit 1; }
+        echo "IMAGE_DIGEST=${IMAGE_DIGEST}" >> "${CI_PROJECT_DIR}/image.env"
+        echo "IMAGE_REF=${REGISTRY_HOST}/${IMAGE_NAME}@${IMAGE_DIGEST}" >> "${CI_PROJECT_DIR}/image.env"
+        echo "--> Pushed ${REGISTRY_HOST}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+        rm -f /tmp/buildx-meta.json
 
         docker buildx prune -f --filter "until=24h"
         rm -f /tmp/buildkitd.toml
       fi
+    - touch "${CI_PROJECT_DIR}/image.env"
+  artifacts:
+    reports:
+      dotenv: image.env
 
 # ==============================================================================
-# STAGE 4.5: RELEASE READINESS REVIEW (MANUAL V&V GATE)
+# STAGE 4.1: SIGN THE PUSHED IMAGE BY DIGEST (cosign, key-based)
 # ==============================================================================
-stage_4_5_rrr_gate:
+stage_4_1_sign_image:
+  stage: sign
+  needs: [stage_1_audit_gate, stage_4_container_gate]
+  rules:
+    - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_CONTAINER_PUBLISH ]]" == "true"'
+  script:
+    - set -euo pipefail
+    - echo "=== [STAGE 4.1] SIGNING ${IMAGE_REF} ==="
+    - ci/scripts/sign-image.sh "${IMAGE_REF}"
+
+# ==============================================================================
+# STAGE 4.2: VERIFY SIGNATURES BEFORE DEPLOY (fails closed)
+# Verifies what is IN THE REGISTRY / NEXUS, not the local build output.
+# ==============================================================================
+stage_4_2_verify_release:
+  stage: verify_release
+  needs:
+    - job: stage_1_audit_gate
+    - job: stage_4_container_gate
+      optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false -> IMAGE_REF empty -> fail closed
+    - job: stage_4_1_sign_image
+      optional: true
+    - job: stage_4_3_rrr_gate
+    - job: stage_3_publish_raw
+      optional: true
+  rules:
+    - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
+  script:
+    - set -euo pipefail
+    - echo "=== [STAGE 4.8] VERIFY-BEFORE-DEPLOY ==="
+    - '[ -n "${IMAGE_REF:-}" ] || { echo "No IMAGE_REF from stage 4: nothing verified, refusing to deploy" >&2; exit 1; }'
+    - ci/scripts/verify-image.sh "${IMAGE_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+    - |
+      if [ -n "${RAW_ARTIFACT_URL:-}" ]; then
+        WORK=$(mktemp -d); CURL_CONF=$(mktemp); chmod 600 "${CURL_CONF}"
+        trap 'rm -rf "${WORK}" "${CURL_CONF}"' EXIT INT TERM
+        printf 'user = "%s:%s"\n' "$NEXUS_USER" "$NEXUS_PASS" > "${CURL_CONF}"
+        curl -s -f -K "${CURL_CONF}" -o "${WORK}/release.tar.gz" "${RAW_ARTIFACT_URL}"
+        curl -s -f -K "${CURL_CONF}" -o "${WORK}/release.tar.gz.sig" "${RAW_ARTIFACT_URL}.sig"
+        ci/scripts/verify-blob.sh "${WORK}/release.tar.gz" "${WORK}/release.tar.gz.sig" "${RELEASE_BLOB_PUBLIC_KEY_PATH}"
+        echo "--> Negative control: tampered copy must be refused"
+        ci/scripts/tamper-test-blob.sh "${WORK}/release.tar.gz" "${WORK}/release.tar.gz.sig" "${RELEASE_BLOB_PUBLIC_KEY_PATH}"
+      else
+        echo "--> Raw release not published in this pipeline; image verification only."
+      fi
+
+# ==============================================================================
+# STAGE 4.3: RELEASE READINESS REVIEW (MANUAL V&V GATE)
+# ==============================================================================
+stage_4_3_rrr_gate:
   stage: release_readiness
   needs: [stage_1_audit_gate, stage_4_container_gate]
   rules:
@@ -335,7 +418,12 @@ stage_4_5_rrr_gate:
 # ==============================================================================
 stage_5_deploy_sil:
   stage: deploy_sil
-  needs: [stage_1_audit_gate, stage_4_5_rrr_gate]
+  needs:
+    - job: stage_1_audit_gate
+    - job: stage_4_container_gate
+      optional: true
+    - job: stage_4_3_rrr_gate
+    - job: stage_4_2_verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "ANSIBLE"'
   script:
@@ -360,11 +448,12 @@ stage_5_deploy_sil:
           --private-key "/workspace/${KEY_TMP#./}" \
           --vault-password-file "/workspace/${VAULT_TMP#./}" \
           -u "${DEPLOY_HOST_USER}" \
-          -e "target_tag=${TARGET_RELEASE_TAG}"
+          -e "target_tag=${TARGET_RELEASE_TAG}" \
+          -e "image_digest=${IMAGE_DIGEST}"
 
 stage_5_deploy_ssh_fallback:
   stage: deploy_sil
-  needs: [stage_1_audit_gate, stage_4_5_rrr_gate]
+  needs: [stage_1_audit_gate, stage_4_3_rrr_gate, stage_4_2_verify_release]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "STANDALONE_SSH"'
   script:

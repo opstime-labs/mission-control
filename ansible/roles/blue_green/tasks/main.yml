@@ -104,9 +104,17 @@
     reauthorize: yes
   become: no
 
+# When CI passes image_digest (the digest it signed and verified), deploy BY DIGEST so the
+# Pi runs exactly the verified image. Falls back to the tag for manual or legacy runs.
+- name: Resolve image reference (digest-pinned when available)
+  ansible.builtin.set_fact:
+    release_image_ref: >-
+      {{ registry_host | default('nexus.homelab.local:8082') }}/{{ image_name | default('mission-control/sensor-gateway') }}{{
+         ('@' ~ image_digest) if (image_digest | default('') | length > 0) else (':' ~ target_tag) }}
+
 - name: Pull release container image from local Nexus registry
   community.docker.docker_image:
-    name: "{{ registry_host }}/{{ image_name }}:{{ target_tag }}"
+    name: "{{ release_image_ref }}"
     source: pull
     force_source: true
   become: no
@@ -126,7 +134,7 @@
 
 - name: Construct canonical target image coordinate
   ansible.builtin.set_fact:
-    full_image_ref: "{{ registry_host | default('nexus.homelab.local:8082') }}/{{ image_name | default('mission-control/sensor-gateway') }}:{{ target_tag }}"
+    full_image_ref: "{{ release_image_ref }}"
 
 - name: Debug resolved container image reference
   ansible.builtin.debug:
@@ -146,7 +154,7 @@
 - name: Ensure target idle slot container is running
   community.docker.docker_container:
     name: "mc-{{ target_slot }}"
-    image: "{{ registry_host }}/{{ image_name }}:{{ target_tag }}"
+    image: "{{ release_image_ref }}"
     state: started
     restart_policy: always
     published_ports:
