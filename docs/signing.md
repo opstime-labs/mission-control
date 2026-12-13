@@ -6,8 +6,8 @@ Status: Level 2 (keys in protected CI variables). Level 3 (Vault-held keys) is p
 1. `stage_3_publish_raw`: tarball + `.sha256` + Ed25519 `.sig` uploaded to Nexus (`ci/scripts/sign-blob.sh`).
 2. `stage_4_container_gate`: multi-arch push; the pushed manifest digest is exported as `IMAGE_REF` (`image@sha256:...`).
 3. `stage_4_1_sign_image`: `cosign sign` on the digest, key-based, with an empty signing config (no public Rekor upload).
-4. `stage_4_3_rrr_gate`: manual release approval.
-5. `stage_4_2_verify_release`: pulls from the registry/Nexus and verifies against `ci/keys/*.pub`. Fails closed if anything is missing. Runs a tamper test (one flipped byte must be refused).
+4. `stage_4_2_verify_release`: pulls from the registry/Nexus and verifies against `ci/keys/*.pub`. Fails closed if anything is missing. Runs a tamper test (one flipped byte must be refused).
+5. `stage_4_3_rrr_gate`: manual release approval, offered only after verification passed, so the approver signs off on a verified artifact.
 6. `stage_5_deploy_sil`: Ansible deploys `image@digest`, so the Pi runs exactly the verified image.
 
 ## Why sign the digest, not the tag

@@ -55,7 +55,7 @@ stages:
   - container_gate
   - sign
   - verify_release
-  - release_readiness  
+  - release_readiness
   - deploy_sil
   - verify_and_recover
   - audit_summary
@@ -159,7 +159,7 @@ stage_2_build_and_test:
         "$DOTNET_BUILDER_IMAGE" \
         bash -c '
           set -euo pipefail
-          
+
           echo "--> [C/C++ DevSecOps Gate] Compiling & executing ASan/UBSan sanitizer harness..."
           gcc -g -O1 -std=c11 -Wall -Wextra -Werror \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
@@ -263,7 +263,7 @@ stage_4_container_gate:
   script:
     - set -euo pipefail
     - LOCAL_SCAN_TAG="${IMAGE_NAME}:scan-${CI_PIPELINE_IID}"
-    - echo "--> Building candidate container with Chiseled runtime..."    
+    - echo "--> Building candidate container with Chiseled runtime..."
     - |
       docker buildx build \
         --builder default \
@@ -367,7 +367,7 @@ stage_4_2_verify_release:
     - job: stage_4_container_gate
       optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false -> IMAGE_REF empty -> fail closed
     - job: stage_4_1_sign_image
-      optional: true    
+      optional: true
     - job: stage_3_publish_raw
       optional: true
   rules:
@@ -396,7 +396,11 @@ stage_4_2_verify_release:
 # ==============================================================================
 stage_4_3_rrr_gate:
   stage: release_readiness
-  needs: [stage_1_audit_gate, stage_4_container_gate, stage_4_2_verify_release]
+  needs:
+    - job: stage_1_audit_gate
+    - job: stage_4_container_gate
+      optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false; verify then fails closed
+    - job: stage_4_2_verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
       when: manual
@@ -471,7 +475,7 @@ stage_5_deploy_ssh_fallback:
 # STAGE 6: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
 # ==============================================================================
 stage_6_verify_and_recover:
-  stage: verify_and_recover  
+  stage: verify_and_recover
   needs:
     - job: stage_1_audit_gate
     - job: stage_5_deploy_sil
