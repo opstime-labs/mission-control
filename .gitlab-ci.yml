@@ -17,7 +17,7 @@ spec:
       description: "Verify service ingress readiness on port 8085 and trigger automated recovery ladder on failure"
     ENABLE_RAW_RELEASE_PUBLISH:
       type: boolean
-      default: false
+      default: true
       description: "Package framework-dependent binary archive (.tar.gz) and SHA-256 digest to Nexus raw-hosted"
     ENABLE_CONTAINER_PUBLISH:
       type: boolean
@@ -375,7 +375,7 @@ stage_4_2_verify_release:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
   script:
     - set -euo pipefail
-    - echo "=== [STAGE 4.8] VERIFY-BEFORE-DEPLOY ==="
+    - echo "=== [STAGE 4.2] VERIFY-BEFORE-DEPLOY ==="
     - '[ -n "${IMAGE_REF:-}" ] || { echo "No IMAGE_REF from stage 4: nothing verified, refusing to deploy" >&2; exit 1; }'
     - ci/scripts/verify-image.sh "${IMAGE_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
     - |
@@ -397,7 +397,7 @@ stage_4_2_verify_release:
 # ==============================================================================
 stage_4_3_rrr_gate:
   stage: release_readiness
-  needs: [stage_1_audit_gate, stage_4_container_gate]
+  needs: [stage_1_audit_gate, stage_4_container_gate, stage_4_2_verify_release]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
       when: manual
