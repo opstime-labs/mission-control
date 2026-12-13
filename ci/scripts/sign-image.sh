@@ -32,6 +32,6 @@ COSIGN() {
 COSIGN signing-config create --out /work/signing-config.json
 COSIGN sign --yes --key /work/cosign.key \
   --signing-config /work/signing-config.json \
-  --allow-insecure-registry \
+  --allow-http-registry \
   "${REF}"
 echo "Signed ${REF}"

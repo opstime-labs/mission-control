@@ -20,6 +20,6 @@ Tags are mutable: `:42-abc1234` can be re-pushed. A digest is the content hash o
 
 ## Limits (say these out loud in an interview)
 - Homelab trust model; keys in CI variables until Level 3.
-- No transparency log, so verification uses `--insecure-ignore-tlog` (nothing was logged at signing time).
+- No transparency log, so verification uses `--insecure-ignore-tlog` (nothing was logged at signing time). `--allow-http-registry` is needed because Nexus serves the registry over plain HTTP on the homelab network.
 - `STANDALONE_SSH` deploy path still deploys by tag.
 - This is artifact signing, not hardware secure boot.

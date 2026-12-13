@@ -23,7 +23,7 @@ if docker run --rm --network host \
     "${COSIGN_IMAGE}" verify \
       --key /work/cosign.pub \
       --insecure-ignore-tlog=true \
-      --allow-insecure-registry \
+      --allow-http-registry \
       "${REF}" > "${WORK}/verify.json"; then
   echo "VERIFIED: ${REF}"
 else
