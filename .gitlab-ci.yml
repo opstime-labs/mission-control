@@ -54,8 +54,8 @@ stages:
   - publish_raw
   - container_gate
   - sign
-  - release_readiness
   - verify_release
+  - release_readiness  
   - deploy_sil
   - verify_and_recover
   - audit_summary
@@ -367,8 +367,7 @@ stage_4_2_verify_release:
     - job: stage_4_container_gate
       optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false -> IMAGE_REF empty -> fail closed
     - job: stage_4_1_sign_image
-      optional: true
-    - job: stage_4_3_rrr_gate
+      optional: true    
     - job: stage_3_publish_raw
       optional: true
   rules:
