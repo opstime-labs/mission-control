@@ -1,23 +1,20 @@
 <div align="center">
 
-# 🛡️ MissionControl: Defence-Grade CI/CD & SIL Testbed
-### High-Integrity C#/.NET Delivery Framework for Regulated Naval & Tactical Edge Systems
-**Controlled Goods Program (CGP) • IEEE 828-2012 Configuration Baselines • Hardware-in-the-Loop SIL**
+# 🛡️ MissionControl: Secure CI/CD Homelab & SIL Testbed
+### A C#/.NET + native C delivery pipeline with security gates, built and run on a homelab
+**Homelab simulation • GitLab CI reference pipeline • Raspberry Pi SIL target**
 
-<!-- Multi-Orchestrator Delivery Parity -->
-[![Jenkins](https://img.shields.io/badge/Jenkins-Air--Gapped%20Pipeline-D33833?style=for-the-badge&logo=jenkins&logoColor=white)](Jenkinsfile)
-[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-Passed%20(Parity)-2088FF?style=for-the-badge&logo=github-actions&logoColor=white)](.github/workflows/mission-control-ci-cd.yml)
-[![Azure DevOps](https://img.shields.io/badge/Azure_DevOps-Passed%20(Parity)-0078D7?style=for-the-badge&logo=azure-devops&logoColor=white)](azure-pipelines.yml)
-[![GitLab CI](https://img.shields.io/badge/GitLab_CI-Passed%20(Parity)-FC6D26?style=for-the-badge&logo=gitlab&logoColor=white)](.gitlab-ci.yml)
+<!-- Orchestrators: GitLab CI is the reference; the others are ports -->
+[![GitLab CI](https://img.shields.io/badge/GitLab_CI-Reference%20pipeline-FC6D26?style=for-the-badge&logo=gitlab&logoColor=white)](.gitlab-ci.yml)
+[![Ports](https://img.shields.io/badge/Ports-Jenkins%20%7C%20GitHub%20Actions%20%7C%20Azure%20DevOps-555555?style=for-the-badge)](#51-multi-orchestrator-ports)
 
 <br/>
 
-<!-- Defence Compliance & Technical Gates -->
-[![Security Compliance](https://img.shields.io/badge/Security-Controlled%20Goods%20(CGP)%20%7C%20IEEE%20828-0052cc?style=flat-square&logo=shield)](docs/cgp-compliance-matrix.md)
-[![Traceability Gate](https://img.shields.io/badge/Traceability-Jira%20%E2%86%92%20Git%20%E2%86%92%20CI%20%E2%86%92%20Nexus-0052cc?style=flat-square&logo=jira)](https://cp4learning-1791735579227.atlassian.net/jira/)
+<!-- Descriptive badges only: these describe what is configured, not a live status -->
+[![Traceability Gate](https://img.shields.io/badge/Traceability-Jira%20%E2%86%92%20Git%20%E2%86%92%20CI%20%E2%86%92%20Nexus-0052cc?style=flat-square&logo=jira)](#11-configuration-control--audit-compliance)
 [![Build & Supply Chain](https://img.shields.io/badge/.NET%2010%20%2F%208-Locked%20SHA--512%20Restore-512BD4?style=flat-square&logo=dotnet)](Directory.Build.props)
-[![Static Analysis](https://img.shields.io/badge/SonarQube-Quality%20Gate%20Passed-4E9BCD?style=flat-square&logo=sonarqube)](http://10.0.0.182:9000)
-[![CVE Scanner](https://img.shields.io/badge/Trivy-0%20HIGH%2FCRIT-1B8E5A?style=flat-square&logo=aquasec)](Dockerfile)
+[![Static Analysis](https://img.shields.io/badge/SonarQube-Quality%20Gate%20in%20CI-4E9BCD?style=flat-square&logo=sonarqube)](.gitlab-ci.yml)
+[![CVE Scanner](https://img.shields.io/badge/Trivy-Container%20Scan%20Gate-1B8E5A?style=flat-square&logo=aquasec)](.gitlab-ci.yml)
 [![Runtime Target](https://img.shields.io/badge/Runtime-Ubuntu%20Chiseled%20(Non--Root)-E95420?style=flat-square&logo=canonical)](Dockerfile)
 [![SIL Target](https://img.shields.io/badge/SIL%20Target-RPi%20400%20(ARM64)%20%7C%20Ansible%20Cutover-C51A4A?style=flat-square&logo=raspberrypi)](ansible/inventory.ini)
 [![Ingress & Cutover](https://img.shields.io/badge/Ingress-NGINX%20Zero--Downtime%20Blue%2FGreen-009639?style=flat-square&logo=nginx)](ansible/deploy.yml)
@@ -25,17 +22,24 @@
 ---
 </div>
 
-An enterprise-grade, auditable CI/CD delivery framework and Systems Integration Lab (SIL) testbed engineered for mission-critical C#/.NET naval sensor, combat management, and Electronic Warfare (EW) edge gateways.
+A personal homelab project: an auditable CI/CD pipeline and Systems Integration Lab (SIL) testbed for a **simulated** C#/.NET sensor gateway with a native C hardware layer, deployed to a Raspberry Pi. It is not connected to any employer, customer or real defence system.
 
-Built to enforce the rigorous audit, configuration control (IEEE 828-2012 / EIA-649), and security mandates of the Canadian Controlled Goods Program (CGP), this repository demonstrates bit-for-bit deterministic builds, air-gapped dependency locking, distroless container runtime hardening, multi-orchestrator delivery parity (Jenkins, GitHub Actions, Azure DevOps, and GitLab CI), automated physical SIL hardware cutovers via Ansible, and dynamic multi-phase recovery ladders.
+The design borrows ideas from regulated delivery (configuration control in the style of IEEE 828, traceability, human release approval). It demonstrates deterministic builds with locked dependencies, private package feeds, distroless container runtime hardening, security gates in CI, automated SIL cutovers via Ansible, and a multi-phase recovery ladder. GitLab CI is the reference pipeline; Jenkins, GitHub Actions and Azure DevOps are ports (see [section 5.1](#51-multi-orchestrator-ports) for known gaps).
+
+### Honest limits
+* **Not signed yet.** Artifacts have SHA-256 checksums, not signatures. Signing and verify-before-deploy are in progress.
+* **Not air-gapped.** NuGet resolves only from the private Nexus feed, but pipelines still pull public container images and the Trivy vulnerability DB from the internet.
+* **Not full parity.** The four pipelines are not identical; the GitLab pipeline is the most complete and the one to review.
+* **Homelab trust model.** One operator, self-hosted runners with Docker socket access, HTTP registry on a private network.
+* **No compliance claim.** Nothing here is certified or assessed against the Controlled Goods Program, IEEE 828 or any other standard.
 
 ---
 
 ## 1. Executive Summary & Architecture Highlights
 
 * **Reproducible .NET SDK Compilation:** Solution-wide deterministic compilation (`/p:Deterministic=true`), compiler warning zero-tolerance (`/p:TreatWarningsAsErrors=true`), SourceLink Git commit embedding (`/p:ContinuousIntegrationBuild=true`), and strict SHA-512 dependency locking via `packages.lock.json` with `dotnet restore --locked-mode`.
-* **Air-Gapped Supply Chain Governance:** Self-hosted Sonatype Nexus OSS hosting authenticated private OCI Docker registries, raw release binary artifacts (`dotnet publish -c Release`) and local NuGet feeds with strict `<packageSourceMapping>` active. Eliminates external public package tampering and prevents runtime dependency leakage to public feeds like `nuget.org`.
-* **Immutable Custom Build Runner Image:** Pre-baked, audited build agent image (`infrastructure/dotnet-builder`) bundling modern .NET SDKs, OpenJDK 21 LTS headless, and pinned `dotnet-sonarscanner` CLI in universal system paths (`/usr/local/bin`). Eliminates out-of-band runtime package manager calls (`apt-get`) and internet downloads on build executors.
+* **Private Feed Supply Chain Governance:** Self-hosted Sonatype Nexus OSS hosting authenticated private OCI Docker registries, raw release binary artifacts (`dotnet publish -c Release`) and local NuGet feeds with strict `<packageSourceMapping>` active. Eliminates external public package tampering and prevents runtime dependency leakage to public feeds like `nuget.org`.
+* **Immutable Custom Build Runner Image:** Pre-baked, audited build agent image (`infrastructure/dotnet-builder`) bundling modern .NET SDKs, OpenJDK 21 LTS headless, and pinned `dotnet-sonarscanner` CLI in universal system paths (`/usr/local/bin`). Avoids runtime package manager calls (`apt-get`) during build steps (base images and the Trivy DB are still pulled from public sources).
 * **Hardened Distroless Packaging:** Multi-stage Docker builds targeting **Ubuntu Chiseled** (`mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled` / `8.0-jammy-chiseled`), executing unprivileged under `$APP_UID`, completely stripped of shells (`/bin/sh`), package managers (`apt`), and root escalation vectors.
 * **Automated DevSecOps Quality Gating:** Jenkins Pipeline-as-Code natively enforcing SonarQube quality gates (`sonar.qualitygate.wait=true`) for SAST/Roslyn analysis and Aquasec Trivy vulnerability scanning with hard build-breaking thresholds (`--exit-code 1` on `HIGH`/`CRITICAL` CVEs and secrets).
 * **Automated Infrastructure & Deployment via Ansible:** 
@@ -50,14 +54,14 @@ Built to enforce the rigorous audit, configuration control (IEEE 828-2012 / EIA-
 * **Configuration Audit & Traceability Gate:** 
   * Strict Git commit message format enforcement requiring valid Jira issue keys (e.g., `DRS-12: <type>(<scope>): <summary>`).
   * Jenkins pipeline validation verifying that incoming branch names, commit headers, and change sets correlate to verified Jira tracking records before compilation.
-* **GitHub Repository Governance & Branch Protection:** 
-  * Direct commits to `main` strictly prohibited via branch protection rules.
-  * Enforced Peer Review Pull Request workflows requiring branch up-to-date checks, linear commit histories, and mandatory signed commits.
-  * Webhook-driven Jenkins commit status integration (`Pending`, `Success`, `Failure`) gating PR merges directly on successful CI test and security passes.
+* **Pull Request Workflow:** 
+  * Feature work goes through pull requests with Jira-keyed branches and commits.
+  * Webhook-driven Jenkins commit status integration (`Pending`, `Success`, `Failure`) on pull requests.
+  * Planned: branch protection on `main` and signed commits (not enabled today).
 * **Jira Integration & Bidirectional Lifecycle Automation:** 
   * Automated REST API integration updating Jira issue records (`DRS-12`) with console build URLs, commit SHAs, test summary TRX evidence, and OCI image digest coordinates.
   * Webhook and API automation linking GitHub Pull Request lifecycle changes (opened, reviewed, merged) directly into Jira release workflow states.
-* **End-to-End Closed-Loop Audit Traceability:** Immutable bidirectional traceability bridging Jira requirements, Git commit SHAs, Jenkins pipeline executions, SonarQube quality gates, Nexus artifact digests, and SIL hardware cutover events—guaranteeing complete verification evidence for defence audits, release readiness reviews (RRR), and Controlled Goods inspections.
+* **End-to-End Closed-Loop Audit Traceability:** Immutable bidirectional traceability bridging Jira requirements, Git commit SHAs, Jenkins pipeline executions, SonarQube quality gates, Nexus artifact digests, and SIL hardware cutover events, giving a verification trail for each release readiness review (RRR).
 
 ---
 
@@ -202,11 +206,11 @@ flowchart TB
 
 ## 4. Tech Stack & Tooling Architecture
 
-| Architectural Tier | Technology / Tooling | Version / Specification | Defence & SIL Role / Justification |
+| Architectural Tier | Technology / Tooling | Version / Specification | Role in this project |
 | :--- | :--- | :--- | :--- |
 | **Language & SDK Runtime** | **C# / .NET SDK** | `net10.0` / `net8.0` (LTS) | Mission gateway microservices, ASP.NET Core Kestrel web host, P/Invoke native interop bindings. |
 | **Build Engine & Compilation** | **MSBuild & .NET CLI** | Integrated SDK 10 / 8 | Deterministic compilation (`/p:Deterministic=true`), zero-compiler-warning policy (`/p:TreatWarningsAsErrors=true`), SourceLink Git metadata. |
-| **Dependency Governance** | **NuGet Package Manager** | `packages.lock.json` + `nuget.config` | Strict SHA-512 dependency hashing via `--locked-mode`; air-gapped `<packageSourceMapping>` strictly preventing public registry lookups. |
+| **Dependency Governance** | **NuGet Package Manager** | `packages.lock.json` + `nuget.config` | Strict SHA-512 dependency hashing via `--locked-mode`; `<packageSourceMapping>` preventing public NuGet registry lookups. |
 | **Container Runtime & Base** | **Docker Engine & Buildx** | MCR Ubuntu Jammy/Noble Chiseled | Distroless, hardened non-root container images (`$APP_UID`), devoid of shells, package managers, and standard attack vectors. |
 | **Pipeline-as-Code (CI/CD)** | **Jenkins (DooD)** | 2.541+ LTS (Declarative `Jenkinsfile`) | 7-stage multibranch pipeline: locked build, SAST, CVE scan, OCI push, Ansible deployment, automated smoke test, and rollback triggers. |
 | **Artifact & Registry Hub** | **Sonatype Nexus OSS** | 3.7x (Private Hosted/Group) | Private authenticated OCI Docker v2 registry (`:8082`), internal NuGet feed (`:8081`), and raw binary tarball storage. |
@@ -308,7 +312,7 @@ flowchart TD
 | **1. Traceability & Dependency Lock** | Supply Chain Security | Git log regex parsing + `dotnet restore --locked-mode` | Rejects commits lacking Jira ticket IDs; aborts on dependency drift (`NU1004`). |
 | **2. Compilation & SAST** | Code Quality & Hardening | `dotnet build /p:TreatWarningsAsErrors=true` + SonarQube | Zero compiler warnings tolerated; SonarQube Quality Gate must pass `OK`. |
 | **3. Test & TRX Evidence** | V&V Verification | `dotnet test --logger "trx;LogFileName=..."` | 100% pass rate required; archives machine-readable TRX evidence for audit. |
-| **4. Packaging & CVE Scan** | Attack Surface Reduction | Docker multi-stage (Ubuntu Chiseled) + Trivy Scanner | Blocks push if unpatched CRITICAL CVEs exist; pushes signed digests to Nexus. |
+| **4. Packaging & CVE Scan** | Attack Surface Reduction | Docker multi-stage (Ubuntu Chiseled) + Trivy Scanner | Blocks push if unpatched CRITICAL CVEs exist; pushes image to Nexus (signing planned). |
 | **4.5. Release Readiness (RRR)** | Continuous Delivery | Jira API REST notification + Jenkins `input` step | Requires authorized human approval within `PROMOTION_TIMEOUT_MINUTES`. |
 | **5. SIL Hardware Cutover** | Zero-Downtime Blue/Green | Ansible playbook (`deploy.yml`) + NGINX reload | Asserts `/dev/i2c-1` presence; atomic upstream reload on port `8085`. |
 | **7. Ingress Verification** | Autonomous Resilience | HTTP polling + automated recovery ladder | Reverts to holding slot on failure; locks into 503 quarantine if double-faulted. |
@@ -316,20 +320,20 @@ flowchart TD
 
 ---
 
-## 5.1. Enterprise Multi-Orchestrator Delivery Parity
+## 5.1. Multi-Orchestrator Ports
 
-To prevent vendor lock-in and support hybrid classified/unclassified enclaves, `MissionControl` achieves **100% functional and audit parity across four enterprise orchestrators**:
+**GitLab CI is the reference implementation.** The same stages were ported to three other orchestrators to compare their features. They are not identical: for example, the GitLab pipeline has the ZAP DAST stage but not yet the `fail_safe.yml` step or an audit summary job, and the ports differ in how evidence is stored. The table below shows the intended design per stage.
 
 * **Jenkins** (`Jenkinsfile` - Declarative Pipeline)
 * **GitHub Actions** (`.github/workflows/mission-control-ci-cd.yml`)
 * **Azure DevOps Pipelines** (`azure-pipelines.yml`)
 * **GitLab CI/CD** (`.gitlab-ci.yml` using `spec:inputs`)
 
-Each orchestrator executes against the same physical SIL target hardware (Raspberry Pi 400), enforcing identical security gates, container builds, and deployment safety ladders:
+Each orchestrator deploys to the same physical SIL target (Raspberry Pi 400):
 
 | Delivery Gate / Stage | Verification & Audit Standard | Jenkins | GitHub Actions | Azure DevOps | GitLab CI |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. Traceability Gate** | IEEE 828-2012 / CGP: Hard break if commit lacks Jira ticket (`DRS-XX`) | Regex matcher in Groovy script | Bash check + `$GITHUB_OUTPUT` | Bash check + `##vso[task.setvariable]` | Native regex + `dotenv` artifact |
+| **1. Traceability Gate** | Traceability: hard break if commit lacks Jira ticket (`DRS-XX`) | Regex matcher in Groovy script | Bash check + `$GITHUB_OUTPUT` | Bash check + `##vso[task.setvariable]` | Native regex + `dotenv` artifact |
 | **2. Deterministic Build & SAST** | .NET 10 locked restore, zero warnings, TRX test export, SonarQube quality gate | Isolated `dotnet-builder` container (`withCredentials`) | Self-hosted runner + Docker runtime | Containerized build step (`PublishTestResults@2`) | Isolated container run (`reports:junit`) |
 | **3. Raw Binary Staging** | Framework-dependent tarball (`.tar.gz`) + SHA-256 checksum digest | Curl upload to Nexus `raw-hosted` | Curl upload to Nexus `raw-hosted` | `PublishPipelineArtifact@1` + Curl | Artifact staging + Curl upload |
 | **4. Container Security Gate** | Ubuntu Noble Chiseled runtime, Aquasec Trivy gate (`--exit-code 1`) | Unprivileged Docker socket scan | Containerized Trivy scan step | Containerized Trivy scan step | Containerized Trivy scan step |
@@ -374,7 +378,7 @@ flowchart TD
 ---
 ## 6. Immutable Custom Build Runner Infrastructure
 
-In air-gapped defence environments, running dynamic package downloads (`apt-get update`, `dotnet tool install`) during every CI/CD run introduces supply-chain vulnerabilities, slows build throughput, and violates Configuration Management baselines. 
+In offline or tightly controlled environments, running dynamic package downloads (`apt-get update`, `dotnet tool install`) during every CI/CD run introduces supply-chain vulnerabilities, slows build throughput, and violates Configuration Management baselines. 
 
 To eliminate out-of-band external dependencies, the pipeline uses a custom, pre-baked, immutable build runner image (`infrastructure/dotnet-builder`) stored directly in our private Sonatype Nexus registry.
 
@@ -417,11 +421,11 @@ docker push nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-so
 
 ## 7. DevSecOps, Supply Chain Governance & Threat Model
 
-In compliance with Canadian Controlled Goods Program (CGP) regulations, NATO air-gap guidelines, and IEEE 828 configuration baselines, security is engineered directly into the build and delivery lifecycle rather than applied as a post-build audit.
+Security is built into the build and delivery lifecycle rather than applied as a post-build audit. This is a homelab design, not a certified or assessed system.
 ### The Architecture & Threat Matrix
-| Security Tier | Threat Vector Mitigated | Technical Enforcement Mechanism | Compliance / Defence Impact |
+| Security Tier | Threat Vector Mitigated | Technical Enforcement Mechanism | Impact |
 | :--- | :--- | :--- | :--- |
-| **Supply Chain & Feeds** | Dependency confusion, package poisoning, public feed tampering | `<packageSourceMapping>` in `nuget.config` routing `*` strictly to authenticated Nexus hosted repo (`:8081`). | Eliminates internet dependency leakage and untracked code injection in air-gapped environments. |
+| **Supply Chain & Feeds** | Dependency confusion, package poisoning, public feed tampering | `<packageSourceMapping>` in `nuget.config` routing `*` strictly to authenticated Nexus hosted repo (`:8081`). | Prevents NuGet packages from resolving against public feeds (dependency confusion). |
 | **Dependency Integrity** | Transitive drift, unvetted minor updates | `packages.lock.json` + `dotnet restore --locked-mode` in `Directory.Build.props` (fails on `NU1004`). | Guarantees bit-for-bit cryptographic SHA-512 package reproducibility across all runners. |
 | **Static Code Analysis** | Code smells, unhandled async faults, insecure patterns | Roslyn analyzers + `dotnet-sonarscanner` with synchronous gating (`sonar.qualitygate.wait=true`). | Enforces zero compiler warnings (`/p:TreatWarningsAsErrors=true`) and automated quality gate halts. |
 | **Native Memory Safety** | Heap/stack buffer overflows, undefined behavior, memory leaks in native `.so` bindings | GCC `-fsanitize=address,undefined` (`ASan`/`UBSan`) and `valgrind --error-exitcode=1` gates on `libsensor_hal.so`. | Prevents memory corruption and resource leaks in C/C++ Hardware-in-the-Loop (HIL) sensor drivers before packaging. |
@@ -469,7 +473,7 @@ In compliance with Canadian Controlled Goods Program (CGP) regulations, NATO air
 </Project>
 ```
 
-### 7.2. Air-Gapped Package Source Mapping (`nuget.config`)
+### 7.2. Private Package Source Mapping (`nuget.config`)
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -912,8 +916,8 @@ During the commissioning and verification of the physical testbed (Lenovo ThinkP
 | **Hardware Bus (HIL)** | Deployment gated with `CRITICAL HIL FAILURE: Hardware device [/dev/i2c-1] is not bound`. | Broadcom I2C bus controller was disabled in GPU boot firmware (`config.txt`), leaving character device node uninstantiated by `udev`. | Applied dynamic kernel device tree overlay (`sudo dtoverlay i2c1`), loaded `i2c-dev` module, and added non-root group permissions (`usermod -aG i2c deployer`). | Ansible Phase 0 Hardware-in-the-Loop assertions verify device nodes and system thermals before application staging. |
 | **Dependency Governance** | Solution compilation failed with `NU1004: The packages lock file is inconsistent`. | Adding new test package references altered the dependency graph while `RestoreLockedMode=true` was active during a CI compilation run. | Disassociated lockfile generation from CI builds. Established strict workflow: local `--force-evaluate` updates with `RestoreLockedMode=false`, followed by git commit and locked CI verification. | Jenkins Stage 2 enforces `--locked-mode` to block unapproved package drift from entering private registries. |
 | **Build Agent Runtime** | SAST execution halted with `bash: dotnet-sonarscanner: command not found`. | `dotnet tool install --global` installs tools to `/root/.dotnet/tools`. Jenkins executed the container with `-e HOME=/tmp`, disconnecting the execution `$PATH` from the binary location. | Rebuilt builder image installing tools via `--tool-path /usr/local/bin`, ensuring universal visibility across all user namespaces and custom `$HOME` overrides. | Pinned builder image (`dotnet-builder:10.0-jdk21-sonar9.0.1-r1`) verified via container integration smoke test prior to registry push. |
-| **Process-Table Security** | Sensitive registry and Jira tokens potentially visible via `ps aux` and `/proc/<pid>/cmdline`. | Command-line CLI flags (`-e nexus_pass=...` and `curl -u user:token`) leak plaintext arguments to host process tables in multi-tenant environments. | Migrated secrets to AES-256 encrypted Ansible Vault files and ephemeral `curl -K` configuration files securely shredded (`shred -u -z`) upon task completion. | Jenkins credential file bindings passed strictly via `--vault-password-file` and memory buffers, satisfying CGP cyber postures. |
-| **CI/CD / GitHub Actions** | BuildKit multi-arch push failed with `dial tcp: lookup nexus.homelab.local: no such host`. | GitHub's `setup-buildx-action` spawns BuildKit inside an isolated container daemon that ignores host `/etc/hosts` and queries public upstream DNS (`64.71.255.204:53`). | Configured `driver-opts: network=host` on `setup-buildx-action`, allowing BuildKit to share the host network stack and resolve private homelab hostnames. | BuildKit configuration validated for air-gapped registry communication without DNS leaks. |
+| **Process-Table Security** | Sensitive registry and Jira tokens potentially visible via `ps aux` and `/proc/<pid>/cmdline`. | Command-line CLI flags (`-e nexus_pass=...` and `curl -u user:token`) leak plaintext arguments to host process tables in multi-tenant environments. | Migrated Ansible secrets to AES-256 encrypted Ansible Vault files and Jira calls to ephemeral `curl -K` configuration files shredded (`shred -u -z`) after use. Nexus uploads still use `curl -u` and are being moved to `curl -K`. | Jenkins credential file bindings passed via `--vault-password-file` instead of command-line arguments. |
+| **CI/CD / GitHub Actions** | BuildKit multi-arch push failed with `dial tcp: lookup nexus.homelab.local: no such host`. | GitHub's `setup-buildx-action` spawns BuildKit inside an isolated container daemon that ignores host `/etc/hosts` and queries public upstream DNS (`64.71.255.204:53`). | Configured `driver-opts: network=host` on `setup-buildx-action`, allowing BuildKit to share the host network stack and resolve private homelab hostnames. | BuildKit resolves the private homelab registry without falling back to public DNS. |
 | **CI/CD / GitHub Actions** | Docker push aborted with `http: server gave HTTP response to HTTPS client`. | Docker BuildKit strictly enforces TLS/HTTPS for registry endpoints by default, whereas the homelab Nexus registry serves plain HTTP on `:8082`. | Injected `buildkitd-config-inline` specifying `[registry."nexus.homelab.local:8082"] http = true` and `insecure = true`. | Automated BuildKit daemon configuration committed to pipeline-as-code. |
 | **Runtime Security / POSIX** | SonarScanner halted with `Win32Exception (13): Permission denied` during execution. | Global tools installed as `root` in base image lacked execute (`+x`) permissions across other UID namespaces when container was invoked as an unprivileged user. | Enforced recursive world-executable permissions (`chmod -R a+rx /usr/local/bin/.store`) in the runner startup script. | Pre-flight permission assertion in builder container prevents non-root execution failures. |
 | **Runner Workspace Hygiene** | `actions/checkout@v4` threw `EACCES: permission denied` attempting to clean repo. | Previous container run under `root` wrote intermediate `/obj/` and `/bin/` files that the unprivileged host runner user (`chand`) could not unlink. | Added pre-exit ownership synchronization (`chown -R $(id -u):$(id -g) /workspace`) at the end of the containerized build stage. | Eliminates workspace contamination across multi-stage pipeline executions. |
