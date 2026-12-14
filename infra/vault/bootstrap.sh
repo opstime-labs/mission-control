@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One-time (idempotent) Vault setup for release signing. Run as a Vault admin, never from CI.
-#   - transit engine + non-exportable Ed25519 key "release-blob"
-#   - policy ci-sign-release-blob (sign with that key, nothing else)
+#   - transit engine + non-exportable keys: Ed25519 "release-blob" (tarball manifest),
+#     ECDSA P-256 "cosign" (container image, used by cosign via hashivault://cosign)
+#   - policies ci-sign-release-blob, ci-sign-image (sign with that key, nothing else)
 #   - file audit device (every request logged, values HMAC'd)
 #   - JWT auth for GitLab CI: only protected `main` of ONE project can log in
 # Env:  VAULT_ADDR, VAULT_TOKEN (admin), VAULT_CLI (default: vault)
@@ -24,9 +25,13 @@ echo "--> transit engine and signing key"
 V secrets list -format=json | grep -q '"transit/"' || V secrets enable transit
 V read transit/keys/release-blob >/dev/null 2>&1 || V write -f transit/keys/release-blob type=ed25519
 V write transit/keys/release-blob/config deletion_allowed=false >/dev/null   # nobody can delete it by accident
+# ECDSA P-256: the key type tested with cosign v3.1.6 hashivault:// (ci/tests/vault-cosign-image-test.sh)
+V read transit/keys/cosign >/dev/null 2>&1 || V write -f transit/keys/cosign type=ecdsa-p256
+V write transit/keys/cosign/config deletion_allowed=false >/dev/null
 
 echo "--> policy"
 V policy write ci-sign-release-blob - < "${HERE}/policies/ci-sign-release-blob.hcl"
+V policy write ci-sign-image - < "${HERE}/policies/ci-sign-image.hcl"
 
 echo "--> audit log"
 V audit list 2>/dev/null | grep -q '^file/' || V audit enable file file_path=/vault/logs/audit.log
@@ -52,7 +57,7 @@ V write "auth/${JWT_PATH}/role/${ROLE}" - <<JSON
     "ref_type": "branch",
     "ref_protected": "true"
   },
-  "token_policies": ["ci-sign-release-blob"],
+  "token_policies": ["ci-sign-release-blob", "ci-sign-image"],
   "token_no_default_policy": true,
   "token_type": "batch",
   "token_ttl": "5m",

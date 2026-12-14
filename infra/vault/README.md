@@ -1,8 +1,8 @@
 # Vault on the homelab mini PC (Level 3 release signing)
 
 Vault holds the release signing key. CI never sees the key: a job logs in with its
-GitLab ID token, gets a 5-minute token that can only call `transit/sign/release-blob`,
-and gets a signature back. Tested end to end in Docker with `ci/tests/vault-gitlab-jwt-test.sh`.
+GitLab ID token, gets a 5-minute token that can only sign with `release-blob` (tarball manifest)
+and `cosign` (image), and gets signatures back. Tested end to end in Docker with `ci/tests/vault-gitlab-jwt-test.sh`.
 
 Licence note: Vault Community is under the Business Source License (BSL 1.1). Internal
 use like this is fine. OpenBao is the open-source (MPL) fork if that ever matters.
@@ -45,11 +45,27 @@ read -rs VAULT_TOKEN && export VAULT_TOKEN       # root token, typed, not in she
 export GITLAB_PROJECT_ID=<numeric id from GitLab > Settings > General>
 export VAULT_CLI="docker exec -i -e VAULT_TOKEN vault vault"
 infra/vault/bootstrap.sh
-TRANSIT_KEY=release-blob ci/scripts/vault-export-pubkey.sh /tmp/release-blob.pub   # for step 3
+TRANSIT_KEY=release-blob ci/scripts/vault-export-pubkey.sh /tmp/release-blob.pub   # -> ci/keys/release-blob.pub
+TRANSIT_KEY=cosign       ci/scripts/vault-export-pubkey.sh /tmp/cosign.pub         # -> ci/keys/cosign.pub
 docker exec -e VAULT_TOKEN vault vault token revoke -self                          # retire root
 unset VAULT_TOKEN
 ```
-Need admin again later: `vault operator generate-root` with 2 unseal keys.
+Need admin again later: see "Break-glass root" below.
+
+## Break-glass root (re-run bootstrap, rotate keys)
+Vault 2.x requires a token even for `generate-root` (HCSEC-2026-08). With root revoked, allow it
+temporarily from the host (whoever can edit the config on the mini PC already has full control):
+```bash
+echo 'enable_unauthenticated_access = ["generate-root"]' >> infra/vault/config/vault.hcl
+docker kill -s HUP vault                                    # reload config, Vault stays unsealed
+docker exec vault vault operator generate-root -init       # note Nonce + OTP
+docker exec -it vault vault operator generate-root -nonce=<nonce>   # paste unseal key 1 at the prompt
+docker exec -it vault vault operator generate-root -nonce=<nonce>   # paste unseal key 2 -> Encoded Token
+docker exec vault vault operator generate-root -decode=<encoded token> -otp=<otp>   # -> hvs... root token
+git checkout infra/vault/config/vault.hcl && docker kill -s HUP vault   # close the door again
+```
+Use the token as in step 4 (`read -rs VAULT_TOKEN`), do the work, then `vault token revoke -self`.
+Tested against the 2.2.2 container: root issued, revoked, and `generate-root` denied again after the reload.
 
 ## Operations
 | Event | What happens | Action |
