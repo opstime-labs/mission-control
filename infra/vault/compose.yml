@@ -1,0 +1,29 @@
+# HashiCorp Vault for release signing (Level 3). Runs next to Nexus/SonarQube on the mini PC.
+#   docker compose -f infra/vault/compose.yml up -d
+# Host folders (created by the runbook in infra/vault/README.md):
+#   ${VAULT_HOST_DIR}/data  raft storage (encrypted at rest by Vault, back it up)
+#   ${VAULT_HOST_DIR}/tls   vault.crt, vault.key, ca.crt (no CA private key here)
+#   ${VAULT_HOST_DIR}/logs  audit log: every sign request, who asked, when
+services:
+  vault:
+    # Pinned by digest: a re-pushed tag cannot change what runs here.
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    container_name: vault
+    restart: unless-stopped
+    command: server
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_ADDR: https://127.0.0.1:8200
+      VAULT_CACERT: /vault/tls/ca.crt
+    volumes:
+      - ./config:/vault/config:ro
+      - ${VAULT_HOST_DIR:-/opt/vault}/data:/vault/file
+      - ${VAULT_HOST_DIR:-/opt/vault}/tls:/vault/tls:ro
+      - ${VAULT_HOST_DIR:-/opt/vault}/logs:/vault/logs
+    healthcheck:
+      # vault status: 0 = unsealed, 2 = sealed (unhealthy on purpose), 1 = error. Uses the TLS CA above.
+      test: ["CMD", "vault", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

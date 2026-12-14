@@ -18,6 +18,7 @@ KEY="${TRANSIT_KEY:-release-blob}"
 WORK="$(mktemp -d)"
 chmod 700 "${WORK}"
 trap 'rm -rf "${WORK}"' EXIT INT TERM
+CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")   # pinned homelab CA
 
 # Token goes in a 600 header file, never on the command line (ps / /proc leak).
 printf 'X-Vault-Token: %s\n' "${VAULT_TOKEN}" > "${WORK}/hdr"
@@ -25,7 +26,7 @@ printf 'X-Vault-Token: %s\n' "${VAULT_TOKEN}" > "${WORK}/hdr"
 # so the file itself is sent, base64-encoded. Vault's default request limit is 32 MiB.
 { printf '{"input":"'; base64 -w0 "${FILE}"; printf '"}'; } > "${WORK}/body.json"
 
-HTTP=$(curl -sS -o "${WORK}/resp.json" -w '%{http_code}' \
+HTTP=$(curl -sS "${CA_ARGS[@]}" -o "${WORK}/resp.json" -w '%{http_code}' \
   -H @"${WORK}/hdr" -H 'Content-Type: application/json' \
   -X POST --data @"${WORK}/body.json" \
   "${VAULT_ADDR%/}/v1/${MOUNT}/sign/${KEY}")

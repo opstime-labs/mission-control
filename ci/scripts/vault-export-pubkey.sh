@@ -11,8 +11,9 @@ MOUNT="${TRANSIT_MOUNT:-transit}"
 KEY="${TRANSIT_KEY:-release-blob}"
 
 WORK="$(mktemp -d)"; chmod 700 "${WORK}"; trap 'rm -rf "${WORK}"' EXIT INT TERM
+CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")   # pinned homelab CA
 printf 'X-Vault-Token: %s\n' "${VAULT_TOKEN}" > "${WORK}/hdr"
-curl -sS -f -H @"${WORK}/hdr" "${VAULT_ADDR%/}/v1/${MOUNT}/keys/${KEY}" > "${WORK}/key.json"
+curl -sS "${CA_ARGS[@]}" -f -H @"${WORK}/hdr" "${VAULT_ADDR%/}/v1/${MOUNT}/keys/${KEY}" > "${WORK}/key.json"
 
 grep -q '"type":"ed25519"' "${WORK}/key.json" || { echo "${MOUNT}/${KEY} is not an ed25519 key" >&2; exit 1; }
 [ -n "${VERSION}" ] || VERSION=$(grep -o '"latest_version":[0-9]*' "${WORK}/key.json" | cut -d: -f2)
