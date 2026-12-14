@@ -25,6 +25,8 @@ Thumbs.db
 .env
 *.env
 .env.*
+!.env.example
+!**/.env.example
 
 
 # Signing keys: only *.pub files in ci/keys/ may be committed
