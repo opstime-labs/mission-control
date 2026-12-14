@@ -9,6 +9,15 @@ Status: Level 3 in progress. The release tarball is signed by Vault (key never l
 - `infra/vault/policies/ci-sign-release-blob.hcl`: the CI token may sign with that one key, nothing else.
 - `ci/tests/vault-transit-blob-test.sh`: against a throwaway dev Vault, proves sign, verify, tamper refusal, seven denied actions for the CI token, and that rotation needs a reviewed `ci/keys/` update.
 
+## Evolution (how signing got here)
+| Level | Where the private key lives | What it protects against | What it does not | Evidence |
+|---|---|---|---|---|
+| 1. By hand | A file on my laptop (`openssl pkeyutl`) | Tampered file: hash + signature, not hash alone | Anyone with the laptop file can sign | Lab notes, not in this repo |
+| 2. CI variables | Protected + masked GitLab variable, decoded to a temp file per job | Tampered artifact, wrong key, deploy of unverified image | Anyone who can run a job on `main` can copy the key and sign forever | Git tag `signing-level-2` (PRs 45-48), pipeline #50; script kept in [`signing-reference/level2-sign-blob.sh`](signing-reference/level2-sign-blob.sh) |
+| 3. Vault transit | Inside Vault, non-exportable | Key theft from CI: the job gets a 5-minute sign-only token, only on protected `main`, every request audited | Vault software key, not HSM; single node, manual unseal | PRs 49-51, pipeline #53 |
+
+The Level 2 path was removed, not left behind a flag: a switch back to the CI-variable key would be a downgrade path, and the old key would have to stay in GitLab.
+
 ## Flow
 1. `stage_3_publish_raw`: the job gets a GitLab ID token, exchanges it for a 5-minute Vault token (`vault-login-gitlab.sh`), Vault signs the tarball's `.sha256` manifest (`vault-sign-blob.sh`), the job checks it against the pinned key (`verify-release.sh`), then uploads tarball + `.sha256` + `.sha256.sig` to Nexus.
 2. `stage_4_container_gate`: multi-arch push; the pushed manifest digest is exported as `IMAGE_REF` (`image@sha256:...`).
