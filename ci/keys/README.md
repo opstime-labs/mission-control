@@ -5,20 +5,18 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | File | Verifies | Private key lives in |
 |---|---|---|
 | `cosign.pub` | Container image signatures (by digest) | GitLab CI variable `COSIGN_PRIVATE_KEY_B64` + `COSIGN_PASSWORD` |
-| `release-blob.pub` | Raw release tarball `.sig` | GitLab CI variable `RELEASE_BLOB_KEY_B64` |
+| `release-blob.pub` | Raw release tarball `.sig` | Vault transit key `release-blob`, non-exportable (Level 3). Fingerprint `79e3f770e9e3db2e` |
+| `homelab-ca.crt` | TLS certificate of `vault.homelab.local` | CA private key kept offline (`infra/vault/README.md`) |
+| `release-blob-l2-retired.pub` | Tarballs signed before Level 3 only. Not used by the pipeline | Retired: CI variable deleted, private key destroyed |
 
-## One-time setup (on my workstation, outside the repo)
+## Level 2 setup, still used for cosign until step 4 (on my workstation, outside the repo)
 ```bash
 mkdir -p ~/mc-keys && cd ~/mc-keys && chmod 700 .
 # 1. cosign key pair (prompts for a password; store it in your password manager)
 cosign generate-key-pair                     # -> cosign.key, cosign.pub
-# 2. Ed25519 key for the tarball
-openssl genpkey -algorithm ed25519 -out release-blob.key
-openssl pkey -in release-blob.key -pubout -out release-blob.pub
-# 3. Values for GitLab (Settings > CI/CD > Variables: Protected + Masked, single line)
+# 2. Value for GitLab (Settings > CI/CD > Variables: Protected + Masked, single line)
 base64 -w0 cosign.key        # -> COSIGN_PRIVATE_KEY_B64
-base64 -w0 release-blob.key  # -> RELEASE_BLOB_KEY_B64
-# 4. Commit ONLY the .pub files into ci/keys/
+# 3. Commit ONLY the .pub file into ci/keys/
 ```
 Never paste private key values into chat, issues or logs.
 
@@ -26,7 +24,9 @@ Never paste private key values into chat, issues or logs.
 A public key fetched next to the artifact proves nothing: an attacker would ship their own.
 Here the anchor is pinned in Git, and changes to `ci/keys/` should require review.
 
-## Known limits (Level 2)
-- Private keys sit in CI variables: anyone who can run a pipeline on a protected branch can sign. Level 3 moves signing into Vault.
+The tarball key is created inside Vault and exported as public only: `ci/scripts/vault-export-pubkey.sh` (see `infra/vault/README.md`). Check: `openssl pkey -pubin -in ci/keys/release-blob.pub -outform DER | sha256sum | cut -c1-16`.
+
+## Known limits
+- The cosign key still sits in CI variables until step 4. The tarball key does not: CI can only ask Vault to sign, from protected main, with a 5-minute token.
 - One key per purpose, no expiry or revocation list yet.
 - Verification runs on the CI runner. The Pi pulls by the verified digest but does not re-verify on device.

@@ -77,12 +77,14 @@ variables:
   SONAR_PROJECT_KEY: "mission-control-api"
   JIRA_API_URL: "https://cp4learning.atlassian.net/rest/api/2/issue"
 
-  # Release signing (Level 2). Private keys live in protected + masked CI variables:
-  #   COSIGN_PRIVATE_KEY_B64, COSIGN_PASSWORD, RELEASE_BLOB_KEY_B64
-  # Public keys (trust anchors) are pinned in ci/keys/. See docs/signing.md.
+  # Release signing. Public keys (trust anchors) are pinned in ci/keys/. See docs/signing.md.
+  #   Tarball (Level 3): key lives in Vault transit; the job logs in with its GitLab ID token.
+  #   Image (Level 2, until step 4): COSIGN_PRIVATE_KEY_B64 + COSIGN_PASSWORD in protected CI variables.
   COSIGN_IMAGE: "ghcr.io/sigstore/cosign/cosign:v3.1.6"
   COSIGN_PUBLIC_KEY_PATH: "ci/keys/cosign.pub"
   RELEASE_BLOB_PUBLIC_KEY_PATH: "ci/keys/release-blob.pub"
+  VAULT_ADDR: "https://vault.homelab.local:8200"
+  VAULT_CACERT_PATH: "ci/keys/homelab-ca.crt"   # pinned CA: CI talks only to OUR Vault
 
   # SIL Deployment Target Details
   DEPLOY_SIL_AGENT_NAME: "sil-agent-01"
@@ -219,6 +221,11 @@ stage_3_publish_raw:
   needs: [stage_1_audit_gate, stage_2_build_and_test]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_RAW_RELEASE_PUBLISH ]]" == "true"'
+  # Short-lived OIDC token minted by GitLab for this job only. Vault accepts it only from
+  # protected main of this project (infra/vault/bootstrap.sh). Nothing long-lived is stored.
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.homelab.local:8200
   script:
     - set -euo pipefail
     - echo "=== [STAGE 3] PACKAGING RAW RELEASE BINARIES ==="
@@ -229,8 +236,13 @@ stage_3_publish_raw:
     - tar -czf "${RELEASE_DIR}/${ARTIFACT_NAME}" -C "$CI_PROJECT_DIR/publish_raw" .
     - cd "${RELEASE_DIR}"
     - sha256sum "${ARTIFACT_NAME}" > "${CHECKSUM_NAME}"
-    - echo "--> Signing release tarball (Ed25519)..."
-    - ${CI_PROJECT_DIR}/ci/scripts/sign-blob.sh "${ARTIFACT_NAME}"
+    - echo "--> Signing release tarball in Vault (Ed25519, key never leaves Vault)..."
+    - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
+    - VAULT_TOKEN="$(${CI_PROJECT_DIR}/ci/scripts/vault-login-gitlab.sh)"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ${CI_PROJECT_DIR}/ci/scripts/vault-sign-blob.sh "${ARTIFACT_NAME}"
+    - unset VAULT_TOKEN VAULT_ID_TOKEN
+    - echo "--> Self-check against the pinned public key before upload"
+    - ${CI_PROJECT_DIR}/ci/scripts/verify-blob.sh "${ARTIFACT_NAME}" "${ARTIFACT_NAME}.sig" "${CI_PROJECT_DIR}/${RELEASE_BLOB_PUBLIC_KEY_PATH}"
     - UPLOAD_URL="${NEXUS_RAW_BASE}/sensor-gateway/${CI_PIPELINE_IID}"
     # Credentials go in a 600 config file, not on the curl command line (ps / /proc leak).
     - CURL_CONF=$(mktemp)
