@@ -10,3 +10,7 @@ tests/
 .dotnet_cache/
 .nuget_packages/
 TestResults/
+# Local secrets
+.env
+*.env
+.env.*

@@ -43,7 +43,8 @@ services:
     restart: always
     environment:
       - POSTGRES_USER=sonar
-      - POSTGRES_PASSWORD=SonarDefenceSecure2026!
+      # Secret comes from .env next to this file (git-ignored, chmod 600). See .env.example.
+      - POSTGRES_PASSWORD=${SONAR_DB_PASSWORD:?set SONAR_DB_PASSWORD in .env}
       - POSTGRES_DB=sonarqube
     volumes:
       - /opt/sonarqube/db:/var/lib/postgresql/data
@@ -68,7 +69,7 @@ services:
         condition: service_healthy
     environment:
       - SONAR_JDBC_USERNAME=sonar
-      - SONAR_JDBC_PASSWORD=SonarDefenceSecure2026!
+      - SONAR_JDBC_PASSWORD=${SONAR_DB_PASSWORD:?set SONAR_DB_PASSWORD in .env}
       - SONAR_JDBC_URL=jdbc:postgresql://172.28.0.20:5432/sonarqube
       - SONAR_SEARCH_JAVAADDITIONALOPTS=-Dnode.store.allow_mmap=true
     ports:

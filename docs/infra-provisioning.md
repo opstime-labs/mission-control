@@ -92,11 +92,25 @@ sudo chmod -R 775 /var/jenkins_home
 Copy the MissionControl/infra/control-plane/docker-compose.yml into /opt/infra-control-plane/docker-compose.yml:
 
 
+Secrets are not in the compose file. Create `.env` next to it from `infra/control-plane/.env.example`:
+
 ```Bash
 cd /opt/infra-control-plane
+cp /path/to/MissionControl/infra/control-plane/.env.example .env
+chmod 600 .env
+# set SONAR_DB_PASSWORD to a generated value, e.g. from: openssl rand -base64 24
+${EDITOR:-nano} .env
 
-# Launch the entire control plane stack in detached mode
+# Launch the entire control plane stack in detached mode (fails fast if .env is missing)
 docker compose up -d
+```
+
+### Rotating the SonarQube DB password
+`POSTGRES_PASSWORD` is only read when the database is first created, so changing `.env` alone does not change it:
+```Bash
+docker exec -it sonarqube-db psql -U sonar -d sonarqube -c '\password sonar'   # prompts, nothing in shell history
+${EDITOR:-nano} /opt/infra-control-plane/.env                                   # same new value
+cd /opt/infra-control-plane && docker compose up -d sonarqube sonar-db          # recreate with the new env
 ```
 ### Verification & Health State Audit
 Verify that all four containers initialize and pass their respective health probes:
