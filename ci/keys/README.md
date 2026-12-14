@@ -4,7 +4,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 
 | File | Verifies | Private key lives in |
 |---|---|---|
-| `cosign.pub` | Container image signatures (by digest) | Vault transit key `cosign` (ECDSA P-256), non-exportable, used via `hashivault://cosign` |
+| `cosign.pub` | Container image signatures (by digest) | Vault transit key `cosign` (ECDSA P-256), non-exportable, used via `hashivault://cosign`. Fingerprint `f948d8d0e192d072` |
 | `cosign-l2-retired.pub` | Images signed before step 4 only. Not used by the pipeline | Retired: CI variables deleted |
 | `release-blob.pub` | Raw release tarball `.sig` | Vault transit key `release-blob`, non-exportable (Level 3). Fingerprint `79e3f770e9e3db2e` |
 | `homelab-ca.crt` | TLS certificate of `vault.homelab.local` (CA SHA-256 `5A:04:6E:AE:51:89:78:2C...`) | CA private key kept offline (`infra/vault/README.md`) |
