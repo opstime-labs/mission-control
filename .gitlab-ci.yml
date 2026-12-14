@@ -101,17 +101,12 @@ stage_1_audit_gate:
   script:
     - set -euo pipefail
     - echo "=== [STAGE 1] ASSERTING JIRA TRACEABILITY BASELINE ==="
-    - COMMIT_LOGS=$(git log -5 --pretty=%B)
-    - SEARCH_STR="${CI_COMMIT_REF_NAME}${COMMIT_LOGS}"
-    - |
-      if [[ "${SEARCH_STR}" =~ ([A-Za-z]{2,10}-[0-9]+) ]]; then
-        JIRA_KEY=$(echo "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')
-        echo "Traceability Audit Gate: PASSED"
-        echo "Resolved Jira Work Item: ${JIRA_KEY}"
-      else
-        echo "CONFIGURATION AUDIT FAILURE: No Jira issue key found. Controlled Goods and IEEE 828 standards mandate an active tracking ticket." >&2
-        exit 1
-      fi
+    # Every commit in the push needs "<KEY>-<n>: " AND the Jira issue must exist (fails closed).
+    - GATE_OUT=$(ci/scripts/traceability-gate.sh)
+    - echo "${GATE_OUT}"
+    - JIRA_KEY=$(echo "${GATE_OUT}" | tail -n1 | sed -n 's/^JIRA_KEY=//p')
+    - '[ -n "${JIRA_KEY}" ] || { echo "Traceability gate returned no key" >&2; exit 1; }'
+    - echo "Traceability Audit Gate PASSED. Resolved Jira work item ${JIRA_KEY}"
     - SHORT_SHA=$(git rev-parse --short=7 HEAD)
     - TARGET_TAG="${CI_PIPELINE_IID}-${SHORT_SHA}"
     - echo "JIRA_KEY=${JIRA_KEY}" >> pipeline.env
@@ -414,7 +409,8 @@ stage_4_3_rrr_gate:
     - echo "header = \"Authorization:Basic ${AUTH_B64}\"" > "${CURL_CONF}"
     - |
       COMMENT="RELEASE READINESS GATE: GitLab Pipeline #${CI_PIPELINE_IID} passed SonarQube SAST, unit tests, and Trivy CVE gating. Artifact ${TARGET_RELEASE_TAG} staged in Nexus and authorized for SIL hardware cutover ${DEPLOY_SIL_AGENT_NAME}."
-      curl -s -f -X POST -K "${CURL_CONF}" -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"body\": \"${COMMENT}\"}" "${JIRA_API_URL}/${JIRA_KEY}/comment" || echo "[WARNING] Jira comment failed."
+      HTTP=$(curl -s -o /dev/null -w '%{http_code}' -X POST -K "${CURL_CONF}" -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"body\": \"${COMMENT}\"}" "${JIRA_API_URL}/${JIRA_KEY}/comment" || true)
+      if [ "${HTTP}" = "201" ]; then echo "Jira comment posted to ${JIRA_KEY}"; else echo "[WARNING] Jira comment failed on ${JIRA_KEY}: HTTP ${HTTP}"; fi
 
 # ==============================================================================
 # STAGE 5: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
@@ -533,7 +529,8 @@ stage_6_verify_and_recover:
           AUTH_B64=$(printf "%s:%s" "$JIRA_USER" "$JIRA_TOKEN" | base64 | tr -d '\n')
           echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
           COMMENT="INCIDENT REPORT: Ingress probe failed on target SIL hardware node. Automated rollback executed successfully to prior slot."
-          curl -s -f -X POST -K "${CURL_CONF}" -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"body\": \"${COMMENT}\"}" "${JIRA_API_URL}/${JIRA_KEY}/comment" || true
+          HTTP=$(curl -s -o /dev/null -w '%{http_code}' -X POST -K "${CURL_CONF}" -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"body\": \"${COMMENT}\"}" "${JIRA_API_URL}/${JIRA_KEY}/comment" || true)
+          [ "${HTTP}" = "201" ] || echo "[WARNING] Jira incident comment failed on ${JIRA_KEY}: HTTP ${HTTP}"
           rm -f "${CURL_CONF}"
           exit 0
         fi

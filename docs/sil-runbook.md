@@ -297,5 +297,5 @@ Execute this checklist prior to formal customer demonstration, release-readiness
 - [ ] **Functional Telemetry:** Confirm `curl -s http://10.0.0.163:8085/weatherforecast` returns valid JSON telemetry containing sensor summaries (`Nominal`, `Active`, `Elevated`).
 - [ ] **State Machine Synchronization:** Confirm `/opt/mission-control/active_slot` matches the container receiving traffic in NGINX (`docker exec mc-proxy cat /etc/nginx/conf.d/gateway.conf`).
 - [ ] **Standby Slot Readiness:** Confirm the inactive slot container exists in Docker engine memory in a stopped state for instant rollback capability.
-- [ ] **Jira Traceability:** Confirm the release tag, commit SHA, and TRX test summary are updated on the tracking issue (e.g., `DRS-12`) via authenticated API.
+- [ ] **Jira Traceability:** Confirm the release tag, commit SHA, and TRX test summary are updated on the tracking issue (e.g., `MCO-12`) via authenticated API.
 - [ ] **Kernel Logs:** Confirm `dmesg -T` reports zero Out-of-Memory (OOM) killer invocations or undervoltage throttled flags.
