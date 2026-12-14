@@ -6,7 +6,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 |---|---|---|
 | `cosign.pub` | Container image signatures (by digest) | GitLab CI variable `COSIGN_PRIVATE_KEY_B64` + `COSIGN_PASSWORD` |
 | `release-blob.pub` | Raw release tarball `.sig` | Vault transit key `release-blob`, non-exportable (Level 3). Fingerprint `79e3f770e9e3db2e` |
-| `homelab-ca.crt` | TLS certificate of `vault.homelab.local` | CA private key kept offline (`infra/vault/README.md`) |
+| `homelab-ca.crt` | TLS certificate of `vault.homelab.local` (CA SHA-256 `5A:04:6E:AE:51:89:78:2C...`) | CA private key kept offline (`infra/vault/README.md`) |
 | `release-blob-l2-retired.pub` | Tarballs signed before Level 3 only. Not used by the pipeline | Retired: CI variable deleted, private key destroyed |
 
 ## Level 2 setup, still used for cosign until step 4 (on my workstation, outside the repo)
