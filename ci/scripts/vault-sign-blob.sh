@@ -23,7 +23,10 @@ CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")  
 # Token goes in a 600 header file, never on the command line (ps / /proc leak).
 printf 'X-Vault-Token: %s\n' "${VAULT_TOKEN}" > "${WORK}/hdr"
 # Ed25519 signs the whole message (pure Ed25519; Ed25519ph is Vault Enterprise only),
-# so the file itself is sent, base64-encoded. Vault's default request limit is 32 MiB.
+# so the file itself is sent, base64-encoded. Vault rejects any JSON string over 1 MiB
+# (listener max_json_string_value_length), so sign a checksum manifest, not a tarball.
+MAX=700000   # bytes before base64 (+33%) stays under 1 MiB
+[ "$(stat -c %s "${FILE}")" -le "${MAX}" ] || { echo "Refusing: ${FILE} is over ${MAX} bytes. Sign its .sha256 manifest instead." >&2; exit 2; }
 { printf '{"input":"'; base64 -w0 "${FILE}"; printf '"}'; } > "${WORK}/body.json"
 
 HTTP=$(curl -sS "${CA_ARGS[@]}" -o "${WORK}/resp.json" -w '%{http_code}' \
