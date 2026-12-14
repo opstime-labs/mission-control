@@ -52,14 +52,14 @@ The design borrows ideas from regulated delivery (configuration control in the s
   2. *Double-Fault Critical Stop Protocol (`fail_safe.yml`):* Quarantines target hardware into an isolated `HTTP 503` Maintenance Mode with `Retry-After: 300` headers and automatically extracts kernel logs (`dmesg`), container stdouts, and network sockets if both execution slots fail.
   3. *Autonomous Host Supervisor (`sil-watchdog.service`):* Embedded host-level systemd daemon continuously monitoring ingress sockets out-of-band, executing local rollbacks or quarantine freezes if central CI network connectivity is lost.
 * **Configuration Audit & Traceability Gate:** 
-  * Strict Git commit message format enforcement requiring valid Jira issue keys (e.g., `DRS-12: <type>(<scope>): <summary>`).
+  * Strict Git commit message format enforcement requiring valid Jira issue keys (e.g., `MCO-12: <type>(<scope>): <summary>`).
   * Jenkins pipeline validation verifying that incoming branch names, commit headers, and change sets correlate to verified Jira tracking records before compilation.
 * **Pull Request Workflow:** 
   * Feature work goes through pull requests with Jira-keyed branches and commits.
   * Webhook-driven Jenkins commit status integration (`Pending`, `Success`, `Failure`) on pull requests.
   * Planned: branch protection on `main` and signed commits (not enabled today).
 * **Jira Integration & Bidirectional Lifecycle Automation:** 
-  * Automated REST API integration updating Jira issue records (`DRS-12`) with console build URLs, commit SHAs, test summary TRX evidence, and OCI image digest coordinates.
+  * Automated REST API integration updating Jira issue records (`MCO-12`) with console build URLs, commit SHAs, test summary TRX evidence, and OCI image digest coordinates.
   * Webhook and API automation linking GitHub Pull Request lifecycle changes (opened, reviewed, merged) directly into Jira release workflow states.
 * **End-to-End Closed-Loop Audit Traceability:** Immutable bidirectional traceability bridging Jira requirements, Git commit SHAs, Jenkins pipeline executions, SonarQube quality gates, Nexus artifact digests, and SIL hardware cutover events, giving a verification trail for each release readiness review (RRR).
 
@@ -90,7 +90,7 @@ flowchart TB
     %% EXTERNAL TRACEABILITY & ISSUE TRACKING
     %% =========================================================================
     subgraph EXT_GOV ["GOVERNANCE & TRACEABILITY LAYER"]
-        JIRA["Atlassian Jira Cloud<br/><b>Issue: DRS-12</b><br/>• Work Tracking & Audit Trail<br/>• RRR Sign-Off Telemetry"]:::external
+        JIRA["Atlassian Jira Cloud<br/><b>Issue: MCO-12</b><br/>• Work Tracking & Audit Trail<br/>• RRR Sign-Off Telemetry"]:::external
         GITHUB["GitHub SCM<br/><b>Repo: MissionControl</b><br/>• Branch Protection: main<br/>• PR Enforced Commit Checks"]:::external
     end
 
@@ -155,7 +155,7 @@ flowchart TB
     %% RELATIONS & PIPELINE DATA FLOWS
     %% =========================================================================
     %% Dev to Git & Jira
-    WSL -->|"1. Git Push / Commit (DRS-12)"| GITHUB
+    WSL -->|"1. Git Push / Commit (MCO-12)"| GITHUB
     JIRA <-->|"Jira Webhook / Status Trace"| GITHUB
 
     %% CI Trigger & Run
@@ -222,7 +222,7 @@ flowchart TB
 | **Edge Ingress & Reverse Proxy**| **NGINX Reverse Proxy** | 1.27 Alpine | Atomic upstream proxy cutover on unprivileged port `8085`, graceful worker reload (`nginx -s reload`), and 503 maintenance mode quarantine. |
 | **Embedded Supervisor / Watchdog**| **Systemd & Bash** | `sil-watchdog.service` | Out-of-band host supervisor daemon monitoring port 8085, executing autonomous rollback and double-fault quarantine when CI is unreachable. |
 | **Hardware Bus (HIL)** | **Linux Kernel Device Tree** | Broadcom I2C (`/dev/i2c-1`), `/dev/gpiomem` | Hardware-in-the-Loop character device node validation and non-root POSIX container passthrough for sensor subsystems. |
-| **Audit & Issue Traceability** | **Atlassian Jira REST API** | v2 REST API (Issue `DRS-12`) | Automated bidirectional telemetry logging commit SHAs, test results, build outcomes, and forensic quarantine dumps to release tickets. |
+| **Audit & Issue Traceability** | **Atlassian Jira REST API** | v2 REST API (Issue `MCO-12`) | Automated bidirectional telemetry logging commit SHAs, test results, build outcomes, and forensic quarantine dumps to release tickets. |
 ---
 ## 5. CI/CD Delivery Pipeline Architecture (`Jenkinsfile`)
 
@@ -247,18 +247,18 @@ flowchart TD
     %% PIPELINE NODES & FLOW
     %% -------------------------------------------------------------------------
     subgraph SCM ["SOURCE CONTROL & TRACEABILITY"]
-        A["Git Commit / Pull Request<br/><code>git commit -m 'DRS-12: feat...'</code>"]:::gitClass
+        A["Git Commit / Pull Request<br/><code>git commit -m 'MCO-12: feat...'</code>"]:::gitClass
     end
 
     subgraph CI ["CONTINUOUS INTEGRATION (DooD RUNNER)"]
-        B["Stage 1: Traceability & Locked Restore<br/>• Validate Jira Key <code>(DRS-XX)</code><br/>• <code>dotnet restore --locked-mode</code>"]:::buildClass
+        B["Stage 1: Traceability & Locked Restore<br/>• Validate Jira Key <code>(MCO-XX)</code><br/>• <code>dotnet restore --locked-mode</code>"]:::buildClass
         C["Stage 2: Deterministic Compilation & SAST<br/>• <code>/p:TreatWarningsAsErrors=true</code><br/>• SonarQube Scanner Quality Gate"]:::buildClass
         D["Stage 3: V&V Verification & Test Matrix<br/>• <code>dotnet test --logger:trx</code><br/>• Unit & Integration Test Suite"]:::testClass
         E["Stage 4: Container Security & Packaging<br/>• Chiseled Ubuntu Non-Root Image<br/>• Trivy CVE Gate (Fail on CRITICAL/HIGH)<br/>• Publish Digest to Private Nexus OCI"]:::secClass
     end
 
     subgraph CD_GATE ["CONTINUOUS DELIVERY PROMOTION GATE"]
-        F{"Stage 4.5: Release Readiness Review (RRR)<br/>• Post candidate metrics to Jira <code>DRS-12</code><br/>• Dynamic Timeout: <code>PROMOTION_TIMEOUT_MINUTES</code><br/>• Authorized Operator Input"}:::gateClass
+        F{"Stage 4.5: Release Readiness Review (RRR)<br/>• Post candidate metrics to Jira <code>MCO-12</code><br/>• Dynamic Timeout: <code>PROMOTION_TIMEOUT_MINUTES</code><br/>• Authorized Operator Input"}:::gateClass
     end
 
     subgraph TARGET ["SYSTEMS INTEGRATION LAB (SIL RPi 400)"]
@@ -316,7 +316,7 @@ flowchart TD
 | **4.5. Release Readiness (RRR)** | Continuous Delivery | Jira API REST notification + Jenkins `input` step | Requires authorized human approval within `PROMOTION_TIMEOUT_MINUTES`. |
 | **5. SIL Hardware Cutover** | Zero-Downtime Blue/Green | Ansible playbook (`deploy.yml`) + NGINX reload | Asserts `/dev/i2c-1` presence; atomic upstream reload on port `8085`. |
 | **7. Ingress Verification** | Autonomous Resilience | HTTP polling + automated recovery ladder | Reverts to holding slot on failure; locks into 503 quarantine if double-faulted. |
-| **Post Actions** | Regulatory Traceability | Jira Cloud REST API + workspace cleanup | Synchronizes release tag and artifact digests back to Jira ticket (`DRS-12`). |
+| **Post Actions** | Regulatory Traceability | Jira Cloud REST API + workspace cleanup | Synchronizes release tag and artifact digests back to Jira ticket (`MCO-12`). |
 
 ---
 
@@ -333,7 +333,7 @@ Each orchestrator deploys to the same physical SIL target (Raspberry Pi 400):
 
 | Delivery Gate / Stage | Verification & Audit Standard | Jenkins | GitHub Actions | Azure DevOps | GitLab CI |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. Traceability Gate** | Traceability: hard break if commit lacks Jira ticket (`DRS-XX`) | Regex matcher in Groovy script | Bash check + `$GITHUB_OUTPUT` | Bash check + `##vso[task.setvariable]` | Native regex + `dotenv` artifact |
+| **1. Traceability Gate** | Traceability: hard break if commit lacks Jira ticket (`MCO-XX`) | Regex matcher in Groovy script | Bash check + `$GITHUB_OUTPUT` | Bash check + `##vso[task.setvariable]` | Native regex + `dotenv` artifact |
 | **2. Deterministic Build & SAST** | .NET 10 locked restore, zero warnings, TRX test export, SonarQube quality gate | Isolated `dotnet-builder` container (`withCredentials`) | Self-hosted runner + Docker runtime | Containerized build step (`PublishTestResults@2`) | Isolated container run (`reports:junit`) |
 | **3. Raw Binary Staging** | Framework-dependent tarball (`.tar.gz`) + SHA-256 checksum digest | Curl upload to Nexus `raw-hosted` | Curl upload to Nexus `raw-hosted` | `PublishPipelineArtifact@1` + Curl | Artifact staging + Curl upload |
 | **4. Container Security Gate** | Ubuntu Noble Chiseled runtime, Aquasec Trivy gate (`--exit-code 1`) | Unprivileged Docker socket scan | Containerized Trivy scan step | Containerized Trivy scan step | Containerized Trivy scan step |
@@ -353,7 +353,7 @@ flowchart TD
     classDef recoverClass fill:#450a0a,stroke:#ef4444,stroke-width:2px,color:#fff;
 
     subgraph TRIGGER ["SCM EVENT & AUDIT"]
-        A["Git Commit / PR<br/><code>feature/DRS-30</code>"]:::gitClass --> B["Stage 1: audit-gate<br/>• Regex: <code>(?i)([A-Z]{2,10}-\d+)</code><br/>• IEEE 828 Audit Assertion"]:::gateClass
+        A["Git Commit / PR<br/><code>feature/MCO-30</code>"]:::gitClass --> B["Stage 1: audit-gate<br/>• Regex: <code>(?i)([A-Z]{2,10}-\d+)</code><br/>• IEEE 828 Audit Assertion"]:::gateClass
     end
 
     subgraph RUNNER ["SELF-HOSTED RUNNER: Ubuntu Mini PC (10.0.0.182)"]

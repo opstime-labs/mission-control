@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Defence Compliance Git Hook: JIRA Audit Traceability Enforcement
-# Validates format: DRS-<number>: <imperative description>
-# Example: DRS-101: Configure locked NuGet feed restore
+# Validates format: MCO-<number>: <imperative description>  (legacy DRS-<number> also accepted)
+# Example: MCO-101: Configure locked NuGet feed restore
 # ==============================================================================
 COMMIT_MSG_FILE="$1"
 COMMIT_MSG=$(head -n 1 "$COMMIT_MSG_FILE")
 # Allow merge commits and rebase squashes to pass without modification
+# Activate once per clone:  git config core.hooksPath .githooks
 if grep -qE '^Merge branch' "$COMMIT_MSG_FILE" || grep -qE '^# This is a combination of' "$COMMIT_MSG_FILE"; then
     exit 0
 fi
-# Regex enforcing: Project Key (DRS-XXX), followed by colon/space, and commit description
-JIRA_REGEX="^(DRS-[0-9]+):[[:space:]]+([A-Za-z0-9].{8,})$"
+# Regex enforcing: Project Key (MCO-XXX, legacy DRS-XXX), followed by colon/space, and commit description
+JIRA_REGEX="^((MCO|DRS)-[0-9]+):[[:space:]]+([A-Za-z0-9].{8,})$"
 if ! [[ "$COMMIT_MSG" =~ $JIRA_REGEX ]]; then
     echo ""
     echo "========================================================================"
@@ -19,11 +20,11 @@ if ! [[ "$COMMIT_MSG" =~ $JIRA_REGEX ]]; then
     echo "========================================================================"
     echo " Commit message failed format requirements:"
     echo "   Actual:   \"$COMMIT_MSG\""
-    echo "   Expected: DRS-<number>: <Detailed description of change>"
+    echo "   Expected: MCO-<number>: <Detailed description of change>"
     echo ""
     echo " Valid Examples:"
-    echo "   DRS-101: Add Directory.Build.props to lock C# SDK properties"
-    echo "   DRS-42: Implement blue-green NGINX upstream graceful cutover"
+    echo "   MCO-101: Add Directory.Build.props to lock C# SDK properties"
+    echo "   MCO-42: Implement blue-green NGINX upstream graceful cutover"
     echo "========================================================================"
     echo ""
     exit 1
