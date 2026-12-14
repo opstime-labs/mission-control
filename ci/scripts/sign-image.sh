@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Sign a pushed image BY DIGEST with cosign (key-based, no public transparency log).
+# Sign a pushed image BY DIGEST with cosign, using a key that lives in Vault (Level 3).
+# cosign hashes the signature payload and sends only the SHA-256 to Vault transit
+# (hashivault://cosign); the ECDSA P-256 private key never leaves Vault.
 # Usage: sign-image.sh <registry/repo@sha256:...>
-# Env:   COSIGN_PRIVATE_KEY_B64 (base64 of cosign.key), COSIGN_PASSWORD,
+# Env:   VAULT_ADDR, VAULT_TOKEN (sign-only, from vault-login-gitlab.sh), VAULT_CACERT (pinned CA),
 #        NEXUS_USER, NEXUS_PASS, REGISTRY_HOST, COSIGN_IMAGE
 set -euo pipefail
 REF="${1:?usage: sign-image.sh <image@sha256:digest>}"
 [[ "${REF}" == *@sha256:* ]] || { echo "Refusing to sign a tag; pass image@sha256:digest" >&2; exit 2; }
-: "${COSIGN_PRIVATE_KEY_B64:?missing}" "${COSIGN_PASSWORD:?missing}" "${COSIGN_IMAGE:?missing}"
+: "${VAULT_ADDR:?missing}" "${VAULT_TOKEN:?missing (log in to Vault first)}" "${VAULT_CACERT:?missing}" "${COSIGN_IMAGE:?missing}"
 
 WORK="$(mktemp -d)"
 chmod 700 "${WORK}"
-trap 'shred -u -z "${WORK}/cosign.key" 2>/dev/null; rm -rf "${WORK}"' EXIT INT TERM
-printf '%s' "${COSIGN_PRIVATE_KEY_B64}" | base64 -d > "${WORK}/cosign.key"
-chmod 600 "${WORK}/cosign.key"   # cosign container runs as the same uid
+trap 'rm -rf "${WORK}"' EXIT INT TERM
+cp "${VAULT_CACERT}" "${WORK}/vault-ca.crt"
 
 # Registry login into a throwaway docker config, mounted into the cosign container
 export DOCKER_CONFIG="${WORK}/docker"
@@ -20,9 +21,11 @@ mkdir -p "${DOCKER_CONFIG}"
 echo "${NEXUS_PASS}" | docker login -u "${NEXUS_USER}" --password-stdin "${REGISTRY_HOST}" >/dev/null
 
 COSIGN() {
+  # -e VAR (no value) passes the variable from this shell: the token is not on the command line.
   docker run --rm --network host \
     -u "$(id -u):$(id -g)" \
-    -e COSIGN_PASSWORD \
+    -e VAULT_ADDR -e VAULT_TOKEN \
+    -e VAULT_CACERT=/work/vault-ca.crt \
     -e DOCKER_CONFIG=/work/docker \
     -v "${WORK}:/work" -w /work \
     "${COSIGN_IMAGE}" "$@"
@@ -30,8 +33,8 @@ COSIGN() {
 
 # Empty signing config = no Rekor / TSA upload (homelab, private registry).
 COSIGN signing-config create --out /work/signing-config.json
-COSIGN sign --yes --key /work/cosign.key \
+COSIGN sign --yes --key hashivault://cosign \
   --signing-config /work/signing-config.json \
   --allow-http-registry \
   "${REF}"
-echo "Signed ${REF}"
+echo "Signed ${REF} (Vault transit/cosign)"
