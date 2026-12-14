@@ -105,6 +105,22 @@ ${EDITOR:-nano} .env
 docker compose up -d
 ```
 
+### Upgrading SonarQube (10.6 -> 26.12 Community Build)
+A direct jump is not supported: the December "bridge" releases carry database migrations that later versions dropped.
+Path used here: `10.6` -> `24.12.0.100206` -> `25.12.0.117093` -> `26.1.0.118079` -> `26.12.0.136340` (all `-community`).
+PostgreSQL 15 is within the supported range (13-17) for all of them.
+```Bash
+cd /opt/infra-control-plane
+docker exec sonarqube-db pg_dump -U sonar -Fc sonarqube > ~/sonarqube-10.6-$(date +%F).dump   # backup first
+for v in 24.12.0.100206 25.12.0.117093 26.1.0.118079; do
+  sed -i "s#image: sonarqube:.*#image: sonarqube:${v}-community#" docker-compose.yml
+  docker compose up -d sonarqube
+  echo "Open http://sonar.homelab.local:9000/setup, run the DB upgrade for ${v}, wait for status UP, then press Enter"; read -r
+done
+cp /path/to/MissionControl/infra/control-plane/docker-compose.yml .   # pinned 26.12 by digest
+docker compose up -d sonarqube        # last /setup migration, then check the quality gate still applies
+```
+
 ### Rotating the SonarQube DB password
 `POSTGRES_PASSWORD` is only read when the database is first created, so changing `.env` alone does not change it:
 ```Bash
