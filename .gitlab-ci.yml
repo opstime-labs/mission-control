@@ -17,7 +17,7 @@ spec:
       description: "Verify service ingress readiness on port 8085 and trigger automated recovery ladder on failure"
     ENABLE_RAW_RELEASE_PUBLISH:
       type: boolean
-      default: false
+      default: true
       description: "Package framework-dependent binary archive (.tar.gz) and SHA-256 digest to Nexus raw-hosted"
     ENABLE_CONTAINER_PUBLISH:
       type: boolean
@@ -54,8 +54,8 @@ stages:
   - publish_raw
   - container_gate
   - sign
-  - release_readiness
   - verify_release
+  - release_readiness
   - deploy_sil
   - verify_and_recover
   - audit_summary
@@ -159,7 +159,7 @@ stage_2_build_and_test:
         "$DOTNET_BUILDER_IMAGE" \
         bash -c '
           set -euo pipefail
-          
+
           echo "--> [C/C++ DevSecOps Gate] Compiling & executing ASan/UBSan sanitizer harness..."
           gcc -g -O1 -std=c11 -Wall -Wextra -Werror \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
@@ -263,7 +263,7 @@ stage_4_container_gate:
   script:
     - set -euo pipefail
     - LOCAL_SCAN_TAG="${IMAGE_NAME}:scan-${CI_PIPELINE_IID}"
-    - echo "--> Building candidate container with Chiseled runtime..."    
+    - echo "--> Building candidate container with Chiseled runtime..."
     - |
       docker buildx build \
         --builder default \
@@ -368,14 +368,13 @@ stage_4_2_verify_release:
       optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false -> IMAGE_REF empty -> fail closed
     - job: stage_4_1_sign_image
       optional: true
-    - job: stage_4_3_rrr_gate
     - job: stage_3_publish_raw
       optional: true
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
   script:
     - set -euo pipefail
-    - echo "=== [STAGE 4.8] VERIFY-BEFORE-DEPLOY ==="
+    - echo "=== [STAGE 4.2] VERIFY-BEFORE-DEPLOY ==="
     - '[ -n "${IMAGE_REF:-}" ] || { echo "No IMAGE_REF from stage 4: nothing verified, refusing to deploy" >&2; exit 1; }'
     - ci/scripts/verify-image.sh "${IMAGE_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
     - |
@@ -397,7 +396,11 @@ stage_4_2_verify_release:
 # ==============================================================================
 stage_4_3_rrr_gate:
   stage: release_readiness
-  needs: [stage_1_audit_gate, stage_4_container_gate]
+  needs:
+    - job: stage_1_audit_gate
+    - job: stage_4_container_gate
+      optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false; verify then fails closed
+    - job: stage_4_2_verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
       when: manual
@@ -472,7 +475,7 @@ stage_5_deploy_ssh_fallback:
 # STAGE 6: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
 # ==============================================================================
 stage_6_verify_and_recover:
-  stage: verify_and_recover  
+  stage: verify_and_recover
   needs:
     - job: stage_1_audit_gate
     - job: stage_5_deploy_sil
