@@ -1,6 +1,12 @@
 # Release signing and verify-before-deploy (GitLab reference pipeline)
 
-Status: Level 2 (keys in protected CI variables). Level 3 (Vault-held keys) is planned.
+Status: Level 2 (keys in protected CI variables) is live. Level 3 (Vault-held keys) is in progress: step 1 adds Vault transit signing scripts and a local test; the pipeline does not use them yet.
+
+## Level 3, step 1: tarball signing in Vault (local only)
+- `ci/scripts/vault-sign-blob.sh`: sends the file to Vault `transit/sign/release-blob`, writes the same raw `.sig` as Level 2, so `verify-blob.sh` is unchanged.
+- `ci/scripts/vault-export-pubkey.sh`: one-time export of the public key to PEM for `ci/keys/`.
+- `infra/vault/policies/ci-sign-release-blob.hcl`: the CI token may sign with that one key, nothing else.
+- `ci/tests/vault-transit-blob-test.sh`: against a throwaway dev Vault, proves sign, verify, tamper refusal, seven denied actions for the CI token, and that rotation needs a reviewed `ci/keys/` update.
 
 ## Flow
 1. `stage_3_publish_raw`: tarball + `.sha256` + Ed25519 `.sig` uploaded to Nexus (`ci/scripts/sign-blob.sh`).
