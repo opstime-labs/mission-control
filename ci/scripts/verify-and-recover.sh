@@ -7,7 +7,7 @@
 #
 # Env: DEPLOY_HOST_IP, TARGET_RELEASE_TAG, HEALTH_URL (or INGRESS_PORT + HEALTH_CHECK_ENDPOINT),
 #      JIRA_* for lib/jira-comment.sh, plus lib/sil-access.sh env (only used if recovery is needed).
-#      DAST_REPORT_DIR (default dast-reports), ZAP_IMAGE (default ghcr.io/zaproxy/zaproxy:stable).
+#      DAST_REPORT_DIR (default dast-reports), ZAP_IMAGE (default: pinned in ci/tool-images.env).
 set -euo pipefail
 : "${DEPLOY_HOST_IP:?}"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -15,7 +15,8 @@ INGRESS="http://${DEPLOY_HOST_IP}:${INGRESS_PORT:-8085}"
 HEALTH_URL="${HEALTH_URL:-${INGRESS}${HEALTH_CHECK_ENDPOINT:-/health}}"
 HOST_WORKSPACE="${HOST_WORKSPACE:-$PWD}"
 DAST_REPORT_DIR="${DAST_REPORT_DIR:-dast-reports}"
-ZAP_IMAGE="${ZAP_IMAGE:-ghcr.io/zaproxy/zaproxy:stable}"
+# shellcheck source=lib/tool-images.sh
+. "$SCRIPTS/lib/tool-images.sh"   # ZAP_IMAGE, ANSIBLE_IMAGE (pinned)
 mkdir -p "$DAST_REPORT_DIR"; chmod 777 "$DAST_REPORT_DIR"   # ZAP runs as uid 1000
 
 echo "=== [STAGE 6] POLLING INGRESS ENDPOINT: ${HEALTH_URL} ==="

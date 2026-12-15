@@ -224,6 +224,7 @@ stages:
               NEXUS_PASS: $(NEXUS_PASS)
               TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
               BUILD_NUMBER: $(Build.BuildId)
+              CI_TOOL: azdo
 
   # =========================================================================
   # STAGE 4: CONTAINER SECURITY GATE & MULTI-ARCH PUBLISH
@@ -380,7 +381,7 @@ stages:
               echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
 
               DOCKER_REF="$(REGISTRY_HOST)/$(IMAGE_NAME):$(TARGET_RELEASE_TAG)"
-              RAW_URL="$(NEXUS_RAW_BASE)/sensor-gateway/$(Build.BuildId)/mission-control-api-$(TARGET_RELEASE_TAG).tar.gz"
+              RAW_URL="$(NEXUS_RAW_BASE)/sensor-gateway/azdo-$(Build.BuildId)/mission-control-api-$(TARGET_RELEASE_TAG).tar.gz"
 
               PAYLOAD=$(cat <<EOF
               {

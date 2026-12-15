@@ -155,6 +155,7 @@ stage_3_publish_raw:
       aud: https://vault.homelab.local:8200
   variables:
     SIGN_WITH_VAULT: "true"
+    CI_TOOL: gitlab
   script:
     - export BUILD_NUMBER="$CI_PIPELINE_IID" VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH" RELEASE_BLOB_PUBLIC_KEY="$CI_PROJECT_DIR/$RELEASE_BLOB_PUBLIC_KEY_PATH"
     - ci/scripts/publish-raw.sh   # all logic shared by every CI tool

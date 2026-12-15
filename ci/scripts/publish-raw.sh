@@ -4,12 +4,14 @@
 # the signature is self-checked against the pinned public key, and the .sig is uploaded too.
 #
 # Env:
-#   TARGET_RELEASE_TAG BUILD_NUMBER NEXUS_RAW_BASE NEXUS_USER NEXUS_PASS   required
+#   CI_TOOL TARGET_RELEASE_TAG BUILD_NUMBER NEXUS_RAW_BASE NEXUS_USER NEXUS_PASS   required
+#   (CI_TOOL = gitlab|github|azdo|jenkins: each tool numbers builds on its own, so the upload
+#    path is sensor-gateway/<tool>-<build number> to keep tools from overwriting each other)
 #   SIGN_WITH_VAULT      true|false (default false)
 #   VAULT_ADDR VAULT_ID_TOKEN VAULT_CACERT RELEASE_BLOB_PUBLIC_KEY          when SIGN_WITH_VAULT=true
 #   RAW_ENV_FILE         default raw.env (gets RAW_ARTIFACT_URL)
 set -euo pipefail
-: "${TARGET_RELEASE_TAG:?}" "${BUILD_NUMBER:?}" "${NEXUS_RAW_BASE:?}" "${NEXUS_USER:?}" "${NEXUS_PASS:?}"
+: "${CI_TOOL:?}" "${TARGET_RELEASE_TAG:?}" "${BUILD_NUMBER:?}" "${NEXUS_RAW_BASE:?}" "${NEXUS_USER:?}" "${NEXUS_PASS:?}"
 SIGN="$(printf %s "${SIGN_WITH_VAULT:-false}" | tr '[:upper:]' '[:lower:]')"
 ROOT="$PWD"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -43,7 +45,7 @@ fi
 CURL_CONF="$(mktemp)"; chmod 600 "$CURL_CONF"
 trap 'rm -f "$CURL_CONF"' EXIT
 printf 'user = "%s:%s"\n' "$NEXUS_USER" "$NEXUS_PASS" > "$CURL_CONF"
-UPLOAD_URL="${NEXUS_RAW_BASE}/sensor-gateway/${BUILD_NUMBER}"
+UPLOAD_URL="${NEXUS_RAW_BASE}/sensor-gateway/${CI_TOOL}-${BUILD_NUMBER}"
 for f in "${FILES[@]}"; do
   echo "--> Uploading ${f} to ${UPLOAD_URL}/"
   curl -s -f -K "$CURL_CONF" --upload-file "$f" "${UPLOAD_URL}/${f}"

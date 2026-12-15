@@ -26,7 +26,8 @@ TRIVY_SCAN="$(printf %s "${TRIVY_SCAN:-true}" | tr "[:upper:]" "[:lower:]")"   #
 PUBLISH="$(printf %s "${PUBLISH:-false}" | tr "[:upper:]" "[:lower:]")"
 BUILDER_NAME="${BUILDER_NAME:-ci-builder}"
 IMAGE_ENV_FILE="${IMAGE_ENV_FILE:-image.env}"
-TRIVY_IMAGE="${TRIVY_IMAGE:-aquasec/trivy:0.77.0}"
+# shellcheck source=lib/tool-images.sh
+. "$(dirname "$0")/lib/tool-images.sh"   # TRIVY_IMAGE, BINFMT_IMAGE (pinned)
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 
 LOCAL_SCAN_TAG="${IMAGE_NAME}:scan-${BUILD_NUMBER}"
@@ -68,7 +69,7 @@ fi
 trap 'nexus_docker_logout; cleanup' EXIT
 
 echo "--> QEMU + buildx builder '$BUILDER_NAME' (host network, plain-HTTP Nexus)..."
-docker run --privileged --rm tonistiigi/binfmt --install all >/dev/null
+docker run --privileged --rm "$BINFMT_IMAGE" --install all >/dev/null
 printf '[registry."%s"]\nhttp = true\ninsecure = true\n' "$REGISTRY_HOST" > "$WORK/buildkitd.toml"
 docker buildx rm "$BUILDER_NAME" >/dev/null 2>&1 || true
 docker buildx create --name "$BUILDER_NAME" --driver docker-container \
