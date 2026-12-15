@@ -44,6 +44,7 @@ export VAULT_ADDR=https://vault.homelab.local:8200 VAULT_CACERT=/opt/vault/tls/c
 read -rs VAULT_TOKEN && export VAULT_TOKEN       # root token, typed, not in shell history
 export GITLAB_PROJECT_ID=<numeric id from GitLab > Settings > General>
 export GITHUB_REPOSITORY_ID=1409129642   # optional second signer (gh api repos/OWNER/REPO --jq .id); Vault needs outbound HTTPS to token.actions.githubusercontent.com
+export AZURE_ORG_ID=<org GUID> AZURE_PROJECT_ID=<project GUID> AZURE_DEFINITION_ID=2   # optional third signer (values from ci/azure/oidc-claims-probe.yml); Vault needs outbound HTTPS to vstoken.dev.azure.com
 export VAULT_CLI="docker exec -i -e VAULT_TOKEN vault vault"
 infra/vault/bootstrap.sh
 TRANSIT_KEY=release-blob ci/scripts/vault-export-pubkey.sh /tmp/release-blob.pub   # -> ci/keys/release-blob.pub
@@ -74,7 +75,7 @@ Tested against the 2.2.2 container: root issued, revoked, and `generate-root` de
 | Mini PC reboot / container restart | Vault starts **sealed**; healthcheck unhealthy; signing jobs fail (fail closed) | Unseal with 2 keys |
 | Backup | Raft data is encrypted, useless without unseal keys | `vault operator raft snapshot save` (admin token) |
 | Who signed what | `/opt/vault/logs/audit.log`, one line per request, values HMAC'd | rotate with logrotate |
-| Suspected compromise of CI | Tokens die in 5 min | Disable the role: `vault delete auth/jwt-gitlab/role/mission-control-release` (GitHub: `auth/jwt-github/...`) |
+| Suspected compromise of CI | Tokens die in 5 min | Disable the role: `vault delete auth/jwt-gitlab/role/mission-control-release` (GitHub: `auth/jwt-github/...`, Azure: `auth/jwt-azure/...`) |
 
 ## Known limits
 - Single node, Shamir unseal by hand. Production would use an HA cluster with auto-unseal from a cloud KMS or HSM.

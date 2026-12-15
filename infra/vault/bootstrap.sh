@@ -17,6 +17,10 @@
 #       GITHUB_REPOSITORY     default opstime-labs/mission-control (pins the workflow file path)
 #       GITHUB_WORKFLOW_FILE  default .github/workflows/mission-control-ci-cd.yml
 #       GITHUB_JWT_VALIDATION_PUBKEY_FILE  tests only: trust this PEM instead of GitHub's JWKS
+#       AZURE_ORG_ID AZURE_PROJECT_ID AZURE_DEFINITION_ID  GUIDs + pipeline id; unset = no Azure signer
+#       AZURE_REPOSITORY      default opstime-labs/mission-control
+#       AZURE_JWKS_URL        use this instead of OIDC discovery if discovery is unreachable
+#       AZURE_JWT_VALIDATION_PUBKEY_FILE   tests only: trust this PEM instead of Azure's JWKS
 set -euo pipefail
 : "${VAULT_ADDR:?}" "${VAULT_TOKEN:?}" "${GITLAB_PROJECT_ID:?set GITLAB_PROJECT_ID (numeric)}"
 VAULT_CLI="${VAULT_CLI:-vault}"
@@ -112,5 +116,44 @@ if [ -n "${GITHUB_REPOSITORY_ID:-}" ]; then
 }
 JSON
   echo "GitHub role: ${GH_PATH}/${ROLE}, repo id ${GITHUB_REPOSITORY_ID}, push to main, workflow ${GH_WF}."
+fi
+if [ -n "${AZURE_ORG_ID:-}" ]; then
+  : "${AZURE_PROJECT_ID:?}" "${AZURE_DEFINITION_ID:?}"
+  AZ_PATH="jwt-azure"
+  AZ_ISS="https://vstoken.dev.azure.com/${AZURE_ORG_ID}"
+  echo "--> Azure Pipelines JWT auth at ${AZ_PATH}/"
+  V auth list -format=json | grep -q "\"${AZ_PATH}/\"" || V auth enable -path="${AZ_PATH}" jwt
+  if [ -n "${AZURE_JWT_VALIDATION_PUBKEY_FILE:-}" ]; then
+    V write "auth/${AZ_PATH}/config" bound_issuer="${AZ_ISS}" \
+      jwt_validation_pubkeys="$(cat "${AZURE_JWT_VALIDATION_PUBKEY_FILE}")"
+  elif [ -n "${AZURE_JWKS_URL:-}" ]; then
+    V write "auth/${AZ_PATH}/config" bound_issuer="${AZ_ISS}" jwks_url="${AZURE_JWKS_URL}"
+  else
+    V write "auth/${AZ_PATH}/config" bound_issuer="${AZ_ISS}" oidc_discovery_url="${AZ_ISS}"
+  fi
+  # Azure's claims are undocumented and not a contract (they may change: then login fails closed).
+  # def_id pins the pipeline DEFINITION, not its YAML file: project admins could repoint it.
+  # Audience is fixed by Azure (api://AzureADTokenExchange), not Vault-specific.
+  V write "auth/${AZ_PATH}/role/${ROLE}" - <<JSON
+{
+  "role_type": "jwt",
+  "user_claim": "sub",
+  "bound_audiences": ["api://AzureADTokenExchange"],
+  "bound_claims_type": "string",
+  "bound_claims": {
+    "org_id": "${AZURE_ORG_ID}",
+    "prj_id": "${AZURE_PROJECT_ID}",
+    "def_id": "${AZURE_DEFINITION_ID}",
+    "rpo_id": "${AZURE_REPOSITORY:-opstime-labs/mission-control}",
+    "rpo_ref": "refs/heads/main"
+  },
+  "token_policies": ["ci-sign-release-blob", "ci-sign-image"],
+  "token_no_default_policy": true,
+  "token_type": "batch",
+  "token_ttl": "5m",
+  "token_max_ttl": "5m"
+}
+JSON
+  echo "Azure role: ${AZ_PATH}/${ROLE}, project ${AZURE_PROJECT_ID}, pipeline ${AZURE_DEFINITION_ID}, ref main."
 fi
 echo "Bootstrap done."

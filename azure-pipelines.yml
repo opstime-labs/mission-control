@@ -92,6 +92,18 @@ variables:
   - name: JIRA_API_URL
     value: 'https://cp4learning.atlassian.net/rest/api/2/issue'
 
+  # Release Signing (Vault transit; Azure OIDC token -> jwt-azure mount, see docs/signing-and-keys.md)
+  - name: VAULT_ADDR
+    value: 'https://vault.homelab.local:8200'
+  - name: VAULT_AUTH_PATH
+    value: 'jwt-azure'
+  - name: VAULT_CACERT
+    value: 'ci/keys/homelab-ca.crt'
+  - name: COSIGN_PUBLIC_KEY_PATH
+    value: 'ci/keys/cosign.pub'
+  - name: RELEASE_BLOB_PUBLIC_KEY
+    value: 'ci/keys/release-blob.pub'
+
   # SIL Target Topology
   - name: DEPLOY_SIL_AGENT_NAME
     value: 'sil-agent-01'
@@ -217,14 +229,21 @@ stages:
               artifact: 'publish_raw'
               path: '$(Build.SourcesDirectory)/publish_raw'
 
-          - bash: ci/scripts/publish-raw.sh   # all logic shared by every CI tool
-            displayName: 'Publish .tar.gz and SHA-256'
+          - bash: |
+              set -euo pipefail
+              # Vault trusts this pipeline definition on main only (master still publishes, unsigned)
+              if [ "$(Build.SourceBranch)" = "refs/heads/main" ]; then
+                export SIGN_WITH_VAULT=true VAULT_ID_TOKEN="$(ci/scripts/azure-oidc-token.sh)"
+              fi
+              ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+            displayName: 'Publish .tar.gz and SHA-256 (signed in Vault on main)'
             env:
               NEXUS_USER: $(NEXUS_USER)
               NEXUS_PASS: $(NEXUS_PASS)
               TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
               BUILD_NUMBER: $(Build.BuildId)
               CI_TOOL: azdo
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)   # only to request the OIDC token
 
   # =========================================================================
   # STAGE 4: CONTAINER SECURITY GATE & MULTI-ARCH PUBLISH
@@ -258,6 +277,21 @@ stages:
               NEXUS_USER: $(NEXUS_USER)
               NEXUS_PASS: $(NEXUS_PASS)
               NUGET_SOURCE_URL: $(NUGET_SOURCE_URL)
+
+          - bash: |
+              set -euo pipefail
+              . ./image.env   # IMAGE_REF=registry/repo@sha256:..., written only after the digest scan passed
+              [ -n "${IMAGE_REF:-}" ] || { echo "No scanned digest from the previous step: refusing to sign" >&2; exit 1; }
+              VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/azure-oidc-token.sh)" ci/scripts/vault-login.sh)"
+              VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
+              unset VAULT_TOKEN
+              ci/scripts/verify-image.sh "$IMAGE_REF" "$COSIGN_PUBLIC_KEY_PATH"
+            displayName: 'Sign Image Digest in Vault & Verify'
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+            env:
+              NEXUS_USER: $(NEXUS_USER)
+              NEXUS_PASS: $(NEXUS_PASS)
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)   # only to request the OIDC token
 
   # =========================================================================
   # STAGE 4.5 & 5: RELEASE READINESS REVIEW & SIL ANSIBLE CUTOVER
