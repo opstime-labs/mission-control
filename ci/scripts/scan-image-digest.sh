@@ -10,7 +10,7 @@
 # Env:
 #   TRIVY_USERNAME / TRIVY_PASSWORD  registry credentials (read by Trivy from env; never on argv)
 #   TRIVY_INSECURE=true              allow a plain-HTTP registry (homelab Nexus :8082)
-#   TRIVY_IMAGE                      scanner image (default: pinned in ci/tool-images.env)
+#   TRIVY_IMAGE                      scanner image (default: pinned in ci/tool-images.conf)
 #   TRIVY_IGNOREFILE                 repo-relative ignore file (default .trivyignore.yaml)
 #   TRIVY_CACHE_VOLUME               docker volume for the vuln DB cache (default trivy-cache)
 #   HOST_WORKSPACE                   repo path as the Docker host sees it (default $PWD; Jenkins DooD)

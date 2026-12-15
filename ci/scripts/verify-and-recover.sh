@@ -7,7 +7,7 @@
 #
 # Env: DEPLOY_HOST_IP, TARGET_RELEASE_TAG, HEALTH_URL (or INGRESS_PORT + HEALTH_CHECK_ENDPOINT),
 #      JIRA_* for lib/jira-comment.sh, plus lib/sil-access.sh env (only used if recovery is needed).
-#      DAST_REPORT_DIR (default dast-reports), ZAP_IMAGE (default: pinned in ci/tool-images.env).
+#      DAST_REPORT_DIR (default dast-reports), ZAP_IMAGE (default: pinned in ci/tool-images.conf).
 set -euo pipefail
 : "${DEPLOY_HOST_IP:?}"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"

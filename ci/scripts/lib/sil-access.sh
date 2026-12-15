@@ -8,7 +8,7 @@
 #   Vault password (optional), one of: ANSIBLE_VAULT_PASSWORD_FILE  or  ANSIBLE_VAULT_PASSWORD
 #   HOST_WORKSPACE    repo path as the Docker host sees it (default $PWD; Jenkins DooD)
 #   DOCKER_NET_FLAGS  network flags for the Ansible container (default --network host)
-#   ANSIBLE_IMAGE     default: pinned in ci/tool-images.env
+#   ANSIBLE_IMAGE     default: pinned in ci/tool-images.conf
 # Gives: sil_ssh <cmd>, sil_scp <src> <dest-path>, sil_ansible <playbook.yml> [extra args],
 #        sil_access_cleanup (already on the EXIT trap; chain it if you set your own trap).
 : "${DEPLOY_HOST_USER:?}" "${DEPLOY_HOST_IP:?}"
