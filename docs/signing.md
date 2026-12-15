@@ -20,7 +20,7 @@ The Level 2 path was removed, not left behind a flag: a switch back to the CI-va
 
 ## Flow
 1. `stage_3_publish_raw`: the job gets a GitLab ID token, exchanges it for a 5-minute Vault token (`vault-login-gitlab.sh`), Vault signs the tarball's `.sha256` manifest (`vault-sign-blob.sh`), the job checks it against the pinned key (`verify-release.sh`), then uploads tarball + `.sha256` + `.sha256.sig` to Nexus.
-2. `stage_4_container_gate`: multi-arch push; the pushed manifest digest is exported as `IMAGE_REF` (`image@sha256:...`).
+2. `stage_4_container_gate`: multi-arch push, then `scan-image-digest.sh` runs Trivy on the **pushed digest** once per architecture (`linux/amd64`, `linux/arm64`, pulled from Nexus with `--image-src remote`). Only if every platform passes is the digest exported as `IMAGE_REF` (`image@sha256:...`), so stage 4.1 has nothing to sign otherwise: signed implies scanned, for both architectures.
 3. `stage_4_1_sign_image`: logs in to Vault, then `cosign sign --key hashivault://cosign` on the digest. cosign sends only the payload's SHA-256 to Vault `transit/sign/cosign/sha2-256`; empty signing config (no public Rekor upload).
 4. `stage_4_2_verify_release`: pulls from the registry/Nexus and verifies against `ci/keys/*.pub`. Fails closed if anything is missing. Runs a tamper test (one flipped byte must be refused).
 5. `stage_4_3_rrr_gate`: manual release approval, offered only after verification passed, so the approver signs off on a verified artifact.
@@ -38,4 +38,6 @@ Tags are mutable: `:42-abc1234` can be re-pushed. A digest is the content hash o
 - Homelab trust model. Vault is single node with manual unseal; after a reboot signing fails until unsealed.
 - No transparency log, so verification uses `--insecure-ignore-tlog` (nothing was logged at signing time). `--allow-http-registry` is needed because Nexus serves the registry over plain HTTP on the homelab network.
 - `STANDALONE_SSH` deploy path still deploys by tag.
+- The image is pushed (with its tags) before the digest scan. A failing scan leaves an **unsigned** image in Nexus; deploy refuses it because verification fails, but `:latest` can point at it. Pushing a candidate tag and promoting tags only after scan + sign would close that.
+- Scan-by-digest runs in GitLab only (GitLab signs, the other CI tools verify).
 - This is artifact signing, not hardware secure boot.
