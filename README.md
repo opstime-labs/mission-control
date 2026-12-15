@@ -27,7 +27,7 @@ A personal homelab project: an auditable CI/CD pipeline and Systems Integration 
 The design borrows ideas from regulated delivery (configuration control in the style of IEEE 828, traceability, human release approval). It demonstrates deterministic builds with locked dependencies, private package feeds, distroless container runtime hardening, security gates in CI, automated SIL cutovers via Ansible, and a multi-phase recovery ladder. GitLab CI is the reference pipeline; Jenkins, GitHub Actions and Azure DevOps are ports (see [section 5.1](#51-multi-orchestrator-ports) for known gaps).
 
 ### Honest limits
-* **Signing is not on every tool.** GitLab, GitHub Actions and Azure DevOps sign the release manifest and image digest in Vault (Azure's identity binding is weaker, see `docs/signing-and-keys.md`), and deploy verifies before it runs. Jenkins doesn't sign.
+* **Signing is not on every tool.** GitLab, GitHub Actions and Azure DevOps sign the release manifest and image digest in Vault (Azure's identity binding is weaker, see `docs/signing-and-keys.md`). Only GitLab re-verifies both from Nexus right before deploy; GitHub and Azure check right after signing but don't gate deploy on it yet. Jenkins doesn't sign.
 * **Not air-gapped.** NuGet resolves only from the private Nexus feed, but pipelines still pull public container images and the Trivy vulnerability DB from the internet.
 * **Not full parity.** The four pipelines are not identical; the GitLab pipeline is the most complete and the one to review.
 * **Homelab trust model.** One operator, self-hosted runners with Docker socket access, HTTP registry on a private network.
