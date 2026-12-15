@@ -3,6 +3,8 @@
 **Standard:** Controlled Goods Program (CGP) & IEEE 828 Configuration Management  
 **Architecture:** Containerized Control Plane with Docker-out-of-Docker (DooD) Execution
 
+> **Status (2026-12-15):** this runbook is the **target** state. On the host, Jenkins, Nexus and SonarQube still run as separately started `docker run` containers (SonarQube on embedded H2, not PostgreSQL). Migrate one service at a time; SonarQube first (see "Moving off the embedded H2 database").
+
 ---
 
 ## 1. Scope & Architectural Overview
