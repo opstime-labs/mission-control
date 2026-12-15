@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Runs INSIDE the dotnet-builder image (called by ci/scripts/build-and-test.sh). Not for direct CI use.
+set -euo pipefail
+# Hand files back to the CI user on ANY exit; a failed step must not leave root-owned obj/ and
+# .sonarqube/ that break the next checkout (EACCES).
+trap 'chown -R "${HOST_UID}:${HOST_GID}" /workspace' EXIT
+chmod -R a+rx /usr/local/bin/.store/dotnet-sonarscanner 2>/dev/null || true
+
+echo "--> [Native gate] ASan/UBSan sanitizer harness"
+gcc -g -O1 -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer \
+  src/native/test_sensor_hal.c src/native/sensor_hal.c -o /tmp/test_sensor_hal_asan
+/tmp/test_sensor_hal_asan
+
+echo "--> [Native gate] CMake build + Valgrind leak check"
+cmake -S src/native -B /tmp/native-build -DCMAKE_BUILD_TYPE=Debug
+cmake --build /tmp/native-build
+valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all --error-exitcode=1 \
+  /tmp/native-build/test_sensor_hal
+
+echo "--> Restore (locked mode, private feed)"
+dotnet restore MissionControl.sln --locked-mode --configfile nuget.config
+
+echo "--> SonarQube begin (quality gate is waited on at 'end')"
+dotnet-sonarscanner begin /k:"$SONAR_PROJECT_KEY" \
+  /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN" \
+  /d:sonar.cs.vstest.reportsPaths="/workspace/TestResults/*.trx" \
+  /d:sonar.cs.opencover.reportsPaths="/workspace/TestResults/**/coverage.opencover.xml" \
+  /d:sonar.qualitygate.wait=true /d:sonar.scanner.scanAll=false
+
+echo "--> Build (zero warnings, deterministic)"
+dotnet build MissionControl.sln -c Release --no-restore \
+  /p:TreatWarningsAsErrors=true /p:ContinuousIntegrationBuild=true /p:Deterministic=true
+
+echo "--> Test (TRX + OpenCover)"
+mkdir -p /workspace/TestResults
+dotnet test tests/MissionControl.Tests/MissionControl.Tests.csproj -c Release --no-build \
+  --logger "trx;LogFileName=test_results.trx" --results-directory /workspace/TestResults \
+  --collect:"XPlat Code Coverage" \
+  -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+echo "--> SonarQube end (fails here if the quality gate fails)"
+dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+
+echo "--> Publish framework-dependent release layout to publish_raw/"
+rm -rf /workspace/publish_raw
+dotnet publish src/MissionControl.Api/MissionControl.Api.csproj -c Release --no-restore \
+  -o /workspace/publish_raw /p:ContinuousIntegrationBuild=true /p:UseAppHost=false
