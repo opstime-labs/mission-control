@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Exchange the job's GitLab ID token for a short-lived, sign-only Vault token.
-# Nothing long-lived is stored in GitLab: the ID token is minted per job and expires with it.
-# Usage: VAULT_TOKEN="$(ci/scripts/vault-login-gitlab.sh)"     (never echo the result)
-# Env:   VAULT_ADDR, VAULT_ID_TOKEN (from `id_tokens:` in .gitlab-ci.yml),
+# Exchange the job's OIDC ID token (GitLab or GitHub) for a short-lived, sign-only Vault token.
+# Nothing long-lived is stored in the CI tool: the ID token is minted per job and expires with it.
+# Usage: VAULT_TOKEN="$(ci/scripts/vault-login.sh)"     (never echo the result)
+# Env:   VAULT_ADDR, VAULT_ID_TOKEN (GitLab: `id_tokens:`; GitHub: ci/scripts/github-oidc-token.sh),
+#        VAULT_AUTH_PATH (jwt-gitlab default | jwt-github: one JWT mount per issuer),
 #        VAULT_CACERT (pinned CA, e.g. ci/keys/homelab-ca.crt), VAULT_ROLE (default mission-control-release)
 set -euo pipefail
 : "${VAULT_ADDR:?}" "${VAULT_ID_TOKEN:?VAULT_ID_TOKEN missing: add id_tokens to the job}"
@@ -12,7 +13,7 @@ printf '{"role":"%s","jwt":"%s"}' "${ROLE}" "${VAULT_ID_TOKEN}" > "${WORK}/body.
 CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")
 HTTP=$(curl -sS "${CA_ARGS[@]}" -o "${WORK}/resp.json" -w '%{http_code}' \
   -H 'Content-Type: application/json' --data @"${WORK}/body.json" \
-  "${VAULT_ADDR%/}/v1/auth/jwt-gitlab/login")
+  "${VAULT_ADDR%/}/v1/auth/${VAULT_AUTH_PATH:-jwt-gitlab}/login")
 if [ "${HTTP}" != "200" ]; then
   echo "Vault login refused (HTTP ${HTTP}):" >&2
   grep -o '"errors":\[[^]]*\]' "${WORK}/resp.json" >&2 || true

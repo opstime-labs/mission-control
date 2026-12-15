@@ -80,7 +80,6 @@ variables:
   # Release signing (Level 3). Both keys live in Vault transit and never leave it; signing jobs
   # log in with their GitLab ID token. Public keys (trust anchors) are pinned in ci/keys/.
   # See docs/signing.md. No signing key is stored in GitLab.
-  COSIGN_IMAGE: "ghcr.io/sigstore/cosign/cosign:v3.1.6"
   COSIGN_PUBLIC_KEY_PATH: "ci/keys/cosign.pub"
   RELEASE_BLOB_PUBLIC_KEY_PATH: "ci/keys/release-blob.pub"
   VAULT_ADDR: "https://vault.homelab.local:8200"
@@ -198,7 +197,7 @@ stage_4_1_sign_image:
     - set -euo pipefail
     - echo "=== [STAGE 4.1] SIGNING ${IMAGE_REF} (cosign, key in Vault) ==="
     - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
-    - VAULT_TOKEN="$(ci/scripts/vault-login-gitlab.sh)"
+    - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
     - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${IMAGE_REF}"
     - unset VAULT_TOKEN VAULT_ID_TOKEN
 
