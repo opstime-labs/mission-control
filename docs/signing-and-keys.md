@@ -38,7 +38,7 @@ GitLab issues a job ID token (`aud=https://vault.homelab.local:8200`). Vault's `
 |---|---|---|
 | GitLab project or runner | `vault delete auth/jwt-gitlab/role/mission-control-release` (stops all signing) | Read audit.log for unexpected sign calls; list digests signed in that window; rotate keys |
 | A signing key (e.g. Vault host breached) | Seal Vault: `vault operator seal` (break-glass token) | Rotate both keys; move the public key to `*-revoked.pub` (not retired); re-sign current releases; tell consumers which digests to distrust |
-| One unseal share lost or exposed | Nothing breaks (threshold 2) | `vault operator rekey` to a new 3/2 set, then destroy the old shares |
+| One unseal share lost or exposed | Nothing breaks (threshold 2) | `vault operator rekey` to a new set (3 shares, threshold 2), then destroy the old shares |
 | CA private key | Re-issue CA + Vault cert | Replace `ci/keys/homelab-ca.crt` in a PR |
 | Someone edits `ci/keys/` | Review the PR diff: a new key there means "trust a new signer" | (see limits: review is not enforced yet) |
 
