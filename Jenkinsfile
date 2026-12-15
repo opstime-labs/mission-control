@@ -208,91 +208,11 @@ pipeline {
                         string(credentialsId: 'homelab-dns-flags', variable: 'HOMELAB_DNS_FLAGS'),
                         usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')
                     ]) {
-                        // triple-double-quoted block: Pass Groovy host references, escape container runtime bash variables
-                        sh """
-                            set -euo pipefail
-
-                            # 1. Authenticate Docker daemon to air-gapped Nexus registry
-                            echo "\$NEXUS_PASS" | docker login -u "\$NEXUS_USER" --password-stdin "${env.REGISTRY_HOST}"
-                            trap 'docker logout "${env.REGISTRY_HOST}"' EXIT
-
-                            # 2. Run deterministic build, test, and SAST inside pre-baked .NET 10 runner
-                            docker run --rm \
-                              -v "${hostWorkspace}:/workspace" \
-                              -w /workspace \
-                              --tmpfs /tmp:rw,exec,nosuid,size=2048m \
-                              -e HOME=/tmp \
-                              -e DOTNET_CLI_HOME=/tmp/.dotnet \
-                              -e NUGET_PACKAGES=/tmp/.nuget/packages \
-                              -e PATH="/usr/local/bin:/usr/bin:/bin" \
-                              -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
-                              -e ContinuousIntegrationBuild=true \
-                              -e SONAR_TOKEN="\${SONAR_TOKEN}" \
-                              -e NUGET_SOURCE_URL="\${NUGET_SOURCE_URL}" \
-                              \${HOMELAB_DNS_FLAGS} \
-                              "${env.DOTNET_BUILDER_IMAGE}" \
-                              bash -c '
-                                set -euo pipefail
-
-                                echo "--> [C/C++ DevSecOps Gate] Compiling & executing ASan/UBSan sanitizer harness..."
-                                gcc -g -O1 -std=c11 -Wall -Wextra -Werror \
-                                    -fsanitize=address,undefined -fno-omit-frame-pointer \
-                                    src/native/test_sensor_hal.c src/native/sensor_hal.c \
-                                    -o /tmp/test_sensor_hal_asan
-                                /tmp/test_sensor_hal_asan
-
-                                echo "--> [C/C++ DevSecOps Gate] Building CMake target & running Valgrind memory-leak gate..."
-                                cmake -S src/native -B /tmp/native-build -DCMAKE_BUILD_TYPE=Debug
-                                cmake --build /tmp/native-build
-                                valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all --error-exitcode=1 \
-                                /tmp/native-build/test_sensor_hal
-
-                                echo "--> [Air-Gap Staging] Restoring dependencies in locked mode..."
-                                dotnet restore MissionControl.sln \
-                                  --locked-mode \
-                                  --configfile nuget.config
-
-                                echo "--> [SAST Begin] Initializing SonarScanner analysis hook..."                                
-                                dotnet-sonarscanner begin \
-                                /k:"${env.SONAR_PROJECT_KEY}" \
-                                /d:sonar.host.url="${env.SONAR_HOST_URL}" \
-                                /d:sonar.token="\${SONAR_TOKEN}" \
-                                /d:sonar.cs.vstest.reportsPaths="/workspace/TestResults/*.trx" \
-                                /d:sonar.cs.opencover.reportsPaths="/workspace/TestResults/**/coverage.opencover.xml" \
-                                /d:sonar.qualitygate.wait=true \
-                                /d:sonar.scanner.scanAll=false
-
-                                echo "--> [V&V Gate] Enforcing zero compiler warnings & deterministic flags..."
-                                dotnet build MissionControl.sln \
-                                  -c Release \
-                                  --no-restore \
-                                  /p:TreatWarningsAsErrors=true \
-                                  /p:ContinuousIntegrationBuild=true \
-                                  /p:Deterministic=true
-
-                                echo "--> [Telemetry] Executing test suite with TRX and Coverage..."
-                                mkdir -p /workspace/TestResults
-                                dotnet test tests/MissionControl.Tests/MissionControl.Tests.csproj \
-                                -c Release \
-                                --no-build \
-                                --logger "trx;LogFileName=test_results.trx" \
-                                --results-directory /workspace/TestResults \
-                                --collect:"XPlat Code Coverage" \
-                                -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
-
-                                echo "--> [SAST End] Packaging and uploading telemetry to SonarQube..."
-                                dotnet-sonarscanner end /d:sonar.token="\${SONAR_TOKEN}"
-
-                                echo "--> [V&V Package] Generating framework-dependent binary release layout..."
-                                rm -rf /workspace/publish_raw
-                                dotnet publish src/MissionControl.Api/MissionControl.Api.csproj \
-                                  -c Release \
-                                  --no-restore \
-                                  -o /workspace/publish_raw \
-                                  /p:ContinuousIntegrationBuild=true \
-                                  /p:UseAppHost=false
-                              '
-                        """
+                        // Single quotes: the shell expands the secrets, Groovy never interpolates them.
+                        // DooD: docker -v needs the HOST path of the workspace, not the controller path.
+                        withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {
+                            sh 'DOCKER_NET_FLAGS="$HOMELAB_DNS_FLAGS" ci/scripts/build-and-test.sh   # all logic shared by every CI tool'
+                        }
                     }
                 }
             }
