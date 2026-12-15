@@ -322,38 +322,49 @@ flowchart TD
 
 ## 5.1. Multi-Orchestrator Ports
 
-**GitLab CI is the reference implementation.** The same stages were ported to three other orchestrators to compare their features. They are not identical: for example, the GitLab pipeline has the ZAP DAST stage but not yet the `fail_safe.yml` step or an audit summary job, and the ports differ in how evidence is stored. The table below shows the intended design per stage.
+**GitLab CI is the reference implementation.** The same pipeline also runs on three other orchestrators, so the project shows the same delivery logic expressed in each tool's model. Every stage's logic lives in one shared shell script under `ci/scripts/`, so all four run the same commands (see "Orchestrators are thin adapters" below).
 
 * **Jenkins** (`Jenkinsfile` - Declarative Pipeline)
 * **GitHub Actions** (`.github/workflows/mission-control-ci-cd.yml`)
 * **Azure DevOps Pipelines** (`azure-pipelines.yml`)
 * **GitLab CI/CD** (`.gitlab-ci.yml` using `spec:inputs`)
 
-**When each pipeline runs.** All four share one homelab mini PC, so only one runs on every change. Pipeline logic lives in shared `ci/scripts/` (signing, verification, digest scanning); each orchestrator file is a thin wrapper around it.
+**When each pipeline runs.** All four share one homelab mini PC, so only one runs on every change.
 
 | Orchestrator | Pull requests | `main` | Role | Last verified green |
 |---|---|---|---|---|
-| GitLab CI | n/a (`main` pushed by hand) | Full: scan by digest, Vault signing, verify, deploy | Reference | 2026-12-15 (pipeline #62) |
+| GitLab CI | n/a (`main` pushed by hand) | Full: scan by digest, Vault signing, verify, deploy | Reference | 2026-12-15 (pipeline #69, after the shared-script refactor) |
 | GitHub Actions | Fast checks: audit gate, build, tests, SAST | Full | PR signal | 2026-12-15 |
 | Jenkins | Off (multibranch UI setting) | Weekly (Sun) + manual | Showcase port | not yet recorded |
-| Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual | Showcase port | 2026-12-15 |
+| Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual | Showcase port | 2026-12-15 (before the shared-script refactor; not yet re-run) |
 
 Docs-only changes don't trigger GitHub runs (`paths-ignore`). For GitLab, docs-only pushes use `git push <gitlab-remote> main -o ci.skip`; an allowlist of code paths would silently stop building new folders.
 
 
-Each orchestrator deploys to the same physical SIL target (Raspberry Pi 400):
+### Orchestrators are thin adapters
 
-| Delivery Gate / Stage | Verification & Audit Standard | Jenkins | GitHub Actions | Azure DevOps | GitLab CI |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. Traceability Gate** | Traceability: hard break if commit lacks Jira ticket (`MCO-XX`) | Regex matcher in Groovy script | Bash check + `$GITHUB_OUTPUT` | Bash check + `##vso[task.setvariable]` | Native regex + `dotenv` artifact |
-| **2. Deterministic Build & SAST** | .NET 10 locked restore, zero warnings, TRX test export, SonarQube quality gate | Isolated `dotnet-builder` container (`withCredentials`) | Self-hosted runner + Docker runtime | Containerized build step (`PublishTestResults@2`) | Isolated container run (`reports:junit`) |
-| **3. Raw Binary Staging** | Framework-dependent tarball (`.tar.gz`) + SHA-256 checksum digest | Curl upload to Nexus `raw-hosted` | Curl upload to Nexus `raw-hosted` | `PublishPipelineArtifact@1` + Curl | Artifact staging + Curl upload |
-| **4. Container Security Gate** | Ubuntu Noble Chiseled runtime, Aquasec Trivy gate (`--exit-code 1`) | Unprivileged Docker socket scan | Containerized Trivy scan step | Containerized Trivy scan step | Containerized Trivy scan step |
-| **5. Multi-Arch OCI Push** | Multi-platform build (`linux/amd64`, `linux/arm64`) to Sonatype Nexus OCI | Docker Buildx + QEMU | Docker Buildx + host networking | Docker Buildx custom `buildkitd.toml` | Docker Buildx container builder |
-| **6. Release Readiness Review** | Human-in-the-loop V&V deployment authorization + Jira audit sync | Interactive `input` with timeout | GitHub Environment (`production-sil`) | ADO Environment Approval Checks | Manual stage trigger (`when: manual`) |
-| **7. SIL Hardware Cutover** | Dynamic Blue/Green slot cutover on physical node via Ansible | Containerized `ansible-playbook` | Containerized `ansible-playbook` | Containerized `ansible-playbook` | Containerized `ansible-playbook` |
-| **8. Autonomous Recovery Ladder** | Ingress HTTP probe $\rightarrow$ Phase 1 Rollback $\rightarrow$ Phase 2 503 Fail-Safe | Dual-phase Groovy `try/catch` | Dynamic step conditionals (`steps.probe.outcome`) | Conditional shell rescue logic | Dynamic shell probe + fallback playbooks |
+Each CI file does only what is specific to its tool: triggers, conditions, the approval gate, mapping its own secrets and variables to environment variables, and publishing reports. Stages 2 to 6 are each one line that calls a shared script, so a fix lands once and every tool gets it. Each script can also be run on a workstation with the same environment.
 
+| Stage | Shared script | Notes |
+| :--- | :--- | :--- |
+| **1. Traceability gate** | `traceability-gate.sh` (GitLab only so far) | Fails the run if the commit has no Jira key (`MCO-XX`). Jenkins, GitHub and Azure still run their own inline check: the last stage not yet moved to the shared script |
+| **2. Build, test & SAST** | `build-and-test.sh` → `in-container/dotnet-build-test.sh` | Pinned .NET builder image; ASan/UBSan + Valgrind on the native C code; `--locked-mode` restore; zero warnings; TRX + coverage; SonarQube quality gate |
+| **3. Raw release** | `publish-raw.sh` | Tarball + SHA-256 to `sensor-gateway/<tool>-<build>`; on GitLab the manifest is also signed in Vault (`SIGN_WITH_VAULT=true`) |
+| **4. Container gate** | `container-build-publish.sh` → `scan-image-digest.sh` | Trivy on the local candidate, multi-arch push, re-scan of the **pushed digest** per platform; `image.env` is written only after the scan passes |
+| **4.1–4.2 Sign & verify** (GitLab) | `sign-image.sh`, `verify-image.sh`, `verify-release.sh` | Vault transit keys; the other tools do not sign (see `docs/signing-and-keys.md`) |
+| **5. SIL cutover** | `deploy-sil.sh ansible\|ssh` | Blue/green via Ansible, or the standalone SSH fallback |
+| **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline; else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
+
+Shared helpers in `ci/scripts/lib/`: `nexus-docker-login.sh` (private per-job Docker credentials), `sil-access.sh` (SSH key and Vault password on disk only while the script runs), `jira-comment.sh`, `tool-images.sh`. Third-party tool images (Ansible, ZAP, binfmt, Trivy) are pinned by version **and digest** in `ci/tool-images.conf`.
+
+What still differs per tool, on purpose:
+
+| | Jenkins | GitHub Actions | Azure DevOps | GitLab CI |
+| :--- | :--- | :--- | :--- | :--- |
+| **Approval gate** | `input` step with timeout | Environment `production-sil` | Environment approval check | `when: manual` job |
+| **Secrets** | `withCredentials` (key *file*) | `secrets.*` → `env:` | Secret variables → `env:` | Masked CI/CD variables + OIDC `id_tokens` for Vault |
+| **Docker access** | Docker-out-of-Docker: passes `HOST_WORKSPACE` | Host Docker | Host Docker | Host Docker (shell runner) |
+| **Degraded (exit 2)** | `unstable()` | `::warning::` | `SucceededWithIssues` | `allow_failure: exit_codes: [2]` |
 
 
 ```mermaid
