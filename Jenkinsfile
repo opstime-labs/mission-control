@@ -9,6 +9,12 @@ pipeline {
         skipDefaultCheckout(false)
     }
 
+    // Showcase port: weekly run of main only (other branches get no timer). PR builds are switched off in
+    // the multibranch job's UI settings, so Jenkins doesn't compete for the single homelab runner.
+    triggers {
+        cron(env.BRANCH_NAME == 'main' ? 'H 6 * * 0' : '')
+    }
+
     // Jenkins UI parameters for quality gates, artifact promotion, and controlled SIL deployment strategy
     parameters {
         // =========================================================================

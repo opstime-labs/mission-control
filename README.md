@@ -329,7 +329,17 @@ flowchart TD
 * **Azure DevOps Pipelines** (`azure-pipelines.yml`)
 * **GitLab CI/CD** (`.gitlab-ci.yml` using `spec:inputs`)
 
-**Docs-only changes:** GitHub Actions and Azure skip runs for docs-only pushes and PRs (`paths-ignore` / `paths: exclude` on `docs/**`, `**.md` and similar). These are exclude lists, so any new code path still builds. GitLab has no exclude form, and an allowlist of code paths would silently stop building new folders. Since `main` is pushed to GitLab by hand, a docs-only push skips the pipeline explicitly instead: `git push <gitlab-remote> main -o ci.skip`.
+**When each pipeline runs.** All four share one homelab mini PC, so only one runs on every change. Pipeline logic lives in shared `ci/scripts/` (signing, verification, digest scanning); each orchestrator file is a thin wrapper around it.
+
+| Orchestrator | Pull requests | `main` | Role | Last verified green |
+|---|---|---|---|---|
+| GitLab CI | n/a (`main` pushed by hand) | Full: scan by digest, Vault signing, verify, deploy | Reference | 2026-12-15 (pipeline #62) |
+| GitHub Actions | Fast checks: audit gate, build, tests, SAST | Full | PR signal | 2026-12-15 |
+| Jenkins | Off (multibranch UI setting) | Weekly (Sun) + manual | Showcase port | not yet recorded |
+| Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual | Showcase port | 2026-12-15 |
+
+Docs-only changes don't trigger GitHub runs (`paths-ignore`). For GitLab, docs-only pushes use `git push <gitlab-remote> main -o ci.skip`; an allowlist of code paths would silently stop building new folders.
+
 
 Each orchestrator deploys to the same physical SIL target (Raspberry Pi 400):
 
