@@ -132,8 +132,14 @@ stage_2_build_and_test:
   script:
     - set -euo pipefail
     - echo "=== [STAGE 2] DETERMINISTIC RESTORE, BUILD & SAST ==="
-    - echo "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin "$REGISTRY_HOST"
-    - trap 'docker logout "$REGISTRY_HOST" 2>/dev/null || true' EXIT
+    - |
+      # Private per-job Docker credentials: CI jobs on this host share $HOME/.docker, so another
+      # job's "docker logout" would otherwise drop our creds mid-push (401 from Nexus).
+      export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"   # keep buildx builder state shared
+      export DOCKER_CONFIG="$(mktemp -d)"
+      if [ -d "$HOME/.docker/cli-plugins" ]; then ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
+      echo "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin "$REGISTRY_HOST"
+    - trap 'docker logout "$REGISTRY_HOST" 2>/dev/null || true; rm -rf "$DOCKER_CONFIG"' EXIT
     - HOST_UID=$(id -u)
     - HOST_GID=$(id -g)
     - |
@@ -302,8 +308,13 @@ stage_4_container_gate:
     - docker rmi "${LOCAL_SCAN_TAG}" 2>/dev/null || true
     - |
       if [ "$CI_COMMIT_BRANCH" = "main" ] || [ "$CI_COMMIT_BRANCH" = "master" ]; then
+        # Private per-job Docker credentials: CI jobs on this host share $HOME/.docker, so another
+        # job's "docker logout" would otherwise drop our creds mid-push (401 from Nexus).
+        export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"   # keep buildx builder state shared
+        export DOCKER_CONFIG="$(mktemp -d)"
+        if [ -d "$HOME/.docker/cli-plugins" ]; then ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
         echo "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin "$REGISTRY_HOST"
-        trap 'docker logout "$REGISTRY_HOST" 2>/dev/null || true' EXIT
+        trap 'docker logout "$REGISTRY_HOST" 2>/dev/null || true; rm -rf "$DOCKER_CONFIG"' EXIT
 
         echo "--> Setting up QEMU multi-architecture support..."
         docker run --privileged --rm tonistiigi/binfmt --install all

@@ -186,8 +186,13 @@ stages:
               fi
 
               # Authenticate Docker to local Nexus OCI registry
+              # Private per-job Docker credentials: CI jobs on this host share $HOME/.docker, so another
+              # job's "docker logout" would otherwise drop our creds mid-push (401 from Nexus).
+              export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"   # keep buildx builder state shared
+              export DOCKER_CONFIG="$(mktemp -d)"
+              if [ -d "$HOME/.docker/cli-plugins" ]; then ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
               echo "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin "$(REGISTRY_HOST)"
-              trap 'docker logout "$(REGISTRY_HOST)" 2>/dev/null || true' EXIT
+              trap 'docker logout "$(REGISTRY_HOST)" 2>/dev/null || true; rm -rf "$DOCKER_CONFIG"' EXIT
 
               HOST_UID=$(id -u)
               HOST_GID=$(id -g)
@@ -383,8 +388,13 @@ stages:
               # Publish Multi-Arch Image (amd64 + arm64) on main/master
               if [[ "$(Build.SourceBranch)" == "refs/heads/main" || "$(Build.SourceBranch)" == "refs/heads/master" ]]; then
                 echo "--> Authenticating to private Nexus OCI registry..."
+                # Private per-job Docker credentials: CI jobs on this host share $HOME/.docker, so another
+                # job's "docker logout" would otherwise drop our creds mid-push (401 from Nexus).
+                export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"   # keep buildx builder state shared
+                export DOCKER_CONFIG="$(mktemp -d)"
+                if [ -d "$HOME/.docker/cli-plugins" ]; then ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
                 echo "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin "$(REGISTRY_HOST)"
-                trap 'docker logout "$(REGISTRY_HOST)"' EXIT
+                trap 'docker logout "$(REGISTRY_HOST)"; rm -rf "$DOCKER_CONFIG"' EXIT
 
                 echo "--> Setting up QEMU and Buildx container builder..."
                 docker run --privileged --rm tonistiigi/binfmt --install all
