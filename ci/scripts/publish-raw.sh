@@ -15,6 +15,10 @@ set -euo pipefail
 : "${CI_TOOL:?}" "${TARGET_RELEASE_TAG:?}" "${BUILD_NUMBER:?}" "${NEXUS_RAW_BASE:?}" "${NEXUS_USER:?}" "${NEXUS_PASS:?}"
 SIGN="$(printf %s "${SIGN_WITH_VAULT:-false}" | tr '[:upper:]' '[:lower:]')"
 ROOT="$PWD"
+# Paths may be repo-relative (GitHub env): make them absolute before the `cd` below.
+abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$ROOT" "$1" ;; esac; }
+[ -n "${VAULT_CACERT:-}" ] && VAULT_CACERT="$(abs "$VAULT_CACERT")" && export VAULT_CACERT
+[ -n "${RELEASE_BLOB_PUBLIC_KEY:-}" ] && RELEASE_BLOB_PUBLIC_KEY="$(abs "$RELEASE_BLOB_PUBLIC_KEY")"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 RAW_ENV_FILE="${RAW_ENV_FILE:-$ROOT/raw.env}"
 [ -d "$ROOT/publish_raw" ] || { echo "publish_raw/ missing: stage 2 output not available" >&2; exit 1; }
