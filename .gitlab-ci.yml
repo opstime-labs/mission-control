@@ -153,37 +153,11 @@ stage_3_publish_raw:
   id_tokens:
     VAULT_ID_TOKEN:
       aud: https://vault.homelab.local:8200
+  variables:
+    SIGN_WITH_VAULT: "true"
   script:
-    - set -euo pipefail
-    - echo "=== [STAGE 3] PACKAGING RAW RELEASE BINARIES ==="
-    - RELEASE_DIR="$CI_PROJECT_DIR/release_dist"
-    - mkdir -p "${RELEASE_DIR}"
-    - ARTIFACT_NAME="mission-control-api-${TARGET_RELEASE_TAG}.tar.gz"
-    - CHECKSUM_NAME="${ARTIFACT_NAME}.sha256"
-    - tar -czf "${RELEASE_DIR}/${ARTIFACT_NAME}" -C "$CI_PROJECT_DIR/publish_raw" .
-    - cd "${RELEASE_DIR}"
-    - sha256sum "${ARTIFACT_NAME}" > "${CHECKSUM_NAME}"
-    # Vault signs the small checksum manifest, not the tarball (SHA256SUMS pattern):
-    # Vault rejects JSON strings over 1 MiB, and the manifest binds name + SHA-256 of the tarball.
-    - echo "--> Signing checksum manifest in Vault (Ed25519, key never leaves Vault)..."
-    - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
-    - VAULT_TOKEN="$(${CI_PROJECT_DIR}/ci/scripts/vault-login-gitlab.sh)"
-    - VAULT_TOKEN="${VAULT_TOKEN}" ${CI_PROJECT_DIR}/ci/scripts/vault-sign-blob.sh "${CHECKSUM_NAME}"
-    - unset VAULT_TOKEN VAULT_ID_TOKEN
-    - echo "--> Self-check against the pinned public key before upload"
-    - ${CI_PROJECT_DIR}/ci/scripts/verify-release.sh "${ARTIFACT_NAME}" "${CHECKSUM_NAME}" "${CHECKSUM_NAME}.sig" "${CI_PROJECT_DIR}/${RELEASE_BLOB_PUBLIC_KEY_PATH}"
-    - UPLOAD_URL="${NEXUS_RAW_BASE}/sensor-gateway/${CI_PIPELINE_IID}"
-    # Credentials go in a 600 config file, not on the curl command line (ps / /proc leak).
-    - CURL_CONF=$(mktemp)
-    - chmod 600 "${CURL_CONF}"
-    - trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
-    - printf 'user = "%s:%s"\n' "$NEXUS_USER" "$NEXUS_PASS" > "${CURL_CONF}"
-    - |
-      for f in "${ARTIFACT_NAME}" "${CHECKSUM_NAME}" "${CHECKSUM_NAME}.sig"; do
-        echo "--> Uploading ${f} to Nexus raw feed..."
-        curl -s -f -K "${CURL_CONF}" --upload-file "${f}" "${UPLOAD_URL}/${f}"
-      done
-    - echo "RAW_ARTIFACT_URL=${UPLOAD_URL}/${ARTIFACT_NAME}" > "${CI_PROJECT_DIR}/raw.env"
+    - export BUILD_NUMBER="$CI_PIPELINE_IID" VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH" RELEASE_BLOB_PUBLIC_KEY="$CI_PROJECT_DIR/$RELEASE_BLOB_PUBLIC_KEY_PATH"
+    - ci/scripts/publish-raw.sh   # all logic shared by every CI tool
   artifacts:
     reports:
       dotenv: raw.env
@@ -304,29 +278,7 @@ stage_5_deploy_sil:
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "ANSIBLE"'
   script:
-    - set -euo pipefail
-    - echo "=== [STAGE 5] EXECUTING ANSIBLE BLUE/GREEN CUTOVER ON SIL TARGET ==="
-    - KEY_TMP="./id_rsa_deploy"
-    - VAULT_TMP="./vault_pass_tmp"
-    - echo "$SIL_NODE_SSH_KEY" | base64 -d > "${KEY_TMP}"
-    - echo "$ANSIBLE_VAULT_PASSWORD" > "${VAULT_TMP}"
-    - chmod 600 "${KEY_TMP}" "${VAULT_TMP}"
-    - trap 'shred -u -z -n 3 "${KEY_TMP}" "${VAULT_TMP}" 2>/dev/null || rm -f "${KEY_TMP}" "${VAULT_TMP}"' EXIT INT TERM
-    - CURRENT_ACTIVE=$(ssh -i "${KEY_TMP}" -o StrictHostKeyChecking=accept-new ${DEPLOY_HOST_USER}@${DEPLOY_HOST_IP} "cat /opt/mission-control/active_slot 2>/dev/null || echo 'blue'")
-    - echo "--> Baseline active slot on target SIL node:[${CURRENT_ACTIVE}]"
-    - |
-      docker run --rm \
-        --network host \
-        -v "$CI_PROJECT_DIR:/workspace" \
-        -e ANSIBLE_HOST_KEY_CHECKING=False \
-        -w /workspace \
-        alpine/ansible:latest \
-        ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
-          --private-key "/workspace/${KEY_TMP#./}" \
-          --vault-password-file "/workspace/${VAULT_TMP#./}" \
-          -u "${DEPLOY_HOST_USER}" \
-          -e "target_tag=${TARGET_RELEASE_TAG}" \
-          -e "image_digest=${IMAGE_DIGEST}"
+    - ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
 
 stage_5_deploy_ssh_fallback:
   stage: deploy_sil
@@ -334,16 +286,7 @@ stage_5_deploy_ssh_fallback:
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "STANDALONE_SSH"'
   script:
-    - set -euo pipefail
-    - echo "=== [STAGE 5] EXECUTING STANDALONE SSH CUTOVER ==="
-    - KEY_TMP="./id_rsa_deploy"
-    - echo "$SIL_NODE_SSH_KEY" | base64 -d > "${KEY_TMP}"
-    - chmod 600 "${KEY_TMP}"
-    - trap 'shred -u -z -n 3 "${KEY_TMP}" 2>/dev/null || rm -f "${KEY_TMP}"' EXIT INT TERM
-    - ssh -i "${KEY_TMP}" -o StrictHostKeyChecking=accept-new ${DEPLOY_HOST_USER}@${DEPLOY_HOST_IP} "mkdir -p /tmp/mission-control"
-    - scp -i "${KEY_TMP}" -o StrictHostKeyChecking=accept-new infra/scripts/deploy.sh ${DEPLOY_HOST_USER}@${DEPLOY_HOST_IP}:/tmp/mission-control/deploy.sh
-    - ssh -i "${KEY_TMP}" ${DEPLOY_HOST_USER}@${DEPLOY_HOST_IP} "chmod 750 /tmp/mission-control/deploy.sh && /tmp/mission-control/deploy.sh ${TARGET_RELEASE_TAG}"
-    - ssh -i "${KEY_TMP}" -o StrictHostKeyChecking=accept-new ${DEPLOY_HOST_USER}@${DEPLOY_HOST_IP} "rm -rf /tmp/mission-control"
+    - ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool
 
 # ==============================================================================
 # STAGE 6: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
@@ -358,63 +301,11 @@ stage_6_verify_and_recover:
       optional: true
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP" && "$[[ inputs.ENABLE_INGRESS_HEALTH_CHECK ]]" == "true"'
+  allow_failure:
+    exit_codes: [2]   # 2 = rolled back, node degraded: shown as a warning, not a failure
   script:
-    - set -euo pipefail
-    - HEALTH_URL="http://${DEPLOY_HOST_IP}:${INGRESS_PORT}${HEALTH_CHECK_ENDPOINT}"
-    - echo "=== [STAGE 6] POLLING INGRESS ENDPOINT:${HEALTH_URL} ==="
-    - |
-      if curl --fail --retry 5 --retry-delay 2 --max-time 5 "${HEALTH_URL}"; then
-        echo "SUCCESS: Target ingress healthy on primary slot."
-
-        echo "--> [DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
-        mkdir -p "${CI_PROJECT_DIR}/dast-reports"
-        chmod 777 "${CI_PROJECT_DIR}/dast-reports"
-        docker run --rm --network host \
-          -v "${CI_PROJECT_DIR}/dast-reports:/zap/wrk:rw" \
-          ghcr.io/zaproxy/zaproxy:stable \
-          zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" \
-          -r zap-baseline-report.html \
-          -J zap-baseline-report.json \
-          -I
-
-        exit 0
-      fi
-
-      echo "Primary verification failed! Invoking Phase 1 automated rollback..." >&2
-      KEY_TMP="./id_rsa_deploy"
-      VAULT_TMP="./vault_pass_tmp"
-      echo "$SIL_NODE_SSH_KEY" | base64 -d > "${KEY_TMP}"
-      echo "$ANSIBLE_VAULT_PASSWORD" > "${VAULT_TMP}"
-      chmod 600 "${KEY_TMP}" "${VAULT_TMP}"
-      trap 'shred -u -z -n 3 "${KEY_TMP}" "${VAULT_TMP}" 2>/dev/null || rm -f "${KEY_TMP}" "${VAULT_TMP}"' EXIT INT TERM
-
-      if docker run --rm \
-        --network host \
-        -v "$CI_PROJECT_DIR:/workspace" \
-        -e ANSIBLE_HOST_KEY_CHECKING=False \
-        -w /workspace \
-        alpine/ansible:latest \
-        ansible-playbook -i ansible/inventory.ini ansible/rollback.yml \
-          --private-key "/workspace/${KEY_TMP#./}" \
-          --vault-password-file "/workspace/${VAULT_TMP#./}" \
-          -u "${DEPLOY_HOST_USER}"; then
-
-        echo "Verifying restored fallback slot ingress..."
-        if curl --fail --retry 3 --retry-delay 2 --max-time 5 "${HEALTH_URL}"; then
-          echo "RECOVERY CONFIRMED: Rollback succeeded. Target node operating in degraded mode."
-          CURL_CONF=$(mktemp)
-          chmod 600 "${CURL_CONF}"
-          AUTH_B64=$(printf "%s:%s" "$JIRA_USER" "$JIRA_TOKEN" | base64 | tr -d '\n')
-          echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
-          COMMENT="INCIDENT REPORT: Ingress probe failed on target SIL hardware node. Automated rollback executed successfully to prior slot."
-          HTTP=$(curl -s -o /dev/null -w '%{http_code}' -X POST -K "${CURL_CONF}" -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"body\": \"${COMMENT}\"}" "${JIRA_API_URL}/${JIRA_KEY}/comment" || true)
-          [ "${HTTP}" = "201" ] || echo "[WARNING] Jira incident comment failed on ${JIRA_KEY}: HTTP ${HTTP}"
-          rm -f "${CURL_CONF}"
-          exit 0
-        fi
-      fi
-      echo "CRITICAL: Automated rollback failed or fallback slot unhealthy!" >&2
-      exit 1
+    - export JIRA_ISSUE="$JIRA_KEY"
+    - ci/scripts/verify-and-recover.sh   # all logic shared by every CI tool
   artifacts:
     when: always
     paths:
