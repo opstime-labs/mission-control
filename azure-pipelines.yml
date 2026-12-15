@@ -299,10 +299,11 @@ stages:
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)   # only to request the OIDC token
 
   # =========================================================================
-  # STAGE 4.5 & 5: RELEASE READINESS REVIEW & SIL ANSIBLE CUTOVER
+  # STAGE 5: RELEASE READINESS REVIEW (ENVIRONMENT APPROVAL) & SIL ANSIBLE CUTOVER
   # =========================================================================
-  - stage: DeployToSIL
-    displayName: 'Stage 5: Release Review (approval) & SIL Cutover'   # approval = check on Environment production-sil
+  - stage: ReleaseReviewAndDeployToSIL
+    displayName: 'Stage 5: Release Review (approval) & SIL Cutover'
+    # The approval is not in this YAML: it is a check on Environment production-sil, which Azure runs before this stage starts
     dependsOn:
       - AuditGate
       - PublishRawRelease
@@ -368,13 +369,13 @@ stages:
                     IMAGE_DIGEST: $(IMAGE_DIGEST)
 
   # =========================================================================
-  # STAGE 7: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
+  # STAGE 6: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
   # =========================================================================
   - stage: VerifyAndRecover
-    displayName: 'Stage 7: Ingress Verification & Recovery'
+    displayName: 'Stage 6: Ingress Verification & Recovery'
     dependsOn:
       - AuditGate
-      - DeployToSIL
+      - ReleaseReviewAndDeployToSIL
     condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/master'), eq('${{ parameters.ENABLE_INGRESS_HEALTH_CHECK }}', 'true'))
     variables:
       TARGET_RELEASE_TAG: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.TARGET_RELEASE_TAG'] ]
@@ -407,10 +408,10 @@ stages:
             displayName: 'Publish ZAP DAST Report'
 
   # =========================================================================
-  # AUDIT SUMMARY: FINAL JIRA RECORDING
+  # STAGE 7: DELIVERY AUDIT SUMMARY (FINAL JIRA RECORDING)
   # =========================================================================
   - stage: AuditSummary
-    displayName: 'Stage 8: Delivery Audit Summary'
+    displayName: 'Stage 7: Delivery Audit Summary'
     dependsOn:
       - AuditGate
       - VerifyAndRecover
