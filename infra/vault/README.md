@@ -75,7 +75,7 @@ Tested against the 2.2.2 container: root issued, revoked, and `generate-root` de
 | Who signed what | `/opt/vault/logs/audit.log`, one line per request, values HMAC'd | rotate with logrotate |
 | Suspected compromise of CI | Tokens die in 5 min | Disable the role: `vault delete auth/jwt-gitlab/role/mission-control-release` |
 
-## Known limits (say them in the interview)
+## Known limits
 - Single node, Shamir unseal by hand. Production would use an HA cluster with auto-unseal from a cloud KMS or HSM.
 - The key is protected by Vault software, not hardware (FIPS 140 level 1 at best). An HSM-backed key (Vault Enterprise managed keys, cloud KMS) is the production answer.
 - No `token_bound_cidrs` yet: the 5-minute token works from any host that can reach Vault.

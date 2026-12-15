@@ -42,7 +42,7 @@ GitLab issues a job ID token (`aud=https://vault.homelab.local:8200`). Vault's `
 | CA private key | Re-issue CA + Vault cert | Replace `ci/keys/homelab-ca.crt` in a PR |
 | Someone edits `ci/keys/` | Review the PR diff: a new key there means "trust a new signer" | (see limits: review is not enforced yet) |
 
-## Known limits (say these in an interview)
+## Known limits
 
 - **One person holds every share.** Shamir protects against losing one share, not against the one share-holder. Real custody spreads the shares across at least 2 people.
 - **Software keys.** Vault transit runs without an HSM or auto-unseal. Production would use an HSM- or KMS-backed key and an HA cluster.
