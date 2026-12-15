@@ -29,6 +29,18 @@ pr:
     include:
       - main
       - master
+  # Same filter as trigger: docs-only PRs skip CI.
+  paths:
+    exclude:
+      - '**.md'
+      - '**.txt'
+      - '**.pdf'
+      - '**.docx'
+      - '**.rst'
+      - '**.adoc'
+      - 'docs/**'
+      - 'documentation/**'
+      - 'wiki/**'
 
 parameters:
   - name: ENABLE_BUILD_AND_TEST

@@ -15,6 +15,17 @@ on:
       - 'wiki/**'
   pull_request:
     branches: [ "main", "master" ]
+    # Same filter as push: docs-only PRs skip CI (exclude list = fails safe for new code paths).
+    paths-ignore:
+      - '**.md'
+      - '**.txt'
+      - '**.pdf'
+      - '**.docx'
+      - '**.rst'
+      - '**.adoc'
+      - 'docs/**'
+      - 'documentation/**'
+      - 'wiki/**'
   workflow_dispatch:
     inputs:
       ENABLE_BUILD_AND_TEST:
