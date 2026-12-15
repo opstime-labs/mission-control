@@ -139,6 +139,13 @@ pipeline {
                     env.CURRENT_BRANCH   = env.CHANGE_BRANCH ?: env.BRANCH_NAME ?: sh(script: "git rev-parse --abbrev-ref HEAD", returnStdout: true).trim()
                     env.TARGET_RELEASE_TAG = "${BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
 
+                    // Docker-out-of-Docker: every `docker -v` needs the workspace path as the HOST sees it.
+                    def jenkinsHomeHost = sh(
+                        script: "docker inspect jenkins-controller --format '{{ range .Mounts }}{{ if eq .Destination \"/var/jenkins_home\" }}{{ .Source }}{{ end }}{{ end }}'",
+                        returnStdout: true
+                    ).trim()
+                    hostWorkspace = WORKSPACE.replace('/var/jenkins_home', jenkinsHomeHost)
+
                     // 2. Path-Filtering: Check if changes strictly affect documentation
                     def changedFiles = sh(
                         script: 'git diff --name-only HEAD~1 HEAD 2>/dev/null || true',
@@ -195,12 +202,6 @@ pipeline {
             }
             steps {
                 script {
-                    def jenkinsHomeHost = sh(
-                        script: "docker inspect jenkins-controller --format '{{ range .Mounts }}{{ if eq .Destination \"/var/jenkins_home\" }}{{ .Source }}{{ end }}{{ end }}'",
-                        returnStdout: true
-                    ).trim()
-                    hostWorkspace = WORKSPACE.replace('/var/jenkins_home', jenkinsHomeHost)
-
                     withCredentials([
                         string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN'),
                         string(credentialsId: 'nuget-source-url', variable: 'NUGET_SOURCE_URL'),
@@ -233,32 +234,7 @@ pipeline {
             }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
-                    sh """
-                        set -euo pipefail
-                        RELEASE_DIR="release_dist"
-                        mkdir -p "\${RELEASE_DIR}"
-
-                        ARTIFACT_NAME="mission-control-api-${env.TARGET_RELEASE_TAG}.tar.gz"
-                        CHECKSUM_NAME="\${ARTIFACT_NAME}.sha256"
-
-                        echo "--> Packaging binary release archive..."
-                        tar -czf "\${RELEASE_DIR}/\${ARTIFACT_NAME}" -C "${WORKSPACE}/publish_raw" .
-                        
-                        cd "\${RELEASE_DIR}"
-                        sha256sum "\${ARTIFACT_NAME}" > "\${CHECKSUM_NAME}"
-
-                        UPLOAD_URL="${env.NEXUS_RAW_BASE}/sensor-gateway/${BUILD_NUMBER}"
-
-                        echo "--> Publishing binary package to Nexus raw repository: \${UPLOAD_URL}/\${ARTIFACT_NAME}..."
-                        curl -s -f -u "\${NEXUS_USER}:\${NEXUS_PASS}" \
-                          --upload-file "\${ARTIFACT_NAME}" \
-                          "\${UPLOAD_URL}/\${ARTIFACT_NAME}"
-
-                        echo "--> Publishing SHA-256 verification hash: \${UPLOAD_URL}/\${CHECKSUM_NAME}..."
-                        curl -s -f -u "\${NEXUS_USER}:\${NEXUS_PASS}" \
-                          --upload-file "\${CHECKSUM_NAME}" \
-                          "\${UPLOAD_URL}/\${CHECKSUM_NAME}"
-                    """
+                    sh 'ci/scripts/publish-raw.sh   # all logic shared by every CI tool'
                 }
             }
         }
@@ -366,43 +342,12 @@ pipeline {
             steps {
                 withCredentials([
                     sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE'),
-                    file(credentialsId: 'ansible-vault-password-file', variable: 'VAULT_KEY_FILE'),
-                    string(credentialsId: 'homelab-dns-flags', variable: 'HOMELAB_DNS_FLAGS'),
+                    file(credentialsId: 'ansible-vault-password-file', variable: 'ANSIBLE_VAULT_PASSWORD_FILE'),
+                    string(credentialsId: 'homelab-dns-flags', variable: 'HOMELAB_DNS_FLAGS')
                 ]) {
-                    // Double-quoted outer sh to cleanly interpolate Groovy path variables, using strict Bash variables internally
-                    sh """
-                        set -euo pipefail
-
-                        JENKINS_HOME_HOST=\$(docker inspect jenkins-controller --format '{{ range .Mounts }}{{ if eq .Destination "/var/jenkins_home" }}{{ .Source }}{{ end }}{{ end }}')
-                        REL_WORKSPACE="\${WORKSPACE#/var/jenkins_home}"
-                        HOST_WORKSPACE="\${JENKINS_HOME_HOST}\${REL_WORKSPACE}"
-                        
-                        KEY_TMP="./id_rsa_deploy"
-                        VAULT_TMP="./vault_pass_tmp"
-
-                        cp "\${SSH_KEY_FILE}" "\${KEY_TMP}"
-                        cp "\${VAULT_KEY_FILE}" "\${VAULT_TMP}"
-                        chmod 600 "\${KEY_TMP}" "\${VAULT_TMP}"
-
-                        # POSIX unified trap: cleanly scrubs all transient secrets on exit
-                        trap 'shred -u -z -v -n 3 "\${KEY_TMP}" "\${VAULT_TMP}" 2>/dev/null || rm -f "\${KEY_TMP}" "\${VAULT_TMP}"' EXIT INT TERM
-
-                        CURRENT_ACTIVE=\$(ssh -i "\${KEY_TMP}" -o StrictHostKeyChecking=accept-new ${env.DEPLOY_HOST_SSH} "cat /opt/mission-control/active_slot 2>/dev/null || echo 'blue'")
-                        echo "--> Baseline active slot on target SIL node: [\${CURRENT_ACTIVE}]"
-
-                        # Execute containerized Ansible deployment passing evaluated release tag
-                        docker run --rm \
-                          -v "\${HOST_WORKSPACE}:/workspace" \
-                          -e ANSIBLE_HOST_KEY_CHECKING=False \
-                          -w /workspace \
-                          \${HOMELAB_DNS_FLAGS} \
-                          alpine/ansible:latest \
-                          ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
-                            --private-key "/workspace/\${KEY_TMP#./}" \
-                            --vault-password-file "/workspace/\${VAULT_TMP#./}" \
-                            -u "${env.DEPLOY_HOST_USER}" \
-                            -e "target_tag=${env.TARGET_RELEASE_TAG}"
-                    """
+                    withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {   // DooD: host path for docker -v
+                        sh 'DOCKER_NET_FLAGS="$HOMELAB_DNS_FLAGS" ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool'
+                    }
                 }
             }
         }
@@ -416,19 +361,8 @@ pipeline {
                 }
             }
             steps {
-                sshagent(credentials: ['sil-node-ssh-key']) {
-                    sh """
-                        set -euo pipefail
-                        echo "--> Synchronizing deployment scripts to standalone SIL hardware..."
-                        ssh -o StrictHostKeyChecking=accept-new ${env.DEPLOY_HOST_SSH} "mkdir -p /tmp/mission-control"
-                        scp -o StrictHostKeyChecking=accept-new infra/scripts/deploy.sh ${env.DEPLOY_HOST_SSH}:/tmp/mission-control/deploy.sh
-                       
-                        echo "--> Executing cutover for baseline ${env.TARGET_RELEASE_TAG}..."
-                        ssh ${env.DEPLOY_HOST_SSH} "chmod 750 /tmp/mission-control/deploy.sh && /tmp/mission-control/deploy.sh ${env.TARGET_RELEASE_TAG}"
-
-                        echo "--> Cleaning up temporary staging directories on SIL target..."
-                        ssh -o StrictHostKeyChecking=accept-new ${env.DEPLOY_HOST_SSH} "rm -rf /tmp/mission-control"
-                    """
+                withCredentials([sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE')]) {
+                    sh 'ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool'
                 }
             }
         }
@@ -444,100 +378,26 @@ pipeline {
             }
             steps {
                 script {
-                    try {
-                        echo "--> Verifying Ingress readiness on ${env.HEALTH_CHECK_URL}..."
-                        sh """
-                            set -euo pipefail
-                            curl --fail --retry 5 --retry-delay 2 --max-time 5 "${env.HEALTH_CHECK_URL}"
-                        """
-                        echo "SUCCESS: Primary ingress probe verified."
-                    } catch (Exception primaryError) {
-                        echo "WARNING: Primary verification failed! Invoking Phase 1 automated rollback..."
-                        try {
-                            withCredentials([
-                                sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE'),
-                                file(credentialsId: 'ansible-vault-password-file', variable: 'VAULT_KEY_FILE')
-                            ]) {
-                                sh """
-                                    set -euo pipefail
-                                    JENKINS_HOME_HOST=\$(docker inspect jenkins-controller --format '{{ range .Mounts }}{{ if eq .Destination "/var/jenkins_home" }}{{ .Source }}{{ end }}{{ end }}')
-                                    REL_WORKSPACE="\${WORKSPACE#/var/jenkins_home}"
-                                    HOST_WORKSPACE="\${JENKINS_HOME_HOST}\${REL_WORKSPACE}"
-                                    
-                                    KEY_TMP="./id_rsa_deploy"
-                                    VAULT_TMP="./vault_pass_tmp"
-                                    cp "\${SSH_KEY_FILE}" "\${KEY_TMP}"
-                                    cp "\${VAULT_KEY_FILE}" "\${VAULT_TMP}"
-                                    chmod 600 "\${KEY_TMP}" "\${VAULT_TMP}"
-                                    trap 'shred -u -z -v -n 3 "\${KEY_TMP}" "\${VAULT_TMP}" 2>/dev/null || rm -f "\${KEY_TMP}" "\${VAULT_TMP}"' EXIT INT TERM
-
-                                    docker run --rm \
-                                      -v "\${HOST_WORKSPACE}:/workspace" \
-                                      -e ANSIBLE_HOST_KEY_CHECKING=False \
-                                      -w /workspace \
-                                      alpine/ansible:latest \
-                                      ansible-playbook -i ansible/inventory.ini ansible/rollback.yml \
-                                        --private-key "/workspace/\${KEY_TMP#./}" \
-                                        --vault-password-file "/workspace/\${VAULT_TMP#./}" \
-                                        -u "${env.DEPLOY_HOST_USER}"
-                                """
+                    withCredentials([
+                        sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE'),
+                        file(credentialsId: 'ansible-vault-password-file', variable: 'ANSIBLE_VAULT_PASSWORD_FILE'),
+                        usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')
+                    ]) {
+                        withEnv(["HOST_WORKSPACE=${hostWorkspace}", "HEALTH_URL=${env.HEALTH_CHECK_URL}", "JIRA_ISSUE=${env.JIRA_ID}"]) {
+                            // 0 healthy, 2 rolled back (degraded), 1 double fault (node locked in 503)
+                            int rc = sh(returnStatus: true, script: 'ci/scripts/verify-and-recover.sh   # all logic shared by every CI tool')
+                            if (rc == 2) {
+                                unstable('Rolled back: SIL node is running DEGRADED on the previous baseline.')
+                            } else if (rc != 0) {
+                                error('CRITICAL DOUBLE FAULT: both slots failed; SIL node locked in 503 fail-safe mode.')
                             }
-
-                            echo "--> Verifying restored fallback slot ingress..."
-                            sh """
-                                set -euo pipefail
-                                curl --fail --retry 3 --retry-delay 2 --max-time 5 "${env.HEALTH_CHECK_URL}"
-                            """
-                            echo "RECOVERY CONFIRMED: Rollback succeeded. Target node operating in degraded single-slot mode."
-                            currentBuild.result = 'UNSTABLE'
-
-                            // Annotate Jira regarding degraded mode using ephemeral curl config
-                            withCredentials([usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')]) {
-                                sh """
-                                    set -euo pipefail
-                                    CURL_CONF=\$(mktemp)
-                                    chmod 600 "\${CURL_CONF}"
-                                    trap 'rm -f "\${CURL_CONF}"' EXIT INT TERM
-                                    
-                                    AUTH_B64=\$(printf "%s:%s" "\${JIRA_USER}" "\${JIRA_TOKEN}" | base64 | tr -d '\\n')
-                                    echo "header = \\"Authorization: Basic \${AUTH_B64}\\"" > "\${CURL_CONF}"
-
-                                    curl -s -f -X POST \
-                                      -K "\${CURL_CONF}" \
-                                      -H "Accept: application/json" \
-                                      -H "Content-Type: application/json" \
-                                      -d '{"body": "⚠️ DEGRADED DEPLOYMENT ALERT: Release Candidate [${env.TARGET_RELEASE_TAG}] failed post-deployment smoke test. Automated rollback succeeded. Target node is running in DEGRADED SINGLE-SLOT MODE on previous baseline."}' \
-                                      "${env.JIRA_API_URL}/${env.JIRA_ID}/comment"
-                                """
-                            }
-
-                        } catch (Exception rollbackError) {
-                            echo "CRITICAL DOUBLE FAULT: Rollback failed! Invoking Phase 2 Fail-Safe Lockdown..."
-                            withCredentials([sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE')]) {
-                                sh """
-                                    set -euo pipefail
-                                    JENKINS_HOME_HOST=\$(docker inspect jenkins-controller --format '{{ range .Mounts }}{{ if eq .Destination "/var/jenkins_home" }}{{ .Source }}{{ end }}{{ end }}')
-                                    REL_WORKSPACE="\${WORKSPACE#/var/jenkins_home}"
-                                    HOST_WORKSPACE="\${JENKINS_HOME_HOST}\${REL_WORKSPACE}"
-                                    
-                                    KEY_TMP="./id_rsa_deploy"
-                                    cp "\${SSH_KEY_FILE}" "\${KEY_TMP}"
-                                    chmod 600 "\${KEY_TMP}"
-                                    trap 'shred -u -z -v -n 3 "\${KEY_TMP}" 2>/dev/null || rm -f "\${KEY_TMP}"' EXIT INT TERM
-                                    
-                                    docker run --rm \
-                                      -v "\${HOST_WORKSPACE}:/workspace" \
-                                      -e ANSIBLE_HOST_KEY_CHECKING=False \
-                                      -w /workspace \
-                                      alpine/ansible:latest \
-                                      ansible-playbook -i ansible/inventory.ini ansible/fail_safe.yml \
-                                        --private-key "/workspace/\${KEY_TMP#./}" \
-                                        -u "${env.DEPLOY_HOST_USER}"
-                                """
-                            }
-                            error("CRITICAL DOUBLE FAULT: Both deployment slots failed. SIL node locked in 503 Fail-Safe mode for root-cause forensic analysis.")
                         }
                     }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts allowEmptyArchive: true, artifacts: 'dast-reports/**'
                 }
             }
         }

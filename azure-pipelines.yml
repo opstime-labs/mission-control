@@ -217,36 +217,13 @@ stages:
               artifact: 'publish_raw'
               path: '$(Build.SourcesDirectory)/publish_raw'
 
-          - bash: |
-              set -euo pipefail
-              echo "=== [STAGE 3] PACKAGING RAW RELEASE BINARIES ==="
-              RELEASE_DIR="$(Build.SourcesDirectory)/release_dist"
-              mkdir -p "${RELEASE_DIR}"
-
-              ARTIFACT_NAME="mission-control-api-$(TARGET_RELEASE_TAG).tar.gz"
-              CHECKSUM_NAME="${ARTIFACT_NAME}.sha256"
-
-              echo "--> Compressing binary release archive..."
-              tar -czf "${RELEASE_DIR}/${ARTIFACT_NAME}" -C "$(Build.SourcesDirectory)/publish_raw" .
-
-              cd "${RELEASE_DIR}"
-              sha256sum "${ARTIFACT_NAME}" > "${CHECKSUM_NAME}"
-
-              UPLOAD_URL="$(NEXUS_RAW_BASE)/sensor-gateway/$(Build.BuildId)"
-
-              echo "--> Uploading binary package to Nexus raw feed..."
-              curl -s -f -u "$NEXUS_USER:$NEXUS_PASS" \
-                --upload-file "${ARTIFACT_NAME}" \
-                "${UPLOAD_URL}/${ARTIFACT_NAME}"
-
-              echo "--> Uploading SHA-256 verification hash..."
-              curl -s -f -u "$NEXUS_USER:$NEXUS_PASS" \
-                --upload-file "${CHECKSUM_NAME}" \
-                "${UPLOAD_URL}/${CHECKSUM_NAME}"
+          - bash: ci/scripts/publish-raw.sh   # all logic shared by every CI tool
             displayName: 'Publish .tar.gz and SHA-256'
             env:
               NEXUS_USER: $(NEXUS_USER)
               NEXUS_PASS: $(NEXUS_PASS)
+              TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
+              BUILD_NUMBER: $(Build.BuildId)
 
   # =========================================================================
   # STAGE 4: CONTAINER SECURITY GATE & MULTI-ARCH PUBLISH
@@ -328,37 +305,12 @@ stages:
                     JIRA_TOKEN: $(JIRA_TOKEN)
 
                 # Step B: Execute Ansible Blue/Green Cutover
-                - bash: |
-                    set -euo pipefail
-                    echo "=== [STAGE 5] ANSIBLE BLUE/GREEN CUTOVER ON SIL TARGET ==="
-                    
-                    KEY_TMP="./id_rsa_deploy"
-                    VAULT_TMP="./vault_pass_tmp"
-
-                    # Decode base64 into the valid PEM private key file
-                    echo "$SIL_SSH_KEY" | base64 -d > "${KEY_TMP}"
-                    echo "$VAULT_PASS" > "${VAULT_TMP}"
-                    chmod 600 "${KEY_TMP}" "${VAULT_TMP}"
-                    trap 'shred -u -z -n 3 "${KEY_TMP}" "${VAULT_TMP}" 2>/dev/null || rm -f "${KEY_TMP}" "${VAULT_TMP}"' EXIT INT TERM
-
-                    CURRENT_ACTIVE=$(ssh -i "${KEY_TMP}" -o StrictHostKeyChecking=accept-new $(DEPLOY_HOST_USER)@$(DEPLOY_HOST_IP) "cat /opt/mission-control/active_slot 2>/dev/null || echo 'blue'")
-                    echo "--> Baseline active slot on target SIL node: [${CURRENT_ACTIVE}]"
-
-                    docker run --rm \
-                      --network host \
-                      -v "$(Build.SourcesDirectory):/workspace" \
-                      -e ANSIBLE_HOST_KEY_CHECKING=False \
-                      -w /workspace \
-                      alpine/ansible:latest \
-                      ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
-                        --private-key "/workspace/${KEY_TMP#./}" \
-                        --vault-password-file "/workspace/${VAULT_TMP#./}" \
-                        -u "$(DEPLOY_HOST_USER)" \
-                        -e "target_tag=$(TARGET_RELEASE_TAG)"
+                - bash: ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
                   displayName: 'Execute Ansible Deployment'
                   env:
-                    SIL_SSH_KEY: $(SIL_NODE_SSH_KEY)
-                    VAULT_PASS: $(ANSIBLE_VAULT_PASSWORD)
+                    SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
+                    ANSIBLE_VAULT_PASSWORD: $(ANSIBLE_VAULT_PASSWORD)
+                    TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
 
   # =========================================================================
   # STAGE 7: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
@@ -380,88 +332,17 @@ stages:
           - checkout: self
 
           - bash: |
-              set -euo pipefail
-              HEALTH_URL="http://$(DEPLOY_HOST_IP):$(INGRESS_PORT)$(HEALTH_CHECK_ENDPOINT)"
-              echo "=== [STAGE 7] POLLING INGRESS ENDPOINT: ${HEALTH_URL} ==="
-
-              if curl --fail --retry 5 --retry-delay 2 --max-time 5 "${HEALTH_URL}"; then
-                echo "SUCCESS: Primary ingress probe verified."
-
-                echo "--> [DAST Gate] Running OWASP ZAP baseline scan against staging ingress..."
-                mkdir -p "$(Build.SourcesDirectory)/dast-reports"
-                chmod 777 "$(Build.SourcesDirectory)/dast-reports"
-                docker run --rm --network host \
-                  -v "$(Build.SourcesDirectory)/dast-reports:/zap/wrk:rw" \
-                  ghcr.io/zaproxy/zaproxy:stable \
-                  zap-baseline.py -t "http://${DEPLOY_HOST_IP}:${INGRESS_PORT}" \
-                  -r zap-baseline-report.html \
-                  -J zap-baseline-report.json \
-                  -I
-
-                exit 0
-              fi
-
-              echo "##vso[task.logissue type=warning]Primary verification failed! Invoking Phase 1 automated rollback..."
-              
-              KEY_TMP="./id_rsa_deploy"
-              VAULT_TMP="./vault_pass_tmp"
-              # Decode base64 into the valid PEM private key file
-              echo "$SIL_SSH_KEY" | base64 -d > "${KEY_TMP}"              
-              echo "$VAULT_PASS" > "${VAULT_TMP}"
-              chmod 600 "${KEY_TMP}" "${VAULT_TMP}"
-              trap 'shred -u -z -n 3 "${KEY_TMP}" "${VAULT_TMP}" 2>/dev/null || rm -f "${KEY_TMP}" "${VAULT_TMP}"' EXIT INT TERM
-
-              # Execute Phase 1 Rollback
-              if docker run --rm \
-                --network host \
-                -v "$(Build.SourcesDirectory):/workspace" \
-                -e ANSIBLE_HOST_KEY_CHECKING=False \
-                -w /workspace \
-                alpine/ansible:latest \
-                ansible-playbook -i ansible/inventory.ini ansible/rollback.yml \
-                  --private-key "/workspace/${KEY_TMP#./}" \
-                  --vault-password-file "/workspace/${VAULT_TMP#./}" \
-                  -u "$(DEPLOY_HOST_USER)"; then
-
-                echo "Verifying restored fallback slot ingress..."
-                if curl --fail --retry 3 --retry-delay 2 --max-time 5 "${HEALTH_URL}"; then
-                  echo "RECOVERY CONFIRMED: Rollback succeeded. Target node operating in degraded mode."
-
-                  # Notify Jira of Degraded Mode
-                  CURL_CONF=$(mktemp)
-                  chmod 600 "${CURL_CONF}"
-                  AUTH_B64=$(printf "%s:%s" "$JIRA_USER" "$JIRA_TOKEN" | base64 | tr -d '\n')
-                  echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
-
-                  curl -s -f -X POST \
-                    -K "${CURL_CONF}" \
-                    -H "Accept: application/json" \
-                    -H "Content-Type: application/json" \
-                    -d "{\"body\": \"⚠️ DEGRADED DEPLOYMENT ALERT: Candidate [$(TARGET_RELEASE_TAG)] failed smoke test. Automated rollback succeeded. SIL node operating in DEGRADED SINGLE-SLOT MODE on previous baseline.\"}" \
-                    "$(JIRA_API_URL)/$(JIRA_KEY)/comment" || true
-                  rm -f "${CURL_CONF}"
-                  exit 0
-                fi
-              fi
-
-              echo "##vso[task.logissue type=error]CRITICAL DOUBLE FAULT: Rollback failed! Invoking Phase 2 Fail-Safe Lockdown..."
-              docker run --rm \
-                --network host \
-                -v "$(Build.SourcesDirectory):/workspace" \
-                -e ANSIBLE_HOST_KEY_CHECKING=False \
-                -w /workspace \
-                alpine/ansible:latest \
-                ansible-playbook -i ansible/inventory.ini ansible/fail_safe.yml \
-                  --private-key "/workspace/${KEY_TMP#./}" \
-                  -u "$(DEPLOY_HOST_USER)"
-
-              exit 1
+              rc=0; ci/scripts/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
+              if [ "$rc" -eq 2 ]; then echo "##vso[task.logissue type=warning]Rolled back: SIL node is running DEGRADED on the previous baseline."; echo "##vso[task.complete result=SucceededWithIssues;]"; exit 0; fi
+              exit "$rc"
             displayName: 'Execute Probe & Dynamic Recovery Ladder'
             env:
-              SIL_SSH_KEY: $(SIL_NODE_SSH_KEY)
-              VAULT_PASS: $(ANSIBLE_VAULT_PASSWORD)
+              SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
+              ANSIBLE_VAULT_PASSWORD: $(ANSIBLE_VAULT_PASSWORD)
               JIRA_USER: $(JIRA_USER)
               JIRA_TOKEN: $(JIRA_TOKEN)
+              JIRA_ISSUE: $(JIRA_KEY)
+              TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
           - task: PublishPipelineArtifact@1
             condition: succeededOrFailed()
             inputs:
