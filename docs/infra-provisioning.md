@@ -105,6 +105,13 @@ ${EDITOR:-nano} .env
 docker compose up -d
 ```
 
+### Moving off the embedded H2 database (what the homelab actually ran)
+If SonarQube was started without `SONAR_JDBC_URL` it uses the embedded H2 database, which is for evaluation only and
+cannot be upgraded or migrated to PostgreSQL. Check: `docker inspect <container> --format '{{.Config.Env}}' | grep -c SONAR_JDBC_URL` (0 = H2).
+Then do a fresh install instead of the stepped upgrade below: stop the old container (keep its volumes for rollback),
+`docker compose up -d sonar-db sonarqube` from this file, change the admin password, recreate the project and quality gate,
+generate a new analysis token and update `SONAR_TOKEN` in GitLab. Analysis history from the H2 instance is not carried over.
+
 ### Upgrading SonarQube (9.9 LTA or 10.x -> 26.12 Community Build)
 A direct jump is not supported: the December "bridge" releases carry database migrations that later versions dropped.
 Path (official "determine path" rules): `9.9 LTA` or `10.x` -> `24.12.0.100206` -> `25.12.0.117093` -> `26.1.0.118079` -> `26.12.0.136340` (all `-community`).
