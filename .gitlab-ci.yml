@@ -286,7 +286,7 @@ stage_4_container_gate:
         -f Dockerfile .
     - |
       if [ "$[[ inputs.ENABLE_TRIVY_SCAN ]]" = "true" ]; then
-        echo "--> [V&V Security Gate] Executing Aquasec Trivy scan (--exit-code 1)..."
+        echo "--> [V&V Security Gate] Pre-push Trivy scan of local amd64 candidate (fail early; the pushed digest is scanned again per arch below)..."
         docker run --rm \
         -v /var/run/docker.sock:/var/run/docker.sock \
         -v "${CI_PROJECT_DIR}:/workspace:ro" \
@@ -339,6 +339,15 @@ stage_4_container_gate:
         # Record the pushed manifest-list digest: sign, verify and deploy this, never the tag.
         IMAGE_DIGEST=$(grep -o '"containerimage.digest": *"sha256:[a-f0-9]\{64\}"' /tmp/buildx-meta.json | grep -o 'sha256:[a-f0-9]\{64\}')
         [ -n "${IMAGE_DIGEST}" ] || { echo "Could not read pushed image digest" >&2; exit 1; }
+
+        # Scan the exact pushed manifest list, per architecture, BEFORE image.env exists: if this fails,
+        # stage 4.1 has no digest to sign, so an unscanned or vulnerable image is never signed.
+        if [ "$[[ inputs.ENABLE_TRIVY_SCAN ]]" = "true" ]; then
+          TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true \
+            ci/scripts/scan-image-digest.sh "${REGISTRY_HOST}/${IMAGE_NAME}@${IMAGE_DIGEST}" linux/amd64 linux/arm64
+        else
+          echo "WARNING: ENABLE_TRIVY_SCAN=false: pushed digest NOT scanned before signing." >&2
+        fi
         echo "IMAGE_DIGEST=${IMAGE_DIGEST}" >> "${CI_PROJECT_DIR}/image.env"
         echo "IMAGE_REF=${REGISTRY_HOST}/${IMAGE_NAME}@${IMAGE_DIGEST}" >> "${CI_PROJECT_DIR}/image.env"
         echo "--> Pushed ${REGISTRY_HOST}/${IMAGE_NAME}@${IMAGE_DIGEST}"
