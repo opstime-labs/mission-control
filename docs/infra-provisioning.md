@@ -3,6 +3,8 @@
 **Standard:** Controlled Goods Program (CGP) & IEEE 828 Configuration Management  
 **Architecture:** Containerized Control Plane with Docker-out-of-Docker (DooD) Execution
 
+> **Status (2026-12-15):** this runbook is the **target** state. On the host, Jenkins, Nexus and SonarQube still run as separately started `docker run` containers (SonarQube on embedded H2, not PostgreSQL). Migrate one service at a time; SonarQube first (see "Moving off the embedded H2 database").
+
 ---
 
 ## 1. Scope & Architectural Overview
@@ -105,13 +107,23 @@ ${EDITOR:-nano} .env
 docker compose up -d
 ```
 
-### Upgrading SonarQube (10.6 -> 26.12 Community Build)
+### Moving off the embedded H2 database (what the homelab actually ran)
+If SonarQube was started without `SONAR_JDBC_URL` it uses the embedded H2 database, which is for evaluation only and
+cannot be upgraded or migrated to PostgreSQL. Check: `docker inspect <container> --format '{{.Config.Env}}' | grep -c SONAR_JDBC_URL` (0 = H2).
+Then do a fresh install instead of the stepped upgrade below: stop the old container (keep its volumes for rollback),
+`docker compose up -d sonar-db sonarqube` from this file, change the admin password, recreate the project and quality gate,
+generate a new analysis token and update `SONAR_TOKEN` in GitLab. Analysis history from the H2 instance is not carried over.
+
+### Upgrading SonarQube (9.9 LTA or 10.x -> 26.12 Community Build)
 A direct jump is not supported: the December "bridge" releases carry database migrations that later versions dropped.
-Path used here: `10.6` -> `24.12.0.100206` -> `25.12.0.117093` -> `26.1.0.118079` -> `26.12.0.136340` (all `-community`).
+Path (official "determine path" rules): `9.9 LTA` or `10.x` -> `24.12.0.100206` -> `25.12.0.117093` -> `26.1.0.118079` -> `26.12.0.136340` (all `-community`).
+The homelab host ran `lts-community` (9.9.8), not the `10.6` that this file used to pin: check `docker inspect sonarqube-server --format '{{.Config.Image}}'` before starting.
+24.12 ships Elasticsearch 8; empty `/opt/sonarqube/data` before that step (search indexes only, rebuilt from the DB on start). Never touch `/opt/sonarqube/db`.
 PostgreSQL 15 is within the supported range (13-17) for all of them.
 ```Bash
 cd /opt/infra-control-plane
-docker exec sonarqube-db pg_dump -U sonar -Fc sonarqube > ~/sonarqube-10.6-$(date +%F).dump   # backup first
+docker exec sonarqube-db pg_dump -U sonar -Fc sonarqube > ~/sonarqube-pre-upgrade-$(date +%F).dump   # backup first
+docker compose stop sonarqube && sudo find /opt/sonarqube/data -mindepth 1 -delete             # old ES7 indexes
 for v in 24.12.0.100206 25.12.0.117093 26.1.0.118079; do
   sed -i "s#image: sonarqube:.*#image: sonarqube:${v}-community#" docker-compose.yml
   docker compose up -d sonarqube

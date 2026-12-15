@@ -925,11 +925,11 @@ During the commissioning and verification of the physical testbed (Lenovo ThinkP
 
 ## 14. CI/CD Control Plane Provisioning (Infrastructure-as-Code)
 
-The core delivery toolchain (Jenkins DooD, Sonatype Nexus OSS, and SonarQube) running on the Mini PC controller is fully containerized and provisioned deterministically via Docker Compose and systemd host units.
+The core delivery toolchain (Jenkins DooD, Sonatype Nexus OSS, SonarQube, Vault) runs as containers on the Mini PC.
 
-* **Repository Data & State Isolation:** Persistent state mapped to isolated NVMe mount paths (`/opt/nexus-data`, `/var/jenkins_home`, `/opt/sonarqube/data`).
+* **Current state (honest):** Jenkins, Nexus and SonarQube were started as individual `docker run` containers. [`infra/control-plane/docker-compose.yml`](infra/control-plane/docker-compose.yml) is the target definition and has **not yet been applied**; migration is planned service by service. Vault already runs from [`infra/vault/compose.yml`](infra/vault/compose.yml).
 * **Daemon Interop:** Jenkins executes via mounted `/var/run/docker.sock` to spin up ephemeral `.NET` compilation runners and Ansible deployment containers without polluting the host OS.
-* **Deterministic Deployment Runbook:** For exact compose manifests, reverse-proxy network bindings, and systemd service descriptors, inspect [`docs/infra-provisioning.md`](docs/infra-provisioning.md).
+* **Runbook:** [`docs/infra-provisioning.md`](docs/infra-provisioning.md) describes the target compose deployment and the migration steps.
 
 ---
 ## 15. Engineering Standards & Methodologies
