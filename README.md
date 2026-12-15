@@ -27,7 +27,7 @@ A personal homelab project: an auditable CI/CD pipeline and Systems Integration 
 The design borrows ideas from regulated delivery (configuration control in the style of IEEE 828, traceability, human release approval). It demonstrates deterministic builds with locked dependencies, private package feeds, distroless container runtime hardening, security gates in CI, automated SIL cutovers via Ansible, and a multi-phase recovery ladder. GitLab CI is the reference pipeline; Jenkins, GitHub Actions and Azure DevOps are ports (see [section 5.1](#51-multi-orchestrator-ports) for known gaps).
 
 ### Honest limits
-* **Signing is not on every tool.** GitLab and GitHub Actions sign the release manifest and image digest in Vault, and deploy verifies before it runs. Azure DevOps signing is wired but not yet verified green. Jenkins doesn't sign.
+* **Signing is not on every tool.** GitLab, GitHub Actions and Azure DevOps sign the release manifest and image digest in Vault (Azure's identity binding is weaker, see `docs/signing-and-keys.md`), and deploy verifies before it runs. Jenkins doesn't sign.
 * **Not air-gapped.** NuGet resolves only from the private Nexus feed, but pipelines still pull public container images and the Trivy vulnerability DB from the internet.
 * **Not full parity.** The four pipelines are not identical; the GitLab pipeline is the most complete and the one to review.
 * **Homelab trust model.** One operator, self-hosted runners with Docker socket access, HTTP registry on a private network.
@@ -336,7 +336,7 @@ flowchart TD
 | GitLab CI | n/a (`main` pushed by hand) | Full: scan by digest, Vault signing, verify, deploy | Reference | 2026-12-15 (pipeline #69, after the shared-script refactor) |
 | GitHub Actions | Fast checks: audit gate, build, tests, SAST | Full, incl. Vault signing (push to main only) | PR signal + second signer | 2026-12-15 |
 | Jenkins | Off (multibranch UI setting) | Weekly (Sun) + manual | Showcase port | not yet recorded |
-| Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual, Vault signing on `main` | Showcase port + third signer | 2026-12-15 (before the shared-script refactor; not yet re-run) |
+| Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual, Vault signing on `main` | Showcase port + third signer | 2026-12-15 (after the refactor, incl. Vault signing) |
 
 Docs-only changes don't trigger GitHub runs (`paths-ignore`). For GitLab, docs-only pushes use `git push <gitlab-remote> main -o ci.skip`; an allowlist of code paths would silently stop building new folders.
 
