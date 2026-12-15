@@ -128,7 +128,6 @@ pipeline {
         DEPLOY_HOST_IP                    = "${params.DEPLOY_TARGET_HOST ?: 'sil-target.homelab.local'}"
         DEPLOY_HOST_SSH                   = "${env.DEPLOY_HOST_USER}@${env.DEPLOY_HOST_IP}"
         HEALTH_CHECK_URL                  = "http://${env.DEPLOY_HOST_IP}:${params.INGRESS_PORT ?: '8085'}${params.HEALTH_CHECK_ENDPOINT ?: '/health'}"
-        LOCAL_SCAN_TAG                    = "mission-control/sensor-gateway:scan-${BUILD_NUMBER}"
     }
 
     stages {
@@ -270,73 +269,19 @@ pipeline {
                 expression { params.ENABLE_CONTAINER_PUBLISH == true }
             }
             steps {
-                script {
-                    withCredentials([
-                        usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS'),
-                        string(credentialsId: 'nuget-source-url', variable: 'NUGET_SOURCE_URL')
+                withCredentials([
+                    usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS'),
+                    string(credentialsId: 'nuget-source-url', variable: 'NUGET_SOURCE_URL')
+                ]) {
+                    withEnv([
+                        "HOST_WORKSPACE=${hostWorkspace}",           // DooD: host path for docker -v
+                        "GIT_COMMIT=${env.GIT_COMMIT_SHORT}",
+                        "TRIVY_SCAN=${params.ENABLE_TRIVY_SCAN}",
+                        "PUBLISH=${env.CURRENT_BRANCH in ['main', 'master']}",
+                        'BUILDER_NAME=jenkins-ci-builder'
                     ]) {
-                        sh """
-                            set -euo pipefail
-                            
-                            # Configure Docker Buildx for multi-architecture builds
-                            docker buildx use jenkins-builder
-
-                            # 1. Build local container image for vulnerability gating
-                            echo "--> Building candidate container with Chiseled runtime..."
-                            docker buildx build \
-                              --allow network.host \
-                              --pull \
-                              --load \
-                              --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
-                              --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
-                              --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
-                              -t "${env.LOCAL_SCAN_TAG}" \
-                              -f Dockerfile .
-
-                            # 2. Enforce Trivy vulnerability scanning if enabled
-                            if [ "${params.ENABLE_TRIVY_SCAN}" = "true" ]; then
-                                echo "--> [V&V Security Gate] Scanning candidate container via Trivy (--exit-code 1)..."
-                                docker run --rm \
-                                  -v /var/run/docker.sock:/var/run/docker.sock \
-                                  -v "${hostWorkspace}:/workspace:ro" \
-                                  -w /workspace \
-                                  aquasec/trivy:0.77.0 image \
-                                  --ignorefile /workspace/.trivyignore.yaml \
-                                  --severity HIGH,CRITICAL \
-                                  --scanners vuln,secret \
-                                  --exit-code 1 \
-                                  --format table \
-                                  "${env.LOCAL_SCAN_TAG}"
-                            fi
-
-                            # 3. Publish multi-arch images if on main/master baseline
-                            if [ "${env.CURRENT_BRANCH}" = "main" ] || [ "${env.CURRENT_BRANCH}" = "master" ]; then
-                                echo "--> Authenticating to private Nexus OCI registry..."
-                                echo "\$NEXUS_PASS" | docker login -u "\$NEXUS_USER" --password-stdin "${env.REGISTRY_HOST}"
-                                trap 'docker logout "${env.REGISTRY_HOST}"' EXIT
-
-                                echo "--> Building & publishing multi-arch release images (amd64 + arm64)..."
-                                docker buildx build \
-                                  --allow network.host \
-                                  --pull \
-                                  --platform linux/amd64,linux/arm64 \
-                                  --build-arg BUILD_NUMBER=${BUILD_NUMBER} \
-                                  --build-arg GIT_COMMIT=${env.GIT_COMMIT_SHORT} \
-                                  --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
-                                  -t "${env.REGISTRY_HOST}/${env.IMAGE_NAME}:${env.TARGET_RELEASE_TAG}" \
-                                  -t "${env.REGISTRY_HOST}/${env.IMAGE_NAME}:latest" \
-                                  --push \
-                                  -f Dockerfile .
-
-                                docker builder prune -f --filter "until=24h"
-                            fi
-                        """
+                        sh 'ci/scripts/container-build-publish.sh   # all logic shared by every CI tool'
                     }
-                }
-            }
-            post {
-                always {
-                    sh 'docker rmi "${LOCAL_SCAN_TAG}" 2>/dev/null || true'
                 }
             }
         }

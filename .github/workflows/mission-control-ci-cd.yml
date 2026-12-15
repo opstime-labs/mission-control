@@ -243,86 +243,18 @@ jobs:
       - name: Checkout Codebase
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-        with:
-          driver-opts: |
-            network=host
-          buildkitd-flags: --allow-insecure-entitlement network.host
-          buildkitd-config-inline: |
-            [registry."nexus.homelab.local:8082"]
-              http = true
-              insecure = true
-
-      - name: Build Local Candidate Container for Trivy Gating
+      - name: Trivy Gate, Multi-Arch Push & Scan by Digest
         env:
-          LOCAL_SCAN_TAG: "mission-control/sensor-gateway:scan-${{ github.run_number }}"
-          NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
-        run: |
-          echo "--> Building candidate container with Chiseled runtime..."
-          docker buildx build \
-            --allow network.host \
-            --pull \
-            --load \
-            --build-arg BUILD_NUMBER=${{ github.run_number }} \
-            --build-arg GIT_COMMIT=${{ needs.audit-gate.outputs.git_commit_short }} \
-            --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
-            -t "${LOCAL_SCAN_TAG}" \
-            -f Dockerfile .
-
-      - name: Enforce Trivy Vulnerability Scan (--exit-code 1)
-        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.ENABLE_TRIVY_SCAN != false }}
-        env:
-          LOCAL_SCAN_TAG: "mission-control/sensor-gateway:scan-${{ github.run_number }}"
-        run: |
-          echo "--> [V&V Security Gate] Scanning candidate container via Trivy..."
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${GITHUB_WORKSPACE}:/workspace" \
-            -w /workspace \
-            aquasec/trivy:0.77.0 image \
-            --ignorefile /workspace/.trivyignore.yaml \
-            --severity HIGH,CRITICAL \
-            --scanners vuln,secret \
-            --exit-code 1 \
-            --format table \
-            "${LOCAL_SCAN_TAG}"
-
-      - name: Authenticate, Build & Push Multi-Arch Images (amd64 + arm64)
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          GIT_COMMIT: ${{ needs.audit-gate.outputs.git_commit_short }}
+          TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
+          TRIVY_SCAN: ${{ github.event_name != 'workflow_dispatch' || inputs.ENABLE_TRIVY_SCAN != false }}
+          PUBLISH: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
+          BUILDER_NAME: github-builder
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
-          TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
           NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
-        run: |
-          set -euo pipefail
-          # Private per-job Docker credentials: CI jobs on this host share $HOME/.docker, so another
-          # job's "docker logout" would otherwise drop our creds mid-push (401 from Nexus).
-          export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"   # keep buildx builder state shared
-          export DOCKER_CONFIG="$(mktemp -d)"
-          if [ -d "$HOME/.docker/cli-plugins" ]; then ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
-          echo "${NEXUS_PASS}" | docker login -u "${NEXUS_USER}" --password-stdin "${REGISTRY_HOST}"
-          trap 'docker logout "${REGISTRY_HOST}"; rm -rf "$DOCKER_CONFIG"' EXIT
-
-          echo "--> Publishing multi-arch images (amd64, arm64) to Nexus..."
-          docker buildx build \
-            --allow network.host \
-            --platform linux/amd64,linux/arm64 \
-            --build-arg BUILD_NUMBER=${{ github.run_number }} \
-            --build-arg GIT_COMMIT=${{ needs.audit-gate.outputs.git_commit_short }} \
-            --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
-            -t "${REGISTRY_HOST}/${IMAGE_NAME}:${TARGET_RELEASE_TAG}" \
-            -t "${REGISTRY_HOST}/${IMAGE_NAME}:latest" \
-            --push \
-            -f Dockerfile .
-
-          docker builder prune -f --filter "until=24h"
-
-      - name: Post Cleanup Scan Tags
-        if: always()
-        run: |
-          docker rmi "mission-control/sensor-gateway:scan-${{ github.run_number }}" 2>/dev/null || true
+        run: ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
 
   # =========================================================================
   # STAGE 4.5: RELEASE READINESS REVIEW & JIRA NOTIFICATION
