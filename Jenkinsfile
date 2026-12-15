@@ -234,7 +234,7 @@ pipeline {
             }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
-                    sh 'ci/scripts/publish-raw.sh   # all logic shared by every CI tool'
+                    sh 'CI_TOOL=jenkins ci/scripts/publish-raw.sh   # all logic shared by every CI tool'
                 }
             }
         }
@@ -415,7 +415,7 @@ pipeline {
                 
                 if (env.CURRENT_BRANCH in ['main', 'master']) {
                     def dockerImageRef = "${env.REGISTRY_HOST}/${env.IMAGE_NAME}:${env.TARGET_RELEASE_TAG}"
-                    def rawTarballUrl  = "${env.NEXUS_RAW_BASE}/sensor-gateway/${BUILD_NUMBER}/mission-control-api-${env.TARGET_RELEASE_TAG}.tar.gz"
+                    def rawTarballUrl  = "${env.NEXUS_RAW_BASE}/sensor-gateway/jenkins-${BUILD_NUMBER}/mission-control-api-${env.TARGET_RELEASE_TAG}.tar.gz"
                     def rawShaUrl      = "${rawTarballUrl}.sha256"
 
                     def jiraCommentBody = """*CONFIGURATION AUDIT: BASELINE DEPLOYED TO SIL*

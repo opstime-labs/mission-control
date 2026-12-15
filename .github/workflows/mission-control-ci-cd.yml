@@ -204,6 +204,7 @@ jobs:
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
           BUILD_NUMBER: ${{ github.run_number }}
+          CI_TOOL: github
         run: ci/scripts/publish-raw.sh   # all logic shared by every CI tool
 
   # ================================================================================================
@@ -368,7 +369,7 @@ jobs:
           echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
 
           DOCKER_REF="${REGISTRY_HOST}/${IMAGE_NAME}:${TARGET_RELEASE_TAG}"
-          RAW_URL="${NEXUS_RAW_BASE}/sensor-gateway/${{ github.run_number }}/mission-control-api-${TARGET_RELEASE_TAG}.tar.gz"
+          RAW_URL="${NEXUS_RAW_BASE}/sensor-gateway/github-${{ github.run_number }}/mission-control-api-${TARGET_RELEASE_TAG}.tar.gz"
 
           PAYLOAD=$(cat <<EOF
           {
