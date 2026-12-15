@@ -176,6 +176,9 @@ jobs:
             "${DOTNET_BUILDER_IMAGE}" \
             bash -c '
               set -euo pipefail
+              # Hand files back to the runner user on ANY exit (success or failure); otherwise a failed
+              # step leaves root-owned obj/ and .sonarqube/ that break the next checkout (EACCES).
+              trap "chown -R '"$(id -u):$(id -g)"' /workspace" EXIT
 
               # Ensure internal sonar-scanner binaries have world-executable flags
               chmod -R a+rx /usr/local/bin/.store/dotnet-sonarscanner 2>/dev/null || true
@@ -238,8 +241,6 @@ jobs:
                 /p:ContinuousIntegrationBuild=true \
                 /p:UseAppHost=false
 
-              # Chown intermediate and output files back to runner user before container exit
-              chown -R '"$(id -u):$(id -g)"' /workspace
             '
       - name: Archive Test Results (TRX)
         if: always()

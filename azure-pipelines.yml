@@ -211,6 +211,8 @@ stages:
                 "$(DOTNET_BUILDER_IMAGE)" \
                 bash -c '
                   set -euo pipefail
+                  # Hand files back to the agent user on ANY exit; a failed step must not leave root-owned files.
+                  trap "chown -R '"${HOST_UID}:${HOST_GID}"' /workspace" EXIT
                   chmod -R a+rx /usr/local/bin/.store/dotnet-sonarscanner 2>/dev/null || true
 
                   gcc -g -O1 -std=c11 -Wall -Wextra -Werror \
@@ -249,8 +251,6 @@ stages:
 
                   rm -rf /workspace/publish_raw
                   dotnet publish src/MissionControl.Api/MissionControl.Api.csproj -c Release --no-restore -o /workspace/publish_raw /p:ContinuousIntegrationBuild=true /p:UseAppHost=false
-
-                  chown -R '"${HOST_UID}:${HOST_GID}"' /workspace
                 '
             displayName: 'Containerized .NET Build, Test & SAST'
             env:
