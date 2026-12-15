@@ -302,7 +302,7 @@ stages:
   # STAGE 4.5 & 5: RELEASE READINESS REVIEW & SIL ANSIBLE CUTOVER
   # =========================================================================
   - stage: DeployToSIL
-    displayName: 'Stage 5: SIL Hardware Cutover'
+    displayName: 'Stage 5: Release Review (approval) & SIL Cutover'   # approval = check on Environment production-sil
     dependsOn:
       - AuditGate
       - PublishRawRelease
