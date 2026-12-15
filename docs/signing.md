@@ -1,5 +1,7 @@
 # Release signing and verify-before-deploy (GitLab reference pipeline)
 
+Key custody, rotation and compromise response: [signing-and-keys.md](signing-and-keys.md).
+
 Status: Level 3. Both the release tarball (manifest) and the container image are signed by keys that live in Vault; CI logs in with its GitLab ID token and holds no signing key.
 
 ## Level 3: tarball signing in Vault
