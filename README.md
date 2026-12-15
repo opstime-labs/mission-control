@@ -927,7 +927,7 @@ During the commissioning and verification of the physical testbed (Lenovo ThinkP
 
 The core delivery toolchain (Jenkins DooD, Sonatype Nexus OSS, SonarQube, Vault) runs as containers on the Mini PC.
 
-* **Current state (honest):** Jenkins, Nexus and SonarQube were started as individual `docker run` containers. [`infra/control-plane/docker-compose.yml`](infra/control-plane/docker-compose.yml) is the target definition and has **not yet been applied**; migration is planned service by service. Vault already runs from [`infra/vault/compose.yml`](infra/vault/compose.yml).
+* **Current state (honest):** SonarQube (26.12 Community Build on PostgreSQL) and Vault run from compose: [`infra/control-plane/docker-compose.yml`](infra/control-plane/docker-compose.yml) (`sonar-db`, `sonarqube` only) and [`infra/vault/compose.yml`](infra/vault/compose.yml). Jenkins and Nexus still run as individually started `docker run` containers; their compose services are the target definition and have **not yet been applied**. Migration continues one service at a time, Nexus last.
 * **Daemon Interop:** Jenkins executes via mounted `/var/run/docker.sock` to spin up ephemeral `.NET` compilation runners and Ansible deployment containers without polluting the host OS.
 * **Runbook:** [`docs/infra-provisioning.md`](docs/infra-provisioning.md) describes the target compose deployment and the migration steps.
 
