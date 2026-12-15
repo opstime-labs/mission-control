@@ -59,7 +59,7 @@ services:
   # 3. CODE QUALITY & SAST TIER: SonarQube Server
   # ----------------------------------------------------------------------------
   sonarqube:
-    # SonarQube Community Build, pinned by digest. Upgrading from 10.6 needs the stepped path in
+    # SonarQube Community Build, pinned by digest. Upgrading from 9.9 LTA / 10.x needs the stepped path in
     # docs/infra-provisioning.md (24.12 -> 25.12 -> 26.1 -> this), not a direct jump.
     image: sonarqube:26.12.0.136340-community@sha256:94ee8e7807f7eabc591eb00000a71d6d4e13327e631a3af0cd9b8abe2d3d6be6
     container_name: sonarqube-server
