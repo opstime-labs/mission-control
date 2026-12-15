@@ -13,6 +13,7 @@
 #   TRIVY_IMAGE                      scanner image (default aquasec/trivy:0.77.0)
 #   TRIVY_IGNOREFILE                 repo-relative ignore file (default .trivyignore.yaml)
 #   TRIVY_CACHE_VOLUME               docker volume for the vuln DB cache (default trivy-cache)
+#   HOST_WORKSPACE                   repo path as the Docker host sees it (default $PWD; Jenkins DooD)
 set -euo pipefail
 
 REF="${1:?usage: scan-image-digest.sh <registry/repo@sha256:...> [platform ...]}"
@@ -41,7 +42,7 @@ for platform in "${PLATFORMS[@]}"; do
     --network host \
     -e TRIVY_USERNAME -e TRIVY_PASSWORD \
     -v "${CACHE_VOLUME}:/root/.cache/trivy" \
-    -v "${PWD}:/workspace:ro" \
+    -v "${HOST_WORKSPACE:-$PWD}:/workspace:ro" \
     -w /workspace \
     "${TRIVY_IMAGE}" image \
     --image-src remote \

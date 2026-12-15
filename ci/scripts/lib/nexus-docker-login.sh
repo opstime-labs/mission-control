@@ -7,5 +7,6 @@
 export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"   # builder state stays shared
 DOCKER_CONFIG="$(mktemp -d)"; export DOCKER_CONFIG
 if [ -d "$HOME/.docker/cli-plugins" ]; then ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
-trap 'docker logout "$REGISTRY_HOST" >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT   # set first: cleans up even if login fails
+nexus_docker_logout() { docker logout "$REGISTRY_HOST" >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"; }
+trap nexus_docker_logout EXIT   # set first: cleans up even if login fails (callers may chain it)
 printf '%s' "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin "$REGISTRY_HOST" >/dev/null

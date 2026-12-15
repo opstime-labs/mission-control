@@ -268,89 +268,15 @@ stages:
           
           - bash: |
               set -euo pipefail
-              LOCAL_SCAN_TAG="$(IMAGE_NAME):scan-$(Build.BuildId)"
-
-              echo "--> Building candidate container image (Chiseled base)..."
-              docker build \
-                --builder default \
-                --allow network.host \
-                --pull \
-                --build-arg BUILD_NUMBER=$(Build.BuildId) \
-                --build-arg GIT_COMMIT=$(SHORT_SHA) \
-                --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
-                -t "${LOCAL_SCAN_TAG}" \
-                -f Dockerfile .
-
-              if [ "${{ parameters.ENABLE_TRIVY_SCAN }}" = "true" ]; then
-                echo "--> [V&V Security Gate] Executing Aquasec Trivy container scan (--exit-code 1)..."
-                docker run --rm \
-                  -v /var/run/docker.sock:/var/run/docker.sock \      
-                  -v "$(Build.SourcesDirectory):/workspace:ro" \
-                  -w /workspace \
-                  aquasec/trivy:0.77.0 image \
-                  --ignorefile /workspace/.trivyignore.yaml \
-                  --severity HIGH,CRITICAL \
-                  --scanners vuln,secret \
-                  --exit-code 1 \
-                  --format table \
-                  "${LOCAL_SCAN_TAG}"
-              fi
-
-              # Clean local scan tag
-              docker rmi "${LOCAL_SCAN_TAG}" 2>/dev/null || true
-
-              # Publish Multi-Arch Image (amd64 + arm64) on main/master
-              if [[ "$(Build.SourceBranch)" == "refs/heads/main" || "$(Build.SourceBranch)" == "refs/heads/master" ]]; then
-                echo "--> Authenticating to private Nexus OCI registry..."
-                # Private per-job Docker credentials: CI jobs on this host share $HOME/.docker, so another
-                # job's "docker logout" would otherwise drop our creds mid-push (401 from Nexus).
-                export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"   # keep buildx builder state shared
-                export DOCKER_CONFIG="$(mktemp -d)"
-                if [ -d "$HOME/.docker/cli-plugins" ]; then ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
-                echo "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin "$(REGISTRY_HOST)"
-                trap 'docker logout "$(REGISTRY_HOST)"; rm -rf "$DOCKER_CONFIG"' EXIT
-
-                echo "--> Setting up QEMU and Buildx container builder..."
-                docker run --privileged --rm tonistiigi/binfmt --install all
-
-                echo "--> Configuring Buildx builder with host networking and insecure registry..."
-                # 1. Create temporary BuildKit config
-                printf '[registry."nexus.homelab.local:8082"]\nhttp = true\ninsecure = true\n' > /tmp/buildkitd.toml
-
-                # 2. Re-create or initialize builder with host network and custom config
-                if docker buildx inspect azdo-builder >/dev/null 2>&1; then
-                  # If builder already exists without host networking, remove it
-                  docker buildx rm azdo-builder
-                fi
-
-                docker buildx create \
-                  --name azdo-builder \
-                  --driver docker-container \
-                  --driver-opt network=host \
-                  --buildkitd-flags '--allow-insecure-entitlement network.host' \
-                  --config /tmp/buildkitd.toml \
-                  --use
-
-                docker buildx inspect --bootstrap
-
-                echo "--> Building and pushing multi-architecture release images (amd64, arm64)..."
-                docker buildx build \
-                   --allow network.host \
-                  --builder azdo-builder \
-                  --platform linux/amd64,linux/arm64 \
-                  --build-arg BUILD_NUMBER=$(Build.BuildId) \
-                  --build-arg GIT_COMMIT=$(SHORT_SHA) \
-                  --secret id=nuget_source_url,env=NUGET_SOURCE_URL \
-                  -t "$(REGISTRY_HOST)/$(IMAGE_NAME):$(TARGET_RELEASE_TAG)" \
-                  -t "$(REGISTRY_HOST)/$(IMAGE_NAME):latest" \
-                  --push \
-                  -f Dockerfile .
-
-                docker buildx prune -f --filter "until=24h"
-                rm -f /tmp/buildkitd.toml
-              fi
-            displayName: 'Scan with Trivy & Push Multi-Arch Image'
+              case "$(Build.SourceBranch)" in refs/heads/main|refs/heads/master) export PUBLISH=true ;; esac
+              ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
+            displayName: 'Trivy Gate, Multi-Arch Push & Scan by Digest'
             env:
+              BUILD_NUMBER: $(Build.BuildId)
+              GIT_COMMIT: $(SHORT_SHA)
+              TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
+              TRIVY_SCAN: ${{ parameters.ENABLE_TRIVY_SCAN }}
+              BUILDER_NAME: azdo-builder
               NEXUS_USER: $(NEXUS_USER)
               NEXUS_PASS: $(NEXUS_PASS)
               NUGET_SOURCE_URL: $(NUGET_SOURCE_URL)
