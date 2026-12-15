@@ -1,0 +1,51 @@
+# Key custody: who holds what, and what happens when it goes wrong
+
+The companion to [signing.md](signing.md) (how signing works). This page covers **custody**: where each secret lives, who can use it, and the runbook for rotation and compromise. Homelab scale, one maintainer. The limits are listed at the end.
+
+## Inventory
+
+| Secret | Lives in | Who or what can use it | Exportable |
+|---|---|---|---|
+| `release-blob` (Ed25519) | Vault transit, homelab-node1 | CI only: `ci-sign-release-blob` policy, `update` on `transit/sign/release-blob` | No (`deletion_allowed=false` too) |
+| `cosign` (ECDSA P-256) | Vault transit | CI only: `ci-sign-image` policy, read key + `transit/sign/cosign/sha2-256` | No (`deletion_allowed=false`) |
+| Vault unseal shares (3, threshold 2) | Offline, stored separately by the maintainer | A human, to unseal after a restart or to make a break-glass root | n/a |
+| Vault root token | **Does not exist** (revoked after bootstrap) | Re-created only with 2 shares (break-glass) | n/a |
+| Homelab CA private key | Offline (encrypted USB or password manager), not on any server | A human, to re-issue the Vault TLS cert (397-day validity) | n/a |
+| Public keys and CA cert | `ci/keys/` in Git | Every verifier (GitLab, GitHub Actions, Azure, Jenkins) | Public |
+
+No signing key is stored in any CI system. The L2 keys that used to be GitLab variables were deleted. Their public halves remain as `*-l2-retired.pub` so old artifacts can still be checked.
+
+## How CI gets to sign (and who can't)
+
+GitLab issues a job ID token (`aud=https://vault.homelab.local:8200`). Vault's `jwt-gitlab` role accepts it only if **all** of these hold: the project ID matches, `ref=main`, `ref_type=branch`, and `ref_protected="true"`. It returns a **batch token valid for 5 minutes** with only the two signing policies. Consequences:
+
+- A merge request, a fork or an unprotected branch can't get a token.
+- No CI token can export, rotate or delete a key; the image policy can read only key metadata (public key). Denials are tested in `ci/tests/vault-transit-blob-test.sh`.
+- Every sign request is written to `/opt/vault/logs/audit.log` (values HMAC'd), which answers "who signed what, when".
+
+## Rotation (planned, roughly yearly or on staff or tooling change)
+
+1. Break-glass root (runbook section "Break-glass root"; needs 2 unseal shares).
+2. `vault write -f transit/keys/<key>/rotate`, which creates version N+1.
+3. Export the new public key: `TRANSIT_KEY=<key> ci/scripts/vault-export-pubkey.sh` (latest version).
+4. In a PR, rename the old `ci/keys/<key>.pub` to `<key>-vN-retired.pub` and add the new one. Until this merges, verification **fails closed**, because the old pinned key refuses new signatures (tested).
+5. After the merge: `vault write transit/keys/<key>/config min_encryption_version=N+1`, so a CI token can't ask Vault to sign with the old version.
+6. Revoke the root token.
+
+## Compromise playbook
+
+| Suspected | First 5 minutes | Then |
+|---|---|---|
+| GitLab project or runner | `vault delete auth/jwt-gitlab/role/mission-control-release` (stops all signing) | Read audit.log for unexpected sign calls; list digests signed in that window; rotate keys |
+| A signing key (e.g. Vault host breached) | Seal Vault: `vault operator seal` (break-glass token) | Rotate both keys; move the public key to `*-revoked.pub` (not retired); re-sign current releases; tell consumers which digests to distrust |
+| One unseal share lost or exposed | Nothing breaks (threshold 2) | `vault operator rekey` to a new 3/2 set, then destroy the old shares |
+| CA private key | Re-issue CA + Vault cert | Replace `ci/keys/homelab-ca.crt` in a PR |
+| Someone edits `ci/keys/` | Review the PR diff: a new key there means "trust a new signer" | (see limits: review is not enforced yet) |
+
+## Known limits (say these in an interview)
+
+- **One person holds every share.** Shamir protects against losing one share, not against the one share-holder. Real custody spreads the shares across at least 2 people.
+- **Software keys.** Vault transit runs without an HSM or auto-unseal. Production would use an HSM- or KMS-backed key and an HA cluster.
+- **Changes to `ci/keys/` aren't enforced yet.** There's no CODEOWNERS file or required review, so the trust anchor is only as safe as the maintainer's GitHub account.
+- **No revocation list for consumers yet.** Distrusting a digest is a manual step.
+- **No transparency log.** Signatures aren't recorded in Rekor, so there's no public record of every signing event; audit.log is the only record.
