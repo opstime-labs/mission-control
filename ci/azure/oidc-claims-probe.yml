@@ -1,0 +1,17 @@
+# MCO-42 one-off probe: which claims does an Azure Pipelines OIDC token carry?
+# Decides whether Azure can be a Vault signer with a binding as tight as GitLab/GitHub
+# (branch + pipeline), or not. Run it manually once from main; delete it after the decision.
+# Prints decoded claims only, never the token. Not part of the delivery pipeline.
+trigger: none
+pr: none
+
+pool:
+  name: 'Default'
+
+steps:
+  - checkout: self
+  - bash: ci/scripts/azure-oidc-claims.sh
+    displayName: 'Decode Azure OIDC token claims (token never printed)'
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      SERVICE_CONNECTION_ID: $(SERVICE_CONNECTION_ID)   # optional pipeline variable; leave unset to skip
