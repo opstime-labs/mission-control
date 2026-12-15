@@ -3,9 +3,11 @@
 # cosign hashes the signature payload and sends only the SHA-256 to Vault transit
 # (hashivault://cosign); the ECDSA P-256 private key never leaves Vault.
 # Usage: sign-image.sh <registry/repo@sha256:...>
-# Env:   VAULT_ADDR, VAULT_TOKEN (sign-only, from vault-login-gitlab.sh), VAULT_CACERT (pinned CA),
+# Env:   VAULT_ADDR, VAULT_TOKEN (sign-only, from vault-login.sh), VAULT_CACERT (pinned CA),
 #        NEXUS_USER, NEXUS_PASS, REGISTRY_HOST, COSIGN_IMAGE
 set -euo pipefail
+# shellcheck source=lib/tool-images.sh
+. "$(dirname "$0")/lib/tool-images.sh"   # COSIGN_IMAGE (pinned)
 REF="${1:?usage: sign-image.sh <image@sha256:digest>}"
 [[ "${REF}" == *@sha256:* ]] || { echo "Refusing to sign a tag; pass image@sha256:digest" >&2; exit 2; }
 : "${VAULT_ADDR:?missing}" "${VAULT_TOKEN:?missing (log in to Vault first)}" "${VAULT_CACERT:?missing}" "${COSIGN_IMAGE:?missing}"

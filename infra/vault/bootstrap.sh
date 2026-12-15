@@ -5,12 +5,18 @@
 #   - policies ci-sign-release-blob, ci-sign-image (sign with that key, nothing else)
 #   - file audit device (every request logged, values HMAC'd)
 #   - JWT auth for GitLab CI: only protected `main` of ONE project can log in
+#   - optional JWT auth for GitHub Actions (second signer, same keys): only a push to `main` of
+#     ONE repository, running OUR workflow file on a self-hosted runner, can log in
 # Env:  VAULT_ADDR, VAULT_TOKEN (admin), VAULT_CLI (default: vault)
 #       GITLAB_PROJECT_ID  numeric id (Settings > General). Bound instead of the path:
 #                          a path can be renamed and later re-registered by someone else.
 #       GITLAB_URL         default https://gitlab.com (issuer + OIDC discovery)
 #       VAULT_AUDIENCE     default https://vault.homelab.local:8200 (must match id_tokens.aud)
 #       JWT_VALIDATION_PUBKEY_FILE  tests only: trust this PEM instead of GitLab's JWKS
+#       GITHUB_REPOSITORY_ID  numeric id (gh api repos/OWNER/REPO --jq .id); unset = no GitHub signer
+#       GITHUB_REPOSITORY     default opstime-labs/mission-control (pins the workflow file path)
+#       GITHUB_WORKFLOW_FILE  default .github/workflows/mission-control-ci-cd.yml
+#       GITHUB_JWT_VALIDATION_PUBKEY_FILE  tests only: trust this PEM instead of GitHub's JWKS
 set -euo pipefail
 : "${VAULT_ADDR:?}" "${VAULT_TOKEN:?}" "${GITLAB_PROJECT_ID:?set GITLAB_PROJECT_ID (numeric)}"
 VAULT_CLI="${VAULT_CLI:-vault}"
@@ -64,4 +70,47 @@ V write "auth/${JWT_PATH}/role/${ROLE}" - <<JSON
   "token_max_ttl": "5m"
 }
 JSON
-echo "Bootstrap done. Role: ${JWT_PATH}/${ROLE}, audience ${AUD}, project ${GITLAB_PROJECT_ID}, ref main (protected)."
+echo "GitLab role: ${JWT_PATH}/${ROLE}, audience ${AUD}, project ${GITLAB_PROJECT_ID}, ref main (protected)."
+
+if [ -n "${GITHUB_REPOSITORY_ID:-}" ]; then
+  # Separate mount: a Vault JWT mount trusts exactly one issuer.
+  GH_PATH="jwt-github"
+  GH_ISS="https://token.actions.githubusercontent.com"
+  GH_REPO="${GITHUB_REPOSITORY:-opstime-labs/mission-control}"
+  GH_WF="${GITHUB_WORKFLOW_FILE:-.github/workflows/mission-control-ci-cd.yml}"
+  echo "--> GitHub Actions JWT auth at ${GH_PATH}/"
+  V auth list -format=json | grep -q "\"${GH_PATH}/\"" || V auth enable -path="${GH_PATH}" jwt
+  if [ -n "${GITHUB_JWT_VALIDATION_PUBKEY_FILE:-}" ]; then
+    V write "auth/${GH_PATH}/config" bound_issuer="${GH_ISS}" \
+      jwt_validation_pubkeys="$(cat "${GITHUB_JWT_VALIDATION_PUBKEY_FILE}")"
+  else
+    # Vault fetches GitHub's signing keys from here: it needs outbound HTTPS to this host.
+    V write "auth/${GH_PATH}/config" bound_issuer="${GH_ISS}" oidc_discovery_url="${GH_ISS}"
+  fi
+  # GitHub tokens have no ref_protected claim: the `main` ruleset (PR + required checks) is the
+  # control that makes "ref=main" mean "reviewed and tested". repository_id, not the name: a name
+  # can be renamed and re-registered. job_workflow_ref: only OUR workflow file on main can sign.
+  V write "auth/${GH_PATH}/role/${ROLE}" - <<JSON
+{
+  "role_type": "jwt",
+  "user_claim": "sub",
+  "bound_audiences": ["${AUD}"],
+  "bound_claims_type": "string",
+  "bound_claims": {
+    "repository_id": "${GITHUB_REPOSITORY_ID}",
+    "ref": "refs/heads/main",
+    "ref_type": "branch",
+    "event_name": "push",
+    "job_workflow_ref": "${GH_REPO}/${GH_WF}@refs/heads/main",
+    "runner_environment": "self-hosted"
+  },
+  "token_policies": ["ci-sign-release-blob", "ci-sign-image"],
+  "token_no_default_policy": true,
+  "token_type": "batch",
+  "token_ttl": "5m",
+  "token_max_ttl": "5m"
+}
+JSON
+  echo "GitHub role: ${GH_PATH}/${ROLE}, repo id ${GITHUB_REPOSITORY_ID}, push to main, workflow ${GH_WF}."
+fi
+echo "Bootstrap done."

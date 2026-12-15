@@ -74,6 +74,13 @@ env:
   SONAR_HOST_URL: 'http://nexus.homelab.local:9000'
   SONAR_PROJECT_KEY: 'mission-control-api'
   JIRA_API_URL: 'https://cp4learning.atlassian.net/rest/api/2/issue'
+  # Release signing: GitHub is a second signer with the SAME Vault keys as GitLab (docs/signing-and-keys.md).
+  # Jobs that sign get `id-token: write`; Vault accepts only a push to main running this workflow file.
+  VAULT_ADDR: 'https://vault.homelab.local:8200'
+  VAULT_AUTH_PATH: 'jwt-github'
+  VAULT_CACERT: 'ci/keys/homelab-ca.crt'
+  COSIGN_PUBLIC_KEY_PATH: 'ci/keys/cosign.pub'
+  RELEASE_BLOB_PUBLIC_KEY: 'ci/keys/release-blob.pub'
   DEPLOY_SIL_AGENT_NAME: 'sil-agent-01'
   DEPLOY_HOST_USER: 'deployer'
   DEPLOY_HOST_IP: ${{ inputs.DEPLOY_TARGET_HOST || 'sil-target.homelab.local' }}
@@ -201,6 +208,9 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
       (github.event_name != 'workflow_dispatch' || inputs.ENABLE_RAW_RELEASE_PUBLISH != false)
     runs-on: [self-hosted, linux]
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Vault (signing the release manifest)
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
@@ -218,7 +228,10 @@ jobs:
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
           BUILD_NUMBER: ${{ github.run_number }}
           CI_TOOL: github
-        run: ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+          SIGN_WITH_VAULT: ${{ github.event_name == 'push' }}   # Vault trusts push-to-main only
+        run: |
+          if [ "$SIGN_WITH_VAULT" = "true" ]; then export VAULT_ID_TOKEN="$(ci/scripts/github-oidc-token.sh)"; fi
+          ci/scripts/publish-raw.sh   # all logic shared by every CI tool
 
   # ================================================================================================
   # STAGE 4: CONTAINER SECURITY GATE (on all branches) & MULTI-ARCH PUBLISH (only on main/master)
@@ -230,9 +243,12 @@ jobs:
       needs.build-and-test.result == 'success' &&
       github.event_name != 'pull_request' &&
       (github.event_name != 'workflow_dispatch' || inputs.ENABLE_CONTAINER_PUBLISH != false)
-    # PRs get the fast checks only (audit gate + build/test/SAST). The container build, multi-arch push
-    # and scan run on main; GitLab is the reference pipeline that scans by digest and signs.
+    # PRs get the fast checks only (audit gate + build/test/SAST). The container build, multi-arch push,
+    # scan by digest and signing run on main.
     runs-on: [self-hosted, linux]
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Vault (signing the image digest)
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
@@ -249,6 +265,20 @@ jobs:
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
           NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
         run: ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
+
+      - name: Sign Image Digest in Vault & Verify
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
+        run: |
+          set -euo pipefail
+          . ./image.env   # IMAGE_REF=registry/repo@sha256:..., written only after the digest scan passed
+          [ -n "${IMAGE_REF:-}" ] || { echo "No scanned digest from the previous step: refusing to sign" >&2; exit 1; }
+          VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/github-oidc-token.sh)" ci/scripts/vault-login.sh)"
+          VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
+          unset VAULT_TOKEN
+          ci/scripts/verify-image.sh "$IMAGE_REF" "$COSIGN_PUBLIC_KEY_PATH"
 
   # =========================================================================
   # STAGE 4.5: RELEASE READINESS REVIEW & JIRA NOTIFICATION

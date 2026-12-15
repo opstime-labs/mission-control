@@ -38,7 +38,7 @@ claims() {  # claims <project_id> <ref> <ref_protected> <aud> <exp_offset>
   printf '{"iss":"%s","aud":"%s","sub":"project_path:opstime-labs/mission-control:ref_type:branch:ref:%s","project_id":"%s","project_path":"opstime-labs/mission-control","ref":"%s","ref_type":"branch","ref_protected":%s,"iat":%d,"nbf":%d,"exp":%d}' \
     "$ISS" "$4" "$2" "$1" "$2" "$3" "$NOW" "$((NOW-5))" "$((NOW+$5))"
 }
-login() { VAULT_ID_TOKEN="$1" "${S}/vault-login-gitlab.sh" 2>/dev/null; }
+login() { VAULT_ID_TOKEN="$1" "${S}/vault-login.sh" 2>/dev/null; }
 refused() {  # refused <description> <jwt>
   if login "$2" >/dev/null; then fail "login allowed: $1"; else pass "login refused: $1"; fi
 }

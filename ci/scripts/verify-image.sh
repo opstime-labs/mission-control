@@ -3,6 +3,8 @@
 # Usage: verify-image.sh <registry/repo@sha256:...> <cosign.pub>
 # Env:   NEXUS_USER, NEXUS_PASS, REGISTRY_HOST, COSIGN_IMAGE
 set -euo pipefail
+# shellcheck source=lib/tool-images.sh
+. "$(dirname "$0")/lib/tool-images.sh"   # COSIGN_IMAGE (pinned)
 REF="${1:?usage: verify-image.sh <image@sha256:digest> <cosign.pub>}"
 PUB="${2:?missing public key path}"
 [[ "${REF}" == *@sha256:* ]] || { echo "Refusing to verify a tag; pass image@sha256:digest" >&2; exit 2; }

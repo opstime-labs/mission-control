@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # STAGE 3: package publish_raw/ as a tarball + SHA-256 manifest and upload both to the Nexus raw feed.
-# With SIGN_WITH_VAULT=true (GitLab only: it needs the job's OIDC token), Vault signs the manifest,
+# With SIGN_WITH_VAULT=true (GitLab and GitHub: needs the job's OIDC token), Vault signs the manifest,
 # the signature is self-checked against the pinned public key, and the .sig is uploaded too.
 #
 # Env:
@@ -9,6 +9,7 @@
 #    path is sensor-gateway/<tool>-<build number> to keep tools from overwriting each other)
 #   SIGN_WITH_VAULT      true|false (default false)
 #   VAULT_ADDR VAULT_ID_TOKEN VAULT_CACERT RELEASE_BLOB_PUBLIC_KEY          when SIGN_WITH_VAULT=true
+#   VAULT_AUTH_PATH      jwt-gitlab (default) | jwt-github
 #   RAW_ENV_FILE         default raw.env (gets RAW_ARTIFACT_URL)
 set -euo pipefail
 : "${CI_TOOL:?}" "${TARGET_RELEASE_TAG:?}" "${BUILD_NUMBER:?}" "${NEXUS_RAW_BASE:?}" "${NEXUS_USER:?}" "${NEXUS_PASS:?}"
@@ -33,7 +34,7 @@ if [ "$SIGN" = "true" ]; then
   # the manifest binds file name + SHA-256.
   : "${RELEASE_BLOB_PUBLIC_KEY:?}"
   echo "--> Signing checksum manifest in Vault (Ed25519, key never leaves Vault)..."
-  VAULT_TOKEN="$("$SCRIPTS/vault-login-gitlab.sh")"
+  VAULT_TOKEN="$("$SCRIPTS/vault-login.sh")"
   VAULT_TOKEN="$VAULT_TOKEN" "$SCRIPTS/vault-sign-blob.sh" "$CHECKSUM_NAME"
   unset VAULT_TOKEN VAULT_ID_TOKEN
   echo "--> Self-check against the pinned public key before upload"

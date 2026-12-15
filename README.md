@@ -334,7 +334,7 @@ flowchart TD
 | Orchestrator | Pull requests | `main` | Role | Last verified green |
 |---|---|---|---|---|
 | GitLab CI | n/a (`main` pushed by hand) | Full: scan by digest, Vault signing, verify, deploy | Reference | 2026-12-15 (pipeline #69, after the shared-script refactor) |
-| GitHub Actions | Fast checks: audit gate, build, tests, SAST | Full | PR signal | 2026-12-15 |
+| GitHub Actions | Fast checks: audit gate, build, tests, SAST | Full, incl. Vault signing (push to main only) | PR signal + second signer | 2026-12-15 |
 | Jenkins | Off (multibranch UI setting) | Weekly (Sun) + manual | Showcase port | not yet recorded |
 | Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual | Showcase port | 2026-12-15 (before the shared-script refactor; not yet re-run) |
 
@@ -349,9 +349,9 @@ Each CI file does only what is specific to its tool: triggers, conditions, the a
 | :--- | :--- | :--- |
 | **1. Traceability gate** | `traceability-gate.sh` (GitLab only so far) | Fails the run if the commit has no Jira key (`MCO-XX`). Jenkins, GitHub and Azure still run their own inline check: the last stage not yet moved to the shared script |
 | **2. Build, test & SAST** | `build-and-test.sh` → `in-container/dotnet-build-test.sh` | Pinned .NET builder image; ASan/UBSan + Valgrind on the native C code; `--locked-mode` restore; zero warnings; TRX + coverage; SonarQube quality gate |
-| **3. Raw release** | `publish-raw.sh` | Tarball + SHA-256 to `sensor-gateway/<tool>-<build>`; on GitLab the manifest is also signed in Vault (`SIGN_WITH_VAULT=true`) |
+| **3. Raw release** | `publish-raw.sh` | Tarball + SHA-256 to `sensor-gateway/<tool>-<build>`; on GitLab and GitHub the manifest is also signed in Vault (`SIGN_WITH_VAULT=true`) |
 | **4. Container gate** | `container-build-publish.sh` → `scan-image-digest.sh` | Trivy on the local candidate, multi-arch push, re-scan of the **pushed digest** per platform; `image.env` is written only after the scan passes |
-| **4.1–4.2 Sign & verify** (GitLab) | `sign-image.sh`, `verify-image.sh`, `verify-release.sh` | Vault transit keys; the other tools do not sign (see `docs/signing-and-keys.md`) |
+| **4.1–4.2 Sign & verify** (GitLab, GitHub) | `vault-login.sh`, `sign-image.sh`, `verify-image.sh`, `verify-release.sh` | Same Vault transit keys, one OIDC role per tool; Jenkins and Azure do not sign (see `docs/signing-and-keys.md`) |
 | **5. SIL cutover** | `deploy-sil.sh ansible\|ssh` | Blue/green via Ansible, or the standalone SSH fallback |
 | **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline; else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
 
@@ -362,7 +362,7 @@ What still differs per tool, on purpose:
 | | Jenkins | GitHub Actions | Azure DevOps | GitLab CI |
 | :--- | :--- | :--- | :--- | :--- |
 | **Approval gate** | `input` step with timeout | Environment `production-sil` | Environment approval check | `when: manual` job |
-| **Secrets** | `withCredentials` (key *file*) | `secrets.*` → `env:` | Secret variables → `env:` | Masked CI/CD variables + OIDC `id_tokens` for Vault |
+| **Secrets** | `withCredentials` (key *file*) | `secrets.*` → `env:` + OIDC (`id-token: write`) for Vault | Secret variables → `env:` | Masked CI/CD variables + OIDC `id_tokens` for Vault |
 | **Docker access** | Docker-out-of-Docker: passes `HOST_WORKSPACE` | Host Docker | Host Docker | Host Docker (shell runner) |
 | **Degraded (exit 2)** | `unstable()` | `::warning::` | `SucceededWithIssues` | `allow_failure: exit_codes: [2]` |
 
