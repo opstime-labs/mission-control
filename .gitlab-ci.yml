@@ -219,24 +219,7 @@ stage_4_2_verify_release:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
   script:
     - set -euo pipefail
-    - echo "=== [STAGE 4.2] VERIFY-BEFORE-DEPLOY ==="
-    - '[ -n "${IMAGE_REF:-}" ] || { echo "No IMAGE_REF from stage 4: nothing verified, refusing to deploy" >&2; exit 1; }'
-    - ci/scripts/verify-image.sh "${IMAGE_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
-    - |
-      if [ -n "${RAW_ARTIFACT_URL:-}" ]; then
-        WORK=$(mktemp -d); CURL_CONF=$(mktemp); chmod 600 "${CURL_CONF}"
-        trap 'rm -rf "${WORK}" "${CURL_CONF}"' EXIT INT TERM
-        printf 'user = "%s:%s"\n' "$NEXUS_USER" "$NEXUS_PASS" > "${CURL_CONF}"
-        curl -s -f -K "${CURL_CONF}" -o "${WORK}/release.tar.gz" "${RAW_ARTIFACT_URL}"
-        curl -s -f -K "${CURL_CONF}" -o "${WORK}/release.sha256" "${RAW_ARTIFACT_URL}.sha256"
-        curl -s -f -K "${CURL_CONF}" -o "${WORK}/release.sha256.sig" "${RAW_ARTIFACT_URL}.sha256.sig"
-        REL_NAME="$(basename "${RAW_ARTIFACT_URL}")"
-        ci/scripts/verify-release.sh "${WORK}/release.tar.gz" "${WORK}/release.sha256" "${WORK}/release.sha256.sig" "${RELEASE_BLOB_PUBLIC_KEY_PATH}" "${REL_NAME}"
-        echo "--> Negative controls: tampered inputs must be refused"
-        ci/scripts/tamper-test-release.sh "${WORK}/release.tar.gz" "${WORK}/release.sha256" "${WORK}/release.sha256.sig" "${RELEASE_BLOB_PUBLIC_KEY_PATH}" "${REL_NAME}"
-      else
-        echo "--> Raw release not published in this pipeline; image verification only."
-      fi
+    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
 
 # ==============================================================================
 # STAGE 4.3: RELEASE READINESS REVIEW (MANUAL V&V GATE)

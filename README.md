@@ -27,7 +27,7 @@ A personal homelab project: an auditable CI/CD pipeline and Systems Integration 
 The design borrows ideas from regulated delivery (configuration control in the style of IEEE 828, traceability, human release approval). It demonstrates deterministic builds with locked dependencies, private package feeds, distroless container runtime hardening, security gates in CI, automated SIL cutovers via Ansible, and a multi-phase recovery ladder. GitLab CI is the reference pipeline; Jenkins, GitHub Actions and Azure DevOps are ports (see [section 5.1](#51-multi-orchestrator-ports) for known gaps).
 
 ### Honest limits
-* **Signing is not on every tool.** GitLab and GitHub Actions sign the release manifest and image digest in Vault, and deploy verifies before it runs. Azure DevOps signing is wired but not yet verified green. Jenkins doesn't sign.
+* **Signing is not on every tool.** GitLab, GitHub Actions and Azure DevOps sign the release manifest and image digest in Vault (Azure's identity binding is weaker, see `docs/signing-and-keys.md`). All three re-verify both from Nexus right before deploy (`verify-before-deploy.sh`) and deploy the verified digest; the GitHub and Azure gates are new and not yet verified green. Jenkins doesn't sign, so it has no gate.
 * **Not air-gapped.** NuGet resolves only from the private Nexus feed, but pipelines still pull public container images and the Trivy vulnerability DB from the internet.
 * **Not full parity.** The four pipelines are not identical; the GitLab pipeline is the most complete and the one to review.
 * **Homelab trust model.** One operator, self-hosted runners with Docker socket access, HTTP registry on a private network.
@@ -336,7 +336,7 @@ flowchart TD
 | GitLab CI | n/a (`main` pushed by hand) | Full: scan by digest, Vault signing, verify, deploy | Reference | 2026-12-15 (pipeline #69, after the shared-script refactor) |
 | GitHub Actions | Fast checks: audit gate, build, tests, SAST | Full, incl. Vault signing (push to main only) | PR signal + second signer | 2026-12-15 |
 | Jenkins | Off (multibranch UI setting) | Weekly (Sun) + manual | Showcase port | not yet recorded |
-| Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual, Vault signing on `main` | Showcase port + third signer | 2026-12-15 (before the shared-script refactor; not yet re-run) |
+| Azure DevOps | Off (`pr: none`) | Weekly (Sun 06:00 UTC) + manual, Vault signing on `main` | Showcase port + third signer | 2026-12-15 (after the refactor, incl. Vault signing) |
 
 Docs-only changes don't trigger GitHub runs (`paths-ignore`). For GitLab, docs-only pushes use `git push <gitlab-remote> main -o ci.skip`; an allowlist of code paths would silently stop building new folders.
 
@@ -351,7 +351,7 @@ Each CI file does only what is specific to its tool: triggers, conditions, the a
 | **2. Build, test & SAST** | `build-and-test.sh` → `in-container/dotnet-build-test.sh` | Pinned .NET builder image; ASan/UBSan + Valgrind on the native C code; `--locked-mode` restore; zero warnings; TRX + coverage; SonarQube quality gate |
 | **3. Raw release** | `publish-raw.sh` | Tarball + SHA-256 to `sensor-gateway/<tool>-<build>`; on GitLab, GitHub and Azure the manifest is also signed in Vault (`SIGN_WITH_VAULT=true`) |
 | **4. Container gate** | `container-build-publish.sh` → `scan-image-digest.sh` | Trivy on the local candidate, multi-arch push, re-scan of the **pushed digest** per platform; `image.env` is written only after the scan passes |
-| **4.1–4.2 Sign & verify** (GitLab, GitHub, Azure) | `vault-login.sh`, `sign-image.sh`, `verify-image.sh`, `verify-release.sh` | Same Vault transit keys, one OIDC role per tool; Jenkins does not sign (see `docs/signing-and-keys.md`) |
+| **4.1–4.2 Sign & verify** (GitLab, GitHub, Azure) | `vault-login.sh`, `sign-image.sh`, `verify-image.sh`, `verify-before-deploy.sh` | Same Vault transit keys, one OIDC role per tool; deploy is gated on what is in Nexus; Jenkins does not sign (see `docs/signing-and-keys.md`) |
 | **5. SIL cutover** | `deploy-sil.sh ansible\|ssh` | Blue/green via Ansible, or the standalone SSH fallback |
 | **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline; else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
 

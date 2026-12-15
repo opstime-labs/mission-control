@@ -211,6 +211,8 @@ jobs:
     permissions:
       contents: read
       id-token: write   # OIDC token for Vault (signing the release manifest)
+    outputs:
+      raw_artifact_url: ${{ steps.publish.outputs.raw_artifact_url }}
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
@@ -222,6 +224,7 @@ jobs:
           path: publish_raw
 
       - name: Package Tarball, Compute SHA-256 & Publish to Nexus Raw
+        id: publish
         env:
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
@@ -232,6 +235,7 @@ jobs:
         run: |
           if [ "$SIGN_WITH_VAULT" = "true" ]; then export VAULT_ID_TOKEN="$(ci/scripts/github-oidc-token.sh)"; fi
           ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+          . ./raw.env && echo "raw_artifact_url=${RAW_ARTIFACT_URL}" >> "$GITHUB_OUTPUT"
 
   # ================================================================================================
   # STAGE 4: CONTAINER SECURITY GATE (on all branches) & MULTI-ARCH PUBLISH (only on main/master)
@@ -249,6 +253,9 @@ jobs:
     permissions:
       contents: read
       id-token: write   # OIDC token for Vault (signing the image digest)
+    outputs:
+      image_ref: ${{ steps.sign.outputs.image_ref }}
+      image_digest: ${{ steps.sign.outputs.image_digest }}
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
@@ -267,6 +274,7 @@ jobs:
         run: ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
 
       - name: Sign Image Digest in Vault & Verify
+        id: sign
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
@@ -279,6 +287,7 @@ jobs:
           VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
           unset VAULT_TOKEN
           ci/scripts/verify-image.sh "$IMAGE_REF" "$COSIGN_PUBLIC_KEY_PATH"
+          printf 'image_ref=%s\nimage_digest=%s\n' "$IMAGE_REF" "$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
 
   # =========================================================================
   # STAGE 4.5: RELEASE READINESS REVIEW & JIRA NOTIFICATION
@@ -323,7 +332,7 @@ jobs:
   # STAGE 5 & 6: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
   # =========================================================================
   deploy-to-sil:
-    needs: [audit-gate, release-review]    
+    needs: [audit-gate, release-review, publish-raw-release, container-security-and-publish]
     if: |
       always() &&
       needs.release-review.result == 'success' &&
@@ -334,12 +343,21 @@ jobs:
       - name: Checkout Codebase
         uses: actions/checkout@v4
 
+      - name: Verify Image & Raw Release Signatures Before Deploy
+        env:
+          IMAGE_REF: ${{ needs.container-security-and-publish.outputs.image_ref }}   # empty unless signed in this run -> fails closed
+          RAW_ARTIFACT_URL: ${{ needs.publish-raw-release.outputs.raw_artifact_url }}
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
+        run: ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
+
       - name: Execute Containerized Ansible Deployment
         if: ${{ github.event.inputs.DEPLOY_STRATEGY == 'ANSIBLE' || github.event.inputs.DEPLOY_STRATEGY == null }}
         env:
           SIL_NODE_SSH_KEY: ${{ secrets.SIL_NODE_SSH_KEY }}
           ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
+          IMAGE_DIGEST: ${{ needs.container-security-and-publish.outputs.image_digest }}   # deploy the verified digest
         run: ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
 
       - name: Standalone SSH Cutover (Fallback Strategy)

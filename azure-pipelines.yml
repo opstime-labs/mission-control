@@ -236,6 +236,8 @@ stages:
                 export SIGN_WITH_VAULT=true VAULT_ID_TOKEN="$(ci/scripts/azure-oidc-token.sh)"
               fi
               ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+              . ./raw.env && echo "##vso[task.setvariable variable=RAW_ARTIFACT_URL;isOutput=true]${RAW_ARTIFACT_URL}"
+            name: RawVars
             displayName: 'Publish .tar.gz and SHA-256 (signed in Vault on main)'
             env:
               NEXUS_USER: $(NEXUS_USER)
@@ -286,6 +288,9 @@ stages:
               VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
               unset VAULT_TOKEN
               ci/scripts/verify-image.sh "$IMAGE_REF" "$COSIGN_PUBLIC_KEY_PATH"
+              echo "##vso[task.setvariable variable=IMAGE_REF;isOutput=true]${IMAGE_REF}"
+              echo "##vso[task.setvariable variable=IMAGE_DIGEST;isOutput=true]${IMAGE_DIGEST}"
+            name: ImageVars
             displayName: 'Sign Image Digest in Vault & Verify'
             condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
             env:
@@ -300,11 +305,16 @@ stages:
     displayName: 'Stage 5: SIL Hardware Cutover'
     dependsOn:
       - AuditGate
+      - PublishRawRelease
       - SecurityAndContainerPublish
-    condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/master'), ne('${{ parameters.DEPLOY_STRATEGY }}', 'SKIP'))
+    # Stage 3 may be skipped (parameter): then only the image is verified.
+    condition: and(eq(dependencies.AuditGate.result, 'Succeeded'), eq(dependencies.SecurityAndContainerPublish.result, 'Succeeded'), in(dependencies.PublishRawRelease.result, 'Succeeded', 'Skipped'), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/master'), ne('${{ parameters.DEPLOY_STRATEGY }}', 'SKIP'))
     variables:
       TARGET_RELEASE_TAG: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.TARGET_RELEASE_TAG'] ]
       JIRA_KEY: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.JIRA_KEY'] ]
+      IMAGE_REF: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.IMAGE_REF'] ]
+      IMAGE_DIGEST: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.IMAGE_DIGEST'] ]
+      RAW_ARTIFACT_URL: $[ stageDependencies.PublishRawRelease.PackageAndUploadRaw.outputs['RawVars.RAW_ARTIFACT_URL'] ]
     jobs:
       # Azure DevOps Environment with configured Approvals & Checks acts as Stage 4.5 RRR Gate
       - deployment: SILAnsibleDeployment
@@ -339,13 +349,23 @@ stages:
                     JIRA_USER: $(JIRA_USER)
                     JIRA_TOKEN: $(JIRA_TOKEN)
 
-                # Step B: Execute Ansible Blue/Green Cutover
+                # Step B: Verify signatures of what is in Nexus right now (fails closed)
+                - bash: ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
+                  displayName: 'Verify Image & Raw Release Signatures Before Deploy'
+                  env:
+                    IMAGE_REF: $(IMAGE_REF)
+                    RAW_ARTIFACT_URL: $(RAW_ARTIFACT_URL)
+                    NEXUS_USER: $(NEXUS_USER)
+                    NEXUS_PASS: $(NEXUS_PASS)
+
+                # Step C: Execute Ansible Blue/Green Cutover (pinned to the verified digest)
                 - bash: ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
                   displayName: 'Execute Ansible Deployment'
                   env:
                     SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
                     ANSIBLE_VAULT_PASSWORD: $(ANSIBLE_VAULT_PASSWORD)
                     TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
+                    IMAGE_DIGEST: $(IMAGE_DIGEST)
 
   # =========================================================================
   # STAGE 7: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
