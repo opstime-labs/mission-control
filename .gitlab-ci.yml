@@ -257,19 +257,30 @@ stage_5_deploy_sil:
     - job: stage_1_audit_gate
     - job: stage_4_container_gate
       optional: true
+    - job: stage_3_publish_raw
+      optional: true   # RAW_ARTIFACT_URL for the re-check
     - job: stage_4_3_rrr_gate
     - job: stage_4_2_verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "ANSIBLE"'
   script:
+    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
     - ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
 
 stage_5_deploy_ssh_fallback:
   stage: deploy_sil
-  needs: [stage_1_audit_gate, stage_4_3_rrr_gate, stage_4_2_verify_release]
+  needs:
+    - job: stage_1_audit_gate
+    - job: stage_3_publish_raw
+      optional: true
+    - job: stage_4_container_gate
+      optional: true
+    - job: stage_4_3_rrr_gate
+    - job: stage_4_2_verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "STANDALONE_SSH"'
   script:
+    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
     - ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool
 
 # ==============================================================================
