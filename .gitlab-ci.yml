@@ -52,8 +52,7 @@ stages:
   - audit
   - build_and_test
   - publish_raw
-  - container_gate
-  - sign
+  - container_gate   # scan, push, then sign (two jobs: only the sign job gets the Vault ID token)
   - verify_release
   - release_readiness
   - deploy_sil
@@ -184,9 +183,11 @@ stage_4_container_gate:
 
 # ==============================================================================
 # STAGE 4.1: SIGN THE PUSHED IMAGE BY DIGEST (cosign, key-based)
+# Same stage as the container gate, but its own job: GitLab exposes id_tokens to every
+# command in a job, so keeping signing separate keeps the Vault ID token out of the build.
 # ==============================================================================
 stage_4_1_sign_image:
-  stage: sign
+  stage: container_gate
   needs: [stage_1_audit_gate, stage_4_container_gate]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_CONTAINER_PUBLISH ]]" == "true"'
