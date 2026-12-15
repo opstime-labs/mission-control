@@ -6,29 +6,18 @@
 
 name: $(Date:yyyyMMdd)$(Rev:.r)-$(Build.SourceBranchName)
 
-trigger:
-  branches:
-    include:
-      - main
-      - master
-      - feature/*
-  paths:
-    exclude:
-      - '**.md'
-      - '**.txt'
-      - '**.pdf'
-      - '**.docx'
-      - '**.rst'
-      - '**.adoc'
-      - 'docs/**'
-      - 'documentation/**'
-      - 'wiki/**'
+# Showcase port: no CI triggers, so it doesn't compete with GitLab/GitHub for the single homelab runner.
+# Runs weekly (proves the port still works) and on demand ("Run pipeline"); GitLab is the reference.
+trigger: none
+pr: none
 
-pr:
-  branches:
-    include:
-      - main
-      - master
+schedules:
+  - cron: "0 6 * * 0"          # Sundays 06:00 UTC
+    displayName: Weekly showcase run (main)
+    branches:
+      include:
+        - main
+    always: true               # run even with no new commits, so "last green" stays fresh
 
 parameters:
   - name: ENABLE_BUILD_AND_TEST
