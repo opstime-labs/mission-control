@@ -15,17 +15,9 @@ on:
       - 'wiki/**'
   pull_request:
     branches: [ "main", "master" ]
-    # Same filter as push: docs-only PRs skip CI (exclude list = fails safe for new code paths).
-    paths-ignore:
-      - '**.md'
-      - '**.txt'
-      - '**.pdf'
-      - '**.docx'
-      - '**.rst'
-      - '**.adoc'
-      - 'docs/**'
-      - 'documentation/**'
-      - 'wiki/**'
+    # No paths-ignore here: audit-gate and build-and-test are REQUIRED checks, and a workflow skipped
+    # by a path filter never reports, so a docs-only PR would wait forever. The `changes` job below
+    # skips build-and-test instead; a skipped job reports success.
   workflow_dispatch:
     inputs:
       ENABLE_BUILD_AND_TEST:
@@ -92,6 +84,26 @@ jobs:
   # =========================================================================
   # STAGE 1: CONFIGURATION AUDIT & TRACEABILITY GATE
   # =========================================================================
+  changes:
+    # Docs-only PR? GitHub-hosted on purpose: cheap, and PR code never touches the homelab for this.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          CODE=$(git diff --name-only "$BASE_SHA"...HEAD \
+            | grep -Ev '\.(md|txt|pdf|docx|rst|adoc)$|^(docs|documentation|wiki)/' || true)
+          if [ -n "$CODE" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; echo "Docs-only PR: build-and-test will be skipped."; fi
+
   audit-gate:
     runs-on: [self-hosted, linux]
     outputs:
@@ -143,10 +155,11 @@ jobs:
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
   # =========================================================================
   build-and-test:
-    needs: audit-gate
+    needs: [audit-gate, changes]
     if: |
-      always() && 
-      needs.audit-gate.result == 'success' && 
+      always() &&
+      needs.audit-gate.result == 'success' &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true') &&
       (github.event_name != 'workflow_dispatch' || inputs.ENABLE_BUILD_AND_TEST != false)
     runs-on: [self-hosted, linux]
     steps:
