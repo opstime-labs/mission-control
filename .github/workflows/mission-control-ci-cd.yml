@@ -290,7 +290,7 @@ jobs:
           printf 'image_ref=%s\nimage_digest=%s\n' "$IMAGE_REF" "$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
 
   # =========================================================================
-  # STAGE 4.5: RELEASE READINESS REVIEW & JIRA NOTIFICATION
+  # STAGE 5: RELEASE READINESS REVIEW & JIRA NOTIFICATION
   # =========================================================================
   release-review:
     needs: [audit-gate, build-and-test, publish-raw-release, container-security-and-publish]    
@@ -329,7 +329,7 @@ jobs:
             "${JIRA_API_URL}/${JIRA_ID}/comment" || echo "[WARNING] Jira comment failed."
 
   # =========================================================================
-  # STAGE 5 & 6: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
+  # STAGE 6: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
   # =========================================================================
   deploy-to-sil:
     needs: [audit-gate, release-review, publish-raw-release, container-security-and-publish]
@@ -404,7 +404,7 @@ jobs:
           retention-days: 30
 
   # =========================================================================
-  # AUDIT SUMMARY & NOTIFICATION (Post Execution)
+  # STAGE 8: AUDIT SUMMARY & NOTIFICATION (Post Execution)
   # =========================================================================
   audit-summary:
     needs: [audit-gate, verify-and-recover]
