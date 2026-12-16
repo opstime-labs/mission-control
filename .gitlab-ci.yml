@@ -182,7 +182,7 @@ stage_4_container_gate:
       dotenv: image.env
 
 # ==============================================================================
-# STAGE 4.1: SIGN THE PUSHED IMAGE BY DIGEST (cosign, key-based)
+# STAGE 4.1: SIGN THE PUSHED IMAGE BY DIGEST (cosign, key-based), THEN PROMOTE ITS TAGS
 # Same stage as the container gate, but its own job: GitLab exposes id_tokens to every
 # command in a job, so keeping signing separate keeps the Vault ID token out of the build.
 # ==============================================================================
@@ -201,6 +201,7 @@ stage_4_1_sign_image:
     - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
     - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${IMAGE_REF}"
     - unset VAULT_TOKEN VAULT_ID_TOKEN
+    - ci/scripts/promote-image.sh "${IMAGE_REF}"   # verify signature, then :release + :latest -> this digest
 
 # ==============================================================================
 # STAGE 4.2: VERIFY SIGNATURES BEFORE DEPLOY (fails closed)

@@ -257,6 +257,14 @@ pipeline {
                         'BUILDER_NAME=jenkins-ci-builder'
                     ]) {
                         sh 'ci/scripts/container-build-publish.sh   # all logic shared by every CI tool'
+                        // No Jenkins signer yet: promote after the scan only, flagged in the log.
+                        sh '''
+                            set -euo pipefail
+                            if [ "$PUBLISH" = "true" ]; then
+                              . ./image.env
+                              ALLOW_UNSIGNED_PROMOTE=true ci/scripts/promote-image.sh "$IMAGE_REF"
+                            fi
+                        '''
                     }
                 }
             }
