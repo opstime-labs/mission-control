@@ -125,7 +125,7 @@ flowchart TB
     %% =========================================================================
     subgraph NODE_SIL ["SIL TARGET: Raspberry Pi 400 (10.0.0.163 / sil-agent-01)"]
         subgraph SIL_INGRESS ["Host Ingress Gateway"]
-            PROXY["Reverse Proxy (mc-proxy)<br/><b>NGINX 1.27 Alpine (:8085)</b><br/>• Dynamic Upstream Config<br/>• Atomic Worker Reload<br/>• 503 Quarantine Responder"]:::silTarget
+            PROXY["Reverse Proxy (mc-proxy)<br/><b>NGINX 1.30 Alpine (:8085)</b><br/>• Dynamic Upstream Config<br/>• Atomic Worker Reload<br/>• 503 Quarantine Responder"]:::silTarget
         end
 
         subgraph APP_SLOTS ["Blue/Green Application Containers"]
@@ -199,7 +199,7 @@ flowchart TB
 | :--- | :--- | :--- | :--- |
 | **`homelab-dev`** | Lenovo ThinkPad (WSL2 Ubuntu 24.04) | Workstation & Out-of-Band Admin | Git, VS Code, Ansible Core, SSH |
 | **`homelab-node1`** | Mini PC (AMD Ryzen 7, 32GB RAM, Ubuntu) | CI Controller & Registry Store | Jenkins (DooD), Sonatype Nexus OSS, Docker Engine |
-| **`sil-agent-01`** | Raspberry Pi 400 (4GB RAM, Broadcom ARM64) | SIL Edge Integration Target | Docker Engine, NGINX 1.27, Broadcom I2C bus |
+| **`sil-agent-01`** | Raspberry Pi 400 (4GB RAM, Broadcom ARM64) | SIL Edge Integration Target | Docker Engine, NGINX 1.30, Broadcom I2C bus |
 | **`sil-isolated`** | Raspberry Pi 3B (1GB RAM, Debian) | Air-Gap Staging Simulation | Local boundary validation, transfer simulation |
 
 ---
@@ -219,7 +219,7 @@ flowchart TB
 | **Native HAL & Memory Safety** | **CMake, GCC Sanitizers (ASan/UBSan), Valgrind** | C11 / CMake 3.28+ / Valgrind 3.22+ | Enforces zero-leak and memory-safe native P/Invoke (`libsensor_hal.so`) bindings for Broadcom I2C hardware integration. |
 | **Deployment Orchestration** | **Ansible Core** | 2.16+ (`community.docker`, `ansible.posix`) | Idempotent SIL cutover, Hardware-in-the-Loop pre-flight assertions, dynamic Docker IPAM gateway discovery, zero-downtime execution. |
 | **Secrets Management** | **Ansible Vault** | AES-256 (`vault.yml`) | Encryption-at-rest for registry tokens and private deployment keys; transient memory decryption eliminating process-table exposure (`ps aux`). |
-| **Edge Ingress & Reverse Proxy**| **NGINX Reverse Proxy** | 1.27 Alpine | Atomic upstream proxy cutover on unprivileged port `8085`, graceful worker reload (`nginx -s reload`), and 503 maintenance mode quarantine. |
+| **Edge Ingress & Reverse Proxy**| **NGINX Reverse Proxy** | 1.30 Alpine (pinned by digest) | Atomic upstream proxy cutover on unprivileged port `8085`, graceful worker reload (`nginx -s reload`), and 503 maintenance mode quarantine. |
 | **Embedded Supervisor / Watchdog**| **Systemd & Bash** | `sil-watchdog.service` | Out-of-band host supervisor daemon monitoring port 8085, executing autonomous rollback and double-fault quarantine when CI is unreachable. |
 | **Hardware Bus (HIL)** | **Linux Kernel Device Tree** | Broadcom I2C (`/dev/i2c-1`), `/dev/gpiomem` | Hardware-in-the-Loop character device node validation and non-root POSIX container passthrough for sensor subsystems. |
 | **Audit & Issue Traceability** | **Atlassian Jira REST API** | v2 REST API (Issue `MCO-12`) | Automated bidirectional telemetry logging commit SHAs, test results, build outcomes, and forensic quarantine dumps to release tickets. |
