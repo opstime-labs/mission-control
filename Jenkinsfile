@@ -221,6 +221,9 @@ pipeline {
                     junit allowEmptyResults: true, testResults: 'TestResults/*.trx'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'TestResults/*.trx'
                 }
+                // RESULT_* feed ci/scripts/release-report.sh (Jira text from what really ran)
+                success { script { env.RESULT_BUILD_TEST = 'success' } }
+                failure { script { env.RESULT_BUILD_TEST = 'failure' } }
             }
         }
 
@@ -236,6 +239,11 @@ pipeline {
                 withCredentials([usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
                     sh 'CI_TOOL=jenkins ci/scripts/publish-raw.sh   # all logic shared by every CI tool'
                 }
+                script { env.RAW_ARTIFACT_URL = sh(returnStdout: true, script: 'sed -n "s/^RAW_ARTIFACT_URL=//p" raw.env 2>/dev/null || true').trim() }
+            }
+            post {
+                success { script { env.RESULT_RAW = 'success' } }
+                failure { script { env.RESULT_RAW = 'failure' } }
             }
         }
 
@@ -267,6 +275,12 @@ pipeline {
                         '''
                     }
                 }
+                script { env.IMAGE_REF = sh(returnStdout: true, script: 'sed -n "s/^IMAGE_REF=//p" image.env 2>/dev/null || true').trim() }
+            }
+            post {
+                // No Jenkins signer: RESULT_SIGN stays unset, so the Jira comment says NOT RUN.
+                success { script { env.RESULT_IMAGE = 'success' } }
+                failure { script { env.RESULT_IMAGE = 'failure' } }
             }
         }
 
@@ -295,24 +309,11 @@ pipeline {
                     echo "Active Timeout:     ${timeoutMinutes} minute(s)"
                     echo "=========================================================="
 
-                    // Notify Jira that the artifact is verified and awaiting deployment authorization
+                    // Jira comment from the real gate results (Jenkins neither signs nor verifies: says NOT RUN)
                     withCredentials([usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')]) {
-                        sh """
-                            set -euo pipefail
-                            CURL_CONF=\$(mktemp)
-                            chmod 600 "\${CURL_CONF}"
-                            trap 'rm -f "\${CURL_CONF}"' EXIT INT TERM
-                            
-                            AUTH_B64=\$(printf "%s:%s" "\${JIRA_USER}" "\${JIRA_TOKEN}" | base64 | tr -d '\\n')
-                            echo "header = \\"Authorization: Basic \${AUTH_B64}\\"" > "\${CURL_CONF}"
-
-                            curl -s -f -X POST \
-                              -K "\${CURL_CONF}" \
-                              -H "Accept: application/json" \
-                              -H "Content-Type: application/json" \
-                              -d '{"body": "📋 RELEASE READINESS GATE: Build [#${BUILD_NUMBER}|${env.BUILD_URL}] passed SonarQube SAST, unit tests, and Trivy CVE gating.\\n\\nArtifact [${env.TARGET_RELEASE_TAG}] is staged in Nexus and awaiting manual authorization to cutover to SIL Node [${env.DEPLOY_SIL_AGENT_NAME}]."}' \
-                              "${env.JIRA_API_URL}/${env.JIRA_ID}/comment" || echo "[WARNING] Jira comment failed."
-                        """
+                        withEnv(releaseReportEnv()) {
+                            sh 'ci/scripts/release-report.sh rrr   # all logic shared by every CI tool'
+                        }
                     }
 
                     // Operator / V&V Approval Prompt with Automatic Timeout
@@ -358,6 +359,10 @@ pipeline {
                     }
                 }
             }
+            post {
+                success { script { env.RESULT_DEPLOY = 'success' } }
+                failure { script { env.RESULT_DEPLOY = 'failure' } }
+            }
         }
 
         stage('Stage 6: Deploy to SIL Hardware Node (Standalone SSH)') {
@@ -372,6 +377,10 @@ pipeline {
                 withCredentials([sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE')]) {
                     sh 'ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool'
                 }
+            }
+            post {
+                success { script { env.RESULT_DEPLOY = 'success' } }
+                failure { script { env.RESULT_DEPLOY = 'failure' } }
             }
         }
 
@@ -394,6 +403,7 @@ pipeline {
                         withEnv(["HOST_WORKSPACE=${hostWorkspace}", "HEALTH_URL=${env.HEALTH_CHECK_URL}", "JIRA_ISSUE=${env.JIRA_ID}"]) {
                             // 0 healthy, 2 rolled back (degraded), 1 double fault (node locked in 503)
                             int rc = sh(returnStatus: true, script: 'ci/scripts/verify-and-recover.sh   # all logic shared by every CI tool')
+                            env.RESULT_HEALTH = (rc == 0) ? 'success' : ((rc == 2) ? 'degraded' : 'failure')
                             if (rc == 2) {
                                 unstable('Rolled back: SIL node is running DEGRADED on the previous baseline.')
                             } else if (rc != 0) {
@@ -413,79 +423,47 @@ pipeline {
 
     post {
         always {
+            script {
+                // Audit summary from what really ran; must run before cleanWs removes ci/scripts.
+                if (env.CURRENT_BRANCH in ['main', 'master']) {
+                    withCredentials([usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')]) {
+                        withEnv(releaseReportEnv()) {
+                            sh 'ci/scripts/release-report.sh summary || true   # all logic shared by every CI tool'
+                        }
+                    }
+                    archiveArtifacts allowEmptyArchive: true, artifacts: 'release-report/**'
+                }
+            }
             echo "--> Cleaning up pipeline workspace and dangling builder caches..."
             sh 'docker image prune -f || true'
             cleanWs deleteDirs: true, notFailBuild: true
         }
         success {
-            script {
-                echo "SUCCESS: Baseline ${BUILD_NUMBER} (${env.GIT_COMMIT_SHORT}) verified on branch [${env.CURRENT_BRANCH}]."
-                
-                if (env.CURRENT_BRANCH in ['main', 'master']) {
-                    def dockerImageRef = "${env.REGISTRY_HOST}/${env.IMAGE_NAME}:${env.TARGET_RELEASE_TAG}"
-                    def rawTarballUrl  = "${env.NEXUS_RAW_BASE}/sensor-gateway/jenkins-${BUILD_NUMBER}/mission-control-api-${env.TARGET_RELEASE_TAG}.tar.gz"
-                    def rawShaUrl      = "${rawTarballUrl}.sha256"
-
-                    def jiraCommentBody = """*CONFIGURATION AUDIT: BASELINE DEPLOYED TO SIL*
-h4. Build & Delivery Telemetry
-* *Jenkins Build Run:* [#${BUILD_NUMBER}|${env.BUILD_URL}]
-* *Baseline Branch / Commit:* ${env.CURRENT_BRANCH} / ${env.GIT_COMMIT_SHORT}
-* *Target SIL Node:* ${env.DEPLOY_SIL_AGENT_NAME} (${env.DEPLOY_HOST_IP} - Active Slot)
-
-h4. Vetted Release Artifacts (Sonatype Nexus OSS)
-* *Container Registry:* [${dockerImageRef}|http://${dockerImageRef}]
-* *Raw Binary Archive:* [mission-control-api-${env.TARGET_RELEASE_TAG}.tar.gz|${rawTarballUrl}]
-* *Integrity Digest:* [SHA-256 Verification Hash|${rawShaUrl}]
-
-_Audit baseline recorded for Controlled Goods and V&V compliance._"""
-
-                    withCredentials([usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')]) {
-                        def jsonPayload = groovy.json.JsonOutput.toJson([body: jiraCommentBody])
-                        sh """
-                            set -euo pipefail
-                            CURL_CONF=\$(mktemp)
-                            chmod 600 "\${CURL_CONF}"
-                            trap 'rm -f "\${CURL_CONF}"' EXIT INT TERM
-                            
-                            AUTH_B64=\$(printf "%s:%s" "\${JIRA_USER}" "\${JIRA_TOKEN}" | base64 | tr -d '\\n')
-                            echo "header = \\"Authorization: Basic \${AUTH_B64}\\"" > "\${CURL_CONF}"
-
-                            curl -s -f -X POST \
-                              -K "\${CURL_CONF}" \
-                              -H "Accept: application/json" \
-                              -H "Content-Type: application/json" \
-                              -d '${jsonPayload}' \
-                              "${env.JIRA_API_URL}/${env.JIRA_ID}/comment" || echo "[WARNING] Jira comment failed to post."
-                        """
-                    }
-                }
-            }
+            echo "SUCCESS: Baseline ${BUILD_NUMBER} (${env.GIT_COMMIT_SHORT}) verified on branch [${env.CURRENT_BRANCH}]."
         }
         failure {
-            script {
-                echo "FAILURE: Pipeline execution halted on branch [${env.CURRENT_BRANCH}]."
-
-                if (env.CURRENT_BRANCH in ['main', 'master'] && env.JIRA_ID) {
-                    withCredentials([usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')]) {
-                        sh """
-                            set -euo pipefail
-                            CURL_CONF=\$(mktemp)
-                            chmod 600 "\${CURL_CONF}"
-                            trap 'rm -f "\${CURL_CONF}"' EXIT INT TERM
-                            
-                            AUTH_B64=\$(printf "%s:%s" "\${JIRA_USER}" "\${JIRA_TOKEN}" | base64 | tr -d '\\n')
-                            echo "header = \\"Authorization: Basic \${AUTH_B64}\\"" > "\${CURL_CONF}"
-
-                            curl -s -f -X POST \
-                              -K "\${CURL_CONF}" \
-                              -H "Accept: application/json" \
-                              -H "Content-Type: application/json" \
-                              -d '{"body": "BASELINE DEPLOYMENT HALTED: Build [#${BUILD_NUMBER}|${env.BUILD_URL}] (${env.GIT_COMMIT_SHORT}) on branch \\"${env.CURRENT_BRANCH}\\" failed execution.\\n\\nInspect Console Log: ${env.BUILD_URL}console"}' \
-                              "${env.JIRA_API_URL}/${env.JIRA_ID}/comment" || echo "[WARNING] Jira failure comment failed to post."
-                        """
-                    }
-                }
-            }
+            echo "FAILURE: Pipeline execution halted on branch [${env.CURRENT_BRANCH}]."
         }
     }
+}
+
+// Env for ci/scripts/release-report.sh. Jenkins has no signer and no verify-before-deploy, so
+// RESULT_SIGN and RESULT_VERIFY are left unset and reported as NOT RUN (honest, not hidden).
+def releaseReportEnv() {
+    return [
+        'CI_TOOL=Jenkins',
+        "RUN_ID=${env.BUILD_NUMBER}",
+        "RUN_URL=${env.BUILD_URL}",
+        "BRANCH=${env.CURRENT_BRANCH}",
+        "SHORT_SHA=${env.GIT_COMMIT_SHORT}",
+        "JIRA_ISSUE=${env.JIRA_ID ?: ''}",
+        "TRIVY_SCAN=${params.ENABLE_TRIVY_SCAN}",
+        "RESULT_BUILD_TEST=${env.RESULT_BUILD_TEST ?: ''}",
+        "RESULT_RAW=${env.RESULT_RAW ?: ''}",
+        "RESULT_IMAGE=${env.RESULT_IMAGE ?: ''}",
+        "RESULT_DEPLOY=${env.RESULT_DEPLOY ?: ''}",
+        "RESULT_HEALTH=${env.RESULT_HEALTH ?: ''}",
+        "IMAGE_REF=${env.IMAGE_REF ?: ''}",
+        "RAW_ARTIFACT_URL=${env.RAW_ARTIFACT_URL ?: ''}"
+    ]
 }

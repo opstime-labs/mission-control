@@ -354,6 +354,7 @@ Each CI file does only what is specific to its tool: triggers, conditions, the a
 | **4.1–4.2 Sign & verify** (GitLab, GitHub, Azure) | `vault-login.sh`, `sign-image.sh`, `promote-image.sh`, `verify-before-deploy.sh` | Same Vault transit keys, one OIDC role per tool; `:<release>` and `:latest` move to the digest only after its signature verifies; deploy is gated on what is in Nexus; Jenkins does not sign and promotes after the scan alone (see `docs/signing-and-keys.md`) |
 | **5. SIL cutover** | `deploy-sil.sh ansible\|ssh` | Blue/green via Ansible, or the standalone SSH fallback |
 | **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline (informational by default: reports, never blocks; `ZAP_POLICY=enforce` fails on any warning, exit 3); else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
+| **RRR + audit summary** | `release-report.sh rrr\|summary` | Jira comment built from each gate's real result (OFF / NOT RUN / FAILED shown as such, never a hardcoded "passed"); `summary` also writes `release-report/evidence.json` (commit, Jira key, digest, raw URL, gate results) as a CI artifact. Jenkins reports sign and verify as NOT RUN |
 
 Shared helpers in `ci/scripts/lib/`: `nexus-docker-login.sh` (private per-job Docker credentials), `sil-access.sh` (SSH key and Vault password on disk only while the script runs), `jira-comment.sh`, `tool-images.sh`. Third-party tool images (Ansible, ZAP, binfmt, Trivy) are pinned by version **and digest** in `ci/tool-images.conf`.
 
