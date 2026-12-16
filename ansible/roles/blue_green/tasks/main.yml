@@ -201,10 +201,19 @@
     mode: '0644'
   become: no
 
+- name: Hide the nginx version in responses (separate file, kept when gateway.conf is rewritten)
+  ansible.builtin.copy:
+    content: "server_tokens off;\n"
+    dest: "{{ app_base_dir }}/nginx/conf.d/00-hardening.conf"
+    owner: deployer
+    group: deployer
+    mode: '0644'
+  become: no
+
 - name: Ensure mc-proxy container is running
   community.docker.docker_container:
     name: mc-proxy
-    image: "nginx:1.27-alpine"
+    image: "{{ proxy_image }}"
     state: started
     restart_policy: always
     published_ports:

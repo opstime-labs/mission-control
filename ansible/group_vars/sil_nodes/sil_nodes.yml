@@ -4,6 +4,9 @@ image_name: "mission-control/sensor-gateway"
 app_base_dir: "/opt/mission-control"
 ingress_port: 8085
 
+# Ingress proxy: nginx stable, pinned by digest (multi-arch index). Bump with the stable branch.
+proxy_image: "nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
+
 # Deployment Slot Definitions
 slots:
   blue:

@@ -24,7 +24,7 @@ flowchart TD
     subgraph Host ["SIL Hardware Host (Raspberry Pi 400 - Debian ARM64)"]
         direction TB
 
-        subgraph Ingress ["Ingress Proxy: mc-proxy (NGINX 1.27 Alpine)"]
+        subgraph Ingress ["Ingress Proxy: mc-proxy (NGINX 1.30 Alpine)"]
             Proxy["<b>Listener:</b> 0.0.0.0:8085<br><b>Upstream:</b> 172.17.0.1:5001 (mc-blue) OR 172.17.0.1:5002 (mc-green)<br><b>Config:</b> /opt/mission-control/nginx/conf.d/gateway.conf"]
         end
 
