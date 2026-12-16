@@ -9,6 +9,8 @@
 #   HOST_WORKSPACE    repo path as the Docker host sees it (default $PWD; Jenkins DooD)
 #   DOCKER_NET_FLAGS  network flags for the Ansible container (default --network host)
 #   ANSIBLE_IMAGE     default: pinned in ci/tool-images.conf
+#   Host key: pinned in ci/keys/sil_known_hosts (repo-relative, so run from the repo root).
+#             StrictHostKeyChecking=yes for ssh, scp and Ansible: an unknown or changed key fails.
 # Gives: sil_ssh <cmd>, sil_scp <src> <dest-path>, sil_ansible <playbook.yml> [extra args],
 #        sil_access_cleanup (already on the EXIT trap; chain it if you set your own trap).
 : "${DEPLOY_HOST_USER:?}" "${DEPLOY_HOST_IP:?}"
@@ -47,15 +49,25 @@ fi
 [ -f "$SIL_SECRETS/vault_pass" ] && SIL_VAULT_ARGS=(--vault-password-file "/workspace/$SIL_SECRETS_REL/vault_pass")
 chmod 600 "$SIL_SECRETS"/*
 
+SIL_KNOWN_HOSTS_REL="ci/keys/sil_known_hosts"
+[ -s "$PWD/$SIL_KNOWN_HOSTS_REL" ] || { echo "Missing pinned host key: $SIL_KNOWN_HOSTS_REL" >&2; exit 1; }
+if ! ssh-keygen -F "$DEPLOY_HOST_IP" -f "$PWD/$SIL_KNOWN_HOSTS_REL" >/dev/null; then
+  echo "No pinned host key for '$DEPLOY_HOST_IP' in $SIL_KNOWN_HOSTS_REL (see ci/keys/README.md)" >&2; exit 1
+fi
+# Same pin for ssh/scp here and for Ansible in its container (repo mounted at /workspace).
+SIL_HOSTKEY_OPTS="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/workspace/$SIL_KNOWN_HOSTS_REL"
+
 SIL_TARGET="${DEPLOY_HOST_USER}@${DEPLOY_HOST_IP}"
-SIL_SSH_OPTS=(-i "$SIL_SECRETS/id_deploy" -o StrictHostKeyChecking=accept-new -o BatchMode=yes)
+SIL_SSH_OPTS=(-i "$SIL_SECRETS/id_deploy" -o StrictHostKeyChecking=yes
+              -o UserKnownHostsFile="$PWD/$SIL_KNOWN_HOSTS_REL" -o BatchMode=yes)
 sil_ssh() { ssh "${SIL_SSH_OPTS[@]}" "$SIL_TARGET" "$@"; }
 sil_scp() { scp "${SIL_SSH_OPTS[@]}" "$1" "$SIL_TARGET:$2"; }
 sil_ansible() {
   local playbook="$1"; shift
   docker run --rm "${SIL_NET_FLAGS[@]}" \
     -v "$HOST_WORKSPACE:/workspace" -w /workspace \
-    -e ANSIBLE_HOST_KEY_CHECKING=False \
+    -e ANSIBLE_HOST_KEY_CHECKING=True \
+    -e ANSIBLE_SSH_COMMON_ARGS="$SIL_HOSTKEY_OPTS" \
     "$ANSIBLE_IMAGE" \
     ansible-playbook -i ansible/inventory.ini "ansible/$playbook" \
       --private-key "/workspace/$SIL_SECRETS_REL/id_deploy" \

@@ -9,9 +9,12 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | `release-blob.pub` | Raw release tarball `.sig` | Vault transit key `release-blob`, non-exportable (Level 3). Fingerprint `79e3f770e9e3db2e` |
 | `homelab-ca.crt` | TLS certificate of `vault.homelab.local` (CA SHA-256 `5A:04:6E:AE:51:89:78:2C...`) | CA private key kept offline (`infra/vault/README.md`) |
 | `release-blob-l2-retired.pub` | Tarballs signed before Level 3 only. Not used by the pipeline | Retired: CI variable deleted, private key destroyed |
+| `sil_known_hosts` | SSH host key of the SIL node, for deploy, rollback and fail-safe (`ci/scripts/lib/sil-access.sh`, ssh and Ansible) | `/etc/ssh/ssh_host_ed25519_key` on the Pi, never leaves it |
 
 ## Setup
 Both keys are created inside Vault by `infra/vault/bootstrap.sh` and exported as public only with `ci/scripts/vault-export-pubkey.sh` (runbook step 4). Check a fingerprint: `openssl pkey -pubin -in <file> -outform DER | sha256sum | cut -c1-16`.
+
+SIL host key (`sil_known_hosts`): one line, `sil-target.homelab.local,<Pi IP> ssh-ed25519 AAAA...`. List every name a pipeline may pass as `DEPLOY_TARGET_HOST`. Build it from `ssh-keyscan -t ed25519 sil-target.homelab.local`, then check out of band that `ssh-keygen -lf ci/keys/sil_known_hosts` matches `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` run on the Pi's console. If the Pi is reflashed, its key changes: deploys fail with "Host key verification failed" until this file is updated through a reviewed PR.
 
 Never paste private key values into chat, issues or logs.
 
@@ -22,4 +25,5 @@ Here the anchor is pinned in Git, and changes to `ci/keys/` should require revie
 ## Known limits
 - No signing key is stored in GitLab. CI can only ask Vault to sign, from protected main, with a 5-minute token.
 - One key per purpose, no expiry or revocation list yet.
+- `Jenkinsfile.infra` (first-time provisioning of a fresh Pi) and the `ci_controller` playbooks, run by hand, still use trust on first use (`accept-new`). Only the release pipelines pin the host key.
 - Verification runs on the CI runner. The Pi pulls by the verified digest but does not re-verify on device.
