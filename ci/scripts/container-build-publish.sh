@@ -3,8 +3,10 @@
 # variables and secrets to the env below.
 #
 #   1. Build a local amd64 candidate and Trivy-scan it (fail early, before anything is pushed).
-#   2. PUBLISH=true only: build + push amd64/arm64, read the pushed manifest-list DIGEST,
-#      scan that digest per platform, then write IMAGE_DIGEST/IMAGE_REF to $IMAGE_ENV_FILE.
+#   2. PUBLISH=true only: build + push amd64/arm64 as ":<release>-candidate" ONLY, read the
+#      pushed manifest-list DIGEST, scan that digest per platform, then write
+#      IMAGE_DIGEST/IMAGE_REF to $IMAGE_ENV_FILE. ":<release>" and ":latest" are added later by
+#      promote-image.sh, after signing, so they never name an unvetted image.
 #      The env file is written only after the scan passes, so a later signing step never sees
 #      an unscanned digest.
 #
@@ -79,9 +81,10 @@ docker buildx create --name "$BUILDER_NAME" --driver docker-container \
 docker buildx inspect "$BUILDER_NAME" --bootstrap >/dev/null
 
 IMAGE="${REGISTRY_HOST}/${IMAGE_NAME}"
-echo "--> Building & pushing ${IMAGE}:${TARGET_RELEASE_TAG} (amd64, arm64)..."
+CANDIDATE_TAG="${TARGET_RELEASE_TAG}-candidate"
+echo "--> Building & pushing ${IMAGE}:${CANDIDATE_TAG} (amd64, arm64); release tags come after signing..."
 docker buildx build --builder "$BUILDER_NAME" --platform linux/amd64,linux/arm64 "${BUILD_ARGS[@]}" \
-  -t "${IMAGE}:${TARGET_RELEASE_TAG}" -t "${IMAGE}:latest" \
+  -t "${IMAGE}:${CANDIDATE_TAG}" \
   --metadata-file "$WORK/buildx-meta.json" --push .
 
 # Sign, verify and deploy this digest, never the tag (a tag can move; a digest cannot).

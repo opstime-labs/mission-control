@@ -287,16 +287,17 @@ stages:
               VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/azure-oidc-token.sh)" ci/scripts/vault-login.sh)"
               VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
               unset VAULT_TOKEN
-              ci/scripts/verify-image.sh "$IMAGE_REF" "$COSIGN_PUBLIC_KEY_PATH"
+              ci/scripts/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
               echo "##vso[task.setvariable variable=IMAGE_REF;isOutput=true]${IMAGE_REF}"
               echo "##vso[task.setvariable variable=IMAGE_DIGEST;isOutput=true]${IMAGE_DIGEST}"
             name: ImageVars
-            displayName: 'Sign Image Digest in Vault & Verify'
+            displayName: 'Sign Image Digest in Vault, Verify & Promote Tags'
             condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
             env:
               NEXUS_USER: $(NEXUS_USER)
               NEXUS_PASS: $(NEXUS_PASS)
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)   # only to request the OIDC token
+              TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
 
   # =========================================================================
   # STAGE 5: RELEASE READINESS REVIEW (ENVIRONMENT APPROVAL) & SIL ANSIBLE CUTOVER

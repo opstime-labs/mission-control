@@ -40,6 +40,6 @@ Tags are mutable: `:42-abc1234` can be re-pushed. A digest is the content hash o
 - Homelab trust model. Vault is single node with manual unseal; after a reboot signing fails until unsealed.
 - No transparency log, so verification uses `--insecure-ignore-tlog` (nothing was logged at signing time). `--allow-http-registry` is needed because Nexus serves the registry over plain HTTP on the homelab network.
 - `STANDALONE_SSH` deploy path still deploys by tag.
-- The image is pushed (with its tags) before the digest scan. A failing scan leaves an **unsigned** image in Nexus; deploy refuses it because verification fails, but `:latest` can point at it. Pushing a candidate tag and promoting tags only after scan + sign would close that.
+- The image is pushed as `:<release>-candidate` only, before the digest scan. A failing scan or refused signing leaves an unsigned **candidate** in Nexus, but no release tag points at it. `promote-image.sh` verifies the signature, then points `:<release>` and `:latest` at the same digest (crane, no rebuild). Jenkins has no signer, so it promotes after the scan alone (`ALLOW_UNSIGNED_PROMOTE=true`, warned in the log). Old candidate tags are not cleaned up yet.
 - GitLab, GitHub Actions and Azure DevOps scan by digest and sign (same Vault keys, one OIDC role each; Azure's binding is weaker, see [signing-and-keys.md](signing-and-keys.md)). Jenkins scans by digest but doesn't sign: it has no OIDC identity Vault can trust.
 - This is artifact signing, not hardware secure boot.
