@@ -9,7 +9,8 @@ jira_comment() {
   conf="$(mktemp)"; chmod 600 "$conf"
   # Basic auth header in a 600 config file, never on the curl command line.
   printf 'header = "Authorization: Basic %s"\n' "$(printf '%s:%s' "$JIRA_USER" "$JIRA_TOKEN" | base64 | tr -d '\n')" > "$conf"
-  body="$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  # JSON-escape: backslash, quote, and newlines (multi-line comments become \n).
+  body="$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | awk 'NR>1{printf "\\n"} {printf "%s", $0}')"
   http="$(curl -s -o /dev/null -w '%{http_code}' -X POST -K "$conf" \
     -H 'Accept: application/json' -H 'Content-Type: application/json' \
     -d "{\"body\": \"${body}\"}" "${JIRA_API_URL}/${JIRA_ISSUE}/comment" || true)"

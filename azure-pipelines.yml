@@ -269,6 +269,8 @@ stages:
               set -euo pipefail
               case "$(Build.SourceBranch)" in refs/heads/main|refs/heads/master) export PUBLISH=true ;; esac
               ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
+              echo "##vso[task.setvariable variable=PUSH_RESULT;isOutput=true]success"   # for release-report.sh
+            name: PushVars
             displayName: 'Trivy Gate, Multi-Arch Push & Scan by Digest'
             env:
               BUILD_NUMBER: $(Build.BuildId)
@@ -290,6 +292,7 @@ stages:
               ci/scripts/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
               echo "##vso[task.setvariable variable=IMAGE_REF;isOutput=true]${IMAGE_REF}"
               echo "##vso[task.setvariable variable=IMAGE_DIGEST;isOutput=true]${IMAGE_DIGEST}"
+              echo "##vso[task.setvariable variable=SIGN_RESULT;isOutput=true]success"   # for release-report.sh
             name: ImageVars
             displayName: 'Sign Image Digest in Vault, Verify & Promote Tags'
             condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
@@ -307,6 +310,7 @@ stages:
     # The approval is not in this YAML: it is a check on Environment production-sil, which Azure runs before this stage starts
     dependsOn:
       - AuditGate
+      - BuildAndTest   # only for its result in the Jira comment
       - PublishRawRelease
       - SecurityAndContainerPublish
     # Stage 3 may be skipped (parameter): then only the image is verified.
@@ -317,6 +321,11 @@ stages:
       IMAGE_REF: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.IMAGE_REF'] ]
       IMAGE_DIGEST: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.IMAGE_DIGEST'] ]
       RAW_ARTIFACT_URL: $[ stageDependencies.PublishRawRelease.PackageAndUploadRaw.outputs['RawVars.RAW_ARTIFACT_URL'] ]
+      SHORT_SHA: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.SHORT_SHA'] ]
+      RESULT_BUILD_TEST: $[ stageDependencies.BuildAndTest.DotNetBuildAndSonar.result ]
+      RESULT_RAW: $[ stageDependencies.PublishRawRelease.PackageAndUploadRaw.result ]
+      RESULT_IMAGE: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['PushVars.PUSH_RESULT'] ]
+      RESULT_SIGN: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.SIGN_RESULT'] ]
     jobs:
       # Azure DevOps Environment with configured Approvals & Checks acts as Stage 4.5 RRR Gate
       - deployment: SILAnsibleDeployment
@@ -328,28 +337,19 @@ stages:
               steps:
                 - checkout: self
 
-                # Step A: Post Jira Notification that artifact is promoted
-                - bash: |
-                    set -euo pipefail
-                    CURL_CONF=$(mktemp)
-                    chmod 600 "${CURL_CONF}"
-                    trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
-
-                    AUTH_B64=$(printf "%s:%s" "$JIRA_USER" "$JIRA_TOKEN" | base64 | tr -d '\n')
-                    echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
-
-                    COMMENT="📋 RELEASE READINESS GATE: Azure DevOps Run [#$(Build.BuildId)|$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)] passed SonarQube SAST, unit tests, and Trivy CVE gating.\n\nArtifact [$(TARGET_RELEASE_TAG)] staged in Nexus and authorized for SIL hardware cutover [$(DEPLOY_SIL_AGENT_NAME)]."
-
-                    curl -s -f -X POST \
-                      -K "${CURL_CONF}" \
-                      -H "Accept: application/json" \
-                      -H "Content-Type: application/json" \
-                      -d "{\"body\": \"${COMMENT}\"}" \
-                      "$(JIRA_API_URL)/$(JIRA_KEY)/comment" || echo "##vso[task.logissue type=warning]Jira comment failed."
-                  displayName: 'Notify Jira of RRR Approval'
+                # Step A: Jira comment built from the real gate results (not hardcoded "passed")
+                - bash: ci/scripts/release-report.sh rrr   # all logic shared by every CI tool
+                  displayName: 'Post Release Readiness to Jira'
                   env:
                     JIRA_USER: $(JIRA_USER)
                     JIRA_TOKEN: $(JIRA_TOKEN)
+                    JIRA_ISSUE: $(JIRA_KEY)
+                    CI_TOOL: Azure DevOps
+                    RUN_ID: $(Build.BuildId)
+                    RUN_URL: $(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)
+                    BRANCH: $(Build.SourceBranchName)
+                    TRIVY_SCAN: ${{ parameters.ENABLE_TRIVY_SCAN }}
+                    RESULT_VERIFY: pending   # Step B, right before deploy
 
                 # Step B: Verify signatures of what is in Nexus right now (fails closed)
                 - bash: ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
@@ -415,44 +415,48 @@ stages:
     displayName: 'Stage 7: Delivery Audit Summary'
     dependsOn:
       - AuditGate
+      - BuildAndTest
+      - PublishRawRelease
+      - SecurityAndContainerPublish
+      - ReleaseReviewAndDeployToSIL
       - VerifyAndRecover
     condition: and(always(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/master'))
     variables:
       TARGET_RELEASE_TAG: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.TARGET_RELEASE_TAG'] ]
       JIRA_KEY: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.JIRA_KEY'] ]
       SHORT_SHA: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.SHORT_SHA'] ]
+      IMAGE_REF: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.IMAGE_REF'] ]
+      RAW_ARTIFACT_URL: $[ stageDependencies.PublishRawRelease.PackageAndUploadRaw.outputs['RawVars.RAW_ARTIFACT_URL'] ]
+      RESULT_BUILD_TEST: $[ stageDependencies.BuildAndTest.DotNetBuildAndSonar.result ]
+      RESULT_RAW: $[ stageDependencies.PublishRawRelease.PackageAndUploadRaw.result ]
+      RESULT_IMAGE: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['PushVars.PUSH_RESULT'] ]
+      RESULT_SIGN: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.SIGN_RESULT'] ]
+      # Verify and deploy share the deployment job: its result stands for both.
+      RESULT_VERIFY: $[ stageDependencies.ReleaseReviewAndDeployToSIL.SILAnsibleDeployment.result ]
+      RESULT_DEPLOY: $[ stageDependencies.ReleaseReviewAndDeployToSIL.SILAnsibleDeployment.result ]
+      RESULT_HEALTH: $[ stageDependencies.VerifyAndRecover.IngressProbeAndRecovery.result ]   # SucceededWithIssues = rolled back
     jobs:
       - job: RecordAuditTrail
-        displayName: 'Post Audit Telemetry to Jira'
+        displayName: 'Post Audit Summary to Jira & Write Evidence'
         steps:
-          - checkout: none
+          - checkout: self
 
-          - bash: |
-              set -euo pipefail
-              CURL_CONF=$(mktemp)
-              chmod 600 "${CURL_CONF}"
-              trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
-
-              AUTH_B64=$(printf "%s:%s" "$JIRA_USER" "$JIRA_TOKEN" | base64 | tr -d '\n')
-              echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
-
-              DOCKER_REF="$(REGISTRY_HOST)/$(IMAGE_NAME):$(TARGET_RELEASE_TAG)"
-              RAW_URL="$(NEXUS_RAW_BASE)/sensor-gateway/azdo-$(Build.BuildId)/mission-control-api-$(TARGET_RELEASE_TAG).tar.gz"
-
-              PAYLOAD=$(cat <<EOF
-              {
-                "body": "*CONFIGURATION AUDIT: BASELINE DEPLOYED TO SIL*\nh4. Build & Delivery Telemetry\n* *Azure DevOps Run:* [#$(Build.BuildId)|$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)]\n* *Baseline Branch / Commit:* $(Build.SourceBranchName) / $(SHORT_SHA)\n* *Target SIL Node:* $(DEPLOY_SIL_AGENT_NAME) ($(DEPLOY_HOST_IP) - Active Slot)\n\nh4. Vetted Release Artifacts (Sonatype Nexus OSS)\n* *Container Registry:* [${DOCKER_REF}|http://${DOCKER_REF}]\n* *Raw Binary Archive:* [mission-control-api-$(TARGET_RELEASE_TAG).tar.gz|${RAW_URL}]\n* *Integrity Digest:* [SHA-256 Verification Hash|${RAW_URL}.sha256]\n\n_Audit baseline recorded for Controlled Goods and V&V compliance._"
-              }
-              EOF
-              )
-
-              curl -s -f -X POST \
-                -K "${CURL_CONF}" \
-                -H "Accept: application/json" \
-                -H "Content-Type: application/json" \
-                -d "${PAYLOAD}" \
-                "$(JIRA_API_URL)/$(JIRA_KEY)/comment" || echo "##vso[task.logissue type=warning]Jira audit comment failed."
-            displayName: 'Post Final Audit Baseline to Jira'
+          - bash: ci/scripts/release-report.sh summary   # all logic shared by every CI tool
+            displayName: 'Post Audit Summary (from real results)'
             env:
               JIRA_USER: $(JIRA_USER)
               JIRA_TOKEN: $(JIRA_TOKEN)
+              JIRA_ISSUE: $(JIRA_KEY)
+              CI_TOOL: Azure DevOps
+              RUN_ID: $(Build.BuildId)
+              RUN_URL: $(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)
+              BRANCH: $(Build.SourceBranchName)
+              TRIVY_SCAN: ${{ parameters.ENABLE_TRIVY_SCAN }}
+
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: '$(Build.SourcesDirectory)/release-report'
+              artifact: 'release-report'
+              publishLocation: 'pipeline'
+            displayName: 'Publish Audit Evidence'

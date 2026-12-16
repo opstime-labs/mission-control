@@ -256,11 +256,14 @@ jobs:
     outputs:
       image_ref: ${{ steps.sign.outputs.image_ref }}
       image_digest: ${{ steps.sign.outputs.image_digest }}
+      push_outcome: ${{ steps.push.outcome }}   # for release-report.sh: push/scan vs sign
+      sign_outcome: ${{ steps.sign.outcome }}
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
 
       - name: Trivy Gate, Multi-Arch Push & Scan by Digest
+        id: push
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           GIT_COMMIT: ${{ needs.audit-gate.outputs.git_commit_short }}
@@ -305,29 +308,27 @@ jobs:
     runs-on: [self-hosted, linux]
     environment: production-sil # GitHub Environment configured with required reviewers
     steps:
-      - name: Post Jira Staging Telemetry
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Post Release Readiness to Jira (from real gate results)
         env:
           JIRA_USER: ${{ secrets.JIRA_USER }}
           JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-          JIRA_ID: ${{ needs.audit-gate.outputs.jira_id }}
+          JIRA_ISSUE: ${{ needs.audit-gate.outputs.jira_id }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
-        run: |
-          set -euo pipefail
-          CURL_CONF=$(mktemp)
-          chmod 600 "${CURL_CONF}"
-          trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
-          
-          AUTH_B64=$(printf "%s:%s" "${JIRA_USER}" "${JIRA_TOKEN}" | base64 | tr -d '\n')
-          echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
-
-          COMMENT="📋 RELEASE READINESS GATE: Run [#${{ github.run_number }}|${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}] passed SonarQube SAST, unit tests, and Trivy CVE gating.\n\nArtifact [${TARGET_RELEASE_TAG}] is staged in Nexus and authorized for SIL Node cutover [${{ env.DEPLOY_SIL_AGENT_NAME }}]."
-          
-          curl -s -f -X POST \
-            -K "${CURL_CONF}" \
-            -H "Accept: application/json" \
-            -H "Content-Type: application/json" \
-            -d "{\"body\": \"${COMMENT}\"}" \
-            "${JIRA_API_URL}/${JIRA_ID}/comment" || echo "[WARNING] Jira comment failed."
+          SHORT_SHA: ${{ needs.audit-gate.outputs.git_commit_short }}
+          BRANCH: ${{ needs.audit-gate.outputs.current_branch }}
+          CI_TOOL: GitHub
+          RUN_ID: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TRIVY_SCAN: ${{ github.event_name != 'workflow_dispatch' || inputs.ENABLE_TRIVY_SCAN != false }}
+          RESULT_BUILD_TEST: ${{ needs.build-and-test.result }}
+          RESULT_RAW: ${{ needs.publish-raw-release.result }}
+          RESULT_IMAGE: ${{ needs.container-security-and-publish.outputs.push_outcome }}
+          RESULT_SIGN: ${{ needs.container-security-and-publish.outputs.sign_outcome }}
+          RESULT_VERIFY: pending   # verify-before-deploy runs inside deploy-to-sil
+        run: ci/scripts/release-report.sh rrr   # all logic shared by every CI tool
 
   # =========================================================================
   # STAGE 6: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
@@ -340,11 +341,14 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
       (github.event_name != 'workflow_dispatch' || inputs.DEPLOY_STRATEGY != 'SKIP')
     runs-on: [self-hosted, linux]
+    outputs:
+      verify_outcome: ${{ steps.verify.outcome }}   # for release-report.sh
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
 
       - name: Verify Image & Raw Release Signatures Before Deploy
+        id: verify
         env:
           IMAGE_REF: ${{ needs.container-security-and-publish.outputs.image_ref }}   # empty unless signed in this run -> fails closed
           RAW_ARTIFACT_URL: ${{ needs.publish-raw-release.outputs.raw_artifact_url }}
@@ -379,11 +383,14 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
       (github.event_name != 'workflow_dispatch' || inputs.ENABLE_INGRESS_HEALTH_CHECK != false)
     runs-on: [self-hosted, linux]
+    outputs:
+      health: ${{ steps.probe.outputs.health }}   # success | degraded | failed, for release-report.sh
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
 
       - name: Ingress Probe, DAST & Recovery Ladder
+        id: probe
         env:
           SIL_NODE_SSH_KEY: ${{ secrets.SIL_NODE_SSH_KEY }}
           ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
@@ -393,6 +400,7 @@ jobs:
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
         run: |
           rc=0; ci/scripts/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
+          case "$rc" in 0) echo "health=success" ;; 2) echo "health=degraded" ;; *) echo "health=failed" ;; esac >> "$GITHUB_OUTPUT"
           if [ "$rc" -eq 2 ]; then echo "::warning::Rolled back: SIL node is running DEGRADED on the previous baseline."; exit 0; fi
           exit "$rc"
 
@@ -408,67 +416,40 @@ jobs:
   # STAGE 8: AUDIT SUMMARY & NOTIFICATION (Post Execution)
   # =========================================================================
   audit-summary:
-    needs: [audit-gate, verify-and-recover]
+    needs: [audit-gate, build-and-test, publish-raw-release, container-security-and-publish, deploy-to-sil, verify-and-recover]
     if: always() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     runs-on: [self-hosted, linux]
     steps:
-      - name: Post Jira Success Summary
-        if: needs.verify-and-recover.result == 'success'
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Post Audit Summary to Jira & Write Evidence (from real results)
         env:
           JIRA_USER: ${{ secrets.JIRA_USER }}
           JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-          JIRA_ID: ${{ needs.audit-gate.outputs.jira_id }}
+          JIRA_ISSUE: ${{ needs.audit-gate.outputs.jira_id }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
-          COMMIT_SHA: ${{ needs.audit-gate.outputs.git_commit_short }}
+          SHORT_SHA: ${{ needs.audit-gate.outputs.git_commit_short }}
           BRANCH: ${{ needs.audit-gate.outputs.current_branch }}
-        run: |
-          set -euo pipefail
-          CURL_CONF=$(mktemp)
-          chmod 600 "${CURL_CONF}"
-          trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
-          
-          AUTH_B64=$(printf "%s:%s" "${JIRA_USER}" "${JIRA_TOKEN}" | base64 | tr -d '\n')
-          echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
+          CI_TOOL: GitHub
+          RUN_ID: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TRIVY_SCAN: ${{ github.event_name != 'workflow_dispatch' || inputs.ENABLE_TRIVY_SCAN != false }}
+          IMAGE_REF: ${{ needs.container-security-and-publish.outputs.image_ref }}
+          RAW_ARTIFACT_URL: ${{ needs.publish-raw-release.outputs.raw_artifact_url }}
+          RESULT_BUILD_TEST: ${{ needs.build-and-test.result }}
+          RESULT_RAW: ${{ needs.publish-raw-release.result }}
+          RESULT_IMAGE: ${{ needs.container-security-and-publish.outputs.push_outcome }}
+          RESULT_SIGN: ${{ needs.container-security-and-publish.outputs.sign_outcome }}
+          RESULT_VERIFY: ${{ needs.deploy-to-sil.outputs.verify_outcome }}
+          RESULT_DEPLOY: ${{ needs.deploy-to-sil.result }}
+          RESULT_HEALTH: ${{ needs.verify-and-recover.outputs.health || needs.verify-and-recover.result }}
+        run: ci/scripts/release-report.sh summary   # all logic shared by every CI tool
 
-          DOCKER_REF="${REGISTRY_HOST}/${IMAGE_NAME}:${TARGET_RELEASE_TAG}"
-          RAW_URL="${NEXUS_RAW_BASE}/sensor-gateway/github-${{ github.run_number }}/mission-control-api-${TARGET_RELEASE_TAG}.tar.gz"
-
-          PAYLOAD=$(cat <<EOF
-          {
-            "body": "*CONFIGURATION AUDIT: BASELINE DEPLOYED TO SIL*\nh4. Build & Delivery Telemetry\n* *GitHub Run:* [#${{ github.run_number }}|${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}]\n* *Baseline Branch / Commit:* ${BRANCH} / ${COMMIT_SHA}\n* *Target SIL Node:* ${DEPLOY_SIL_AGENT_NAME} (${DEPLOY_HOST_IP} - Active Slot)\n\nh4. Vetted Release Artifacts (Sonatype Nexus OSS)\n* *Container Registry:* [${DOCKER_REF}|http://${DOCKER_REF}]\n* *Raw Binary Archive:* [mission-control-api-${TARGET_RELEASE_TAG}.tar.gz|${RAW_URL}]\n* *Integrity Digest:* [SHA-256 Verification Hash|${RAW_URL}.sha256]\n\n_Audit baseline recorded for Controlled Goods and V&V compliance._"
-          }
-          EOF
-          )
-
-          curl -s -f -X POST \
-            -K "${CURL_CONF}" \
-            -H "Accept: application/json" \
-            -H "Content-Type: application/json" \
-            -d "${PAYLOAD}" \
-            "${JIRA_API_URL}/${JIRA_ID}/comment" || echo "[WARNING] Jira comment failed to post."
-
-      - name: Post Jira Failure Audit Alert
-        if: needs.verify-and-recover.result == 'failure' && needs.audit-gate.outputs.jira_id != ''
-        env:
-          JIRA_USER: ${{ secrets.JIRA_USER }}
-          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-          JIRA_ID: ${{ needs.audit-gate.outputs.jira_id }}
-          COMMIT_SHA: ${{ needs.audit-gate.outputs.git_commit_short }}
-          BRANCH: ${{ needs.audit-gate.outputs.current_branch }}
-        run: |
-          set -euo pipefail
-          CURL_CONF=$(mktemp)
-          chmod 600 "${CURL_CONF}"
-          trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
-          
-          AUTH_B64=$(printf "%s:%s" "${JIRA_USER}" "${JIRA_TOKEN}" | base64 | tr -d '\n')
-          echo "header = \"Authorization: Basic ${AUTH_B64}\"" > "${CURL_CONF}"
-
-          MSG="BASELINE DEPLOYMENT HALTED: GitHub Run [#${{ github.run_number }}|${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}] (${COMMIT_SHA}) on branch \"${BRANCH}\" failed execution.\n\nInspect Actions execution log."
-          
-          curl -s -f -X POST \
-            -K "${CURL_CONF}" \
-            -H "Accept: application/json" \
-            -H "Content-Type: application/json" \
-            -d "{\"body\": \"${MSG}\"}" \
-            "${JIRA_API_URL}/${JIRA_ID}/comment" || echo "[WARNING] Jira failure comment failed to post."
+      - name: Publish Audit Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-report
+          path: release-report/
+          retention-days: 90

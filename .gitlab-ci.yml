@@ -48,15 +48,17 @@ spec:
 # ==============================================================================
 # PIPELINE STAGES & RUNTIME COORDINATES
 # ==============================================================================
+# Stage names say WHAT happens; job names are plain verbs (no "stage_N_" prefix to confuse
+# with the stage). Every job appends RESULT_<GATE>=<CI_JOB_STATUS> to its dotenv in
+# after_script, so audit_summary reports what really ran (ci/scripts/release-report.sh).
 stages:
   - audit
   - build_and_test
-  - publish_raw
-  - container_gate   # scan, push, then sign (two jobs: only the sign job gets the Vault ID token)
-  - verify_release
-  - release_readiness
-  - deploy_sil
-  - verify_and_recover
+  - publish_artifacts      # raw tarball to Nexus (parallel with build_and_push_image)
+  - build_and_push_image   # Trivy-scanned candidate, pushed as :<release>-candidate
+  - release_gate           # sign_image -> verify_release -> rrr_gate (manual)
+  - deploy
+  - verify
   - audit_summary
 
 variables:
@@ -94,13 +96,13 @@ default:
     - homelab
 
 # ==============================================================================
-# STAGE 1: TRACEABILITY & IEEE 828 AUDIT GATE
+# 1. AUDIT: TRACEABILITY & IEEE 828 GATE
 # ==============================================================================
-stage_1_audit_gate:
+audit_gate:
   stage: audit
   script:
     - set -euo pipefail
-    - echo "=== [STAGE 1] ASSERTING JIRA TRACEABILITY BASELINE ==="
+    - echo "=== [AUDIT] ASSERTING JIRA TRACEABILITY BASELINE ==="
     # Every commit in the push needs "<KEY>-<n>: " AND the Jira issue must exist (fails closed).
     - GATE_OUT=$(ci/scripts/traceability-gate.sh)
     - echo "${GATE_OUT}"
@@ -120,30 +122,33 @@ stage_1_audit_gate:
       dotenv: pipeline.env
 
 # ==============================================================================
-# STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
+# 2. BUILD & TEST: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
 # ==============================================================================
-stage_2_build_and_test:
+build_and_test:
   stage: build_and_test
-  needs: [stage_1_audit_gate]
+  needs: [audit_gate]
   rules:
     - if: '"$[[ inputs.ENABLE_BUILD_AND_TEST ]]" == "true"'
   script:
     - ci/scripts/build-and-test.sh   # all logic shared by every CI tool
+  after_script:
+    - echo "RESULT_BUILD_TEST=${CI_JOB_STATUS}" >> result-build.env
   artifacts:
     when: always
     reports:
       junit: TestResults/*.trx
+      dotenv: result-build.env
     paths:
       - publish_raw/
       - TestResults/*.trx
     expire_in: 7 days
 
 # ==============================================================================
-# STAGE 3: PUBLISH RAW BINARY RELEASE ARCHIVE TO NEXUS
+# 3. PUBLISH ARTIFACTS: RAW BINARY RELEASE ARCHIVE TO NEXUS (parallel with 4)
 # ==============================================================================
-stage_3_publish_raw:
-  stage: publish_raw
-  needs: [stage_1_audit_gate, stage_2_build_and_test]
+publish_artifacts:
+  stage: publish_artifacts
+  needs: [audit_gate, build_and_test]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_RAW_RELEASE_PUBLISH ]]" == "true"'
   # Short-lived OIDC token minted by GitLab for this job only. Vault accepts it only from
@@ -157,16 +162,19 @@ stage_3_publish_raw:
   script:
     - export BUILD_NUMBER="$CI_PIPELINE_IID" VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH" RELEASE_BLOB_PUBLIC_KEY="$CI_PROJECT_DIR/$RELEASE_BLOB_PUBLIC_KEY_PATH"
     - ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+  after_script:
+    - echo "RESULT_RAW=${CI_JOB_STATUS}" >> raw.env
   artifacts:
+    when: always   # so audit_summary sees a failure too; downstream gates still verify in Nexus
     reports:
       dotenv: raw.env
 
 # ==============================================================================
-# STAGE 4: CONTAINER SECURITY GATE & MULTI-ARCH PUBLISH
+# 4. BUILD & PUSH IMAGE: TRIVY GATE, MULTI-ARCH PUSH AS :<release>-candidate
 # ==============================================================================
-stage_4_container_gate:
-  stage: container_gate
-  needs: [stage_1_audit_gate, stage_2_build_and_test]
+build_and_push_image:
+  stage: build_and_push_image
+  needs: [audit_gate, build_and_test]
   rules:
     - if: '"$[[ inputs.ENABLE_CONTAINER_PUBLISH ]]" == "true"'
   variables:
@@ -177,18 +185,21 @@ stage_4_container_gate:
     - |
       if [ "$CI_COMMIT_BRANCH" = "main" ] || [ "$CI_COMMIT_BRANCH" = "master" ]; then export PUBLISH=true; fi
     - ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
+  after_script:
+    - echo "RESULT_IMAGE=${CI_JOB_STATUS}" >> image.env   # IMAGE_REF is written only after the scan passes
   artifacts:
+    when: always
     reports:
       dotenv: image.env
 
 # ==============================================================================
-# STAGE 4.1: SIGN THE PUSHED IMAGE BY DIGEST (cosign, key-based), THEN PROMOTE ITS TAGS
-# Same stage as the container gate, but its own job: GitLab exposes id_tokens to every
+# 5. RELEASE GATE (a): SIGN THE PUSHED IMAGE BY DIGEST (cosign, key in Vault), THEN PROMOTE ITS TAGS
+# Its own job, separate from the image build: GitLab exposes id_tokens to every
 # command in a job, so keeping signing separate keeps the Vault ID token out of the build.
 # ==============================================================================
-stage_4_1_sign_image:
-  stage: container_gate
-  needs: [stage_1_audit_gate, stage_4_container_gate]
+sign_image:
+  stage: release_gate
+  needs: [audit_gate, build_and_push_image]
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_CONTAINER_PUBLISH ]]" == "true"'
   id_tokens:
@@ -196,104 +207,129 @@ stage_4_1_sign_image:
       aud: https://vault.homelab.local:8200
   script:
     - set -euo pipefail
-    - echo "=== [STAGE 4.1] SIGNING ${IMAGE_REF} (cosign, key in Vault) ==="
+    - echo "=== [SIGN] SIGNING ${IMAGE_REF} (cosign, key in Vault) ==="
     - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
     - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
     - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${IMAGE_REF}"
     - unset VAULT_TOKEN VAULT_ID_TOKEN
     - ci/scripts/promote-image.sh "${IMAGE_REF}"   # verify signature, then :release + :latest -> this digest
+  after_script:
+    - echo "RESULT_SIGN=${CI_JOB_STATUS}" >> result-sign.env
+  artifacts:
+    when: always
+    reports:
+      dotenv: result-sign.env
 
 # ==============================================================================
-# STAGE 4.2: VERIFY SIGNATURES BEFORE DEPLOY (fails closed)
+# 5. RELEASE GATE (b): VERIFY SIGNATURES BEFORE DEPLOY (fails closed)
 # Verifies what is IN THE REGISTRY / NEXUS, not the local build output.
 # ==============================================================================
-stage_4_2_verify_release:
-  stage: verify_release
+verify_release:
+  stage: release_gate
   needs:
-    - job: stage_1_audit_gate
-    - job: stage_4_container_gate
+    - job: audit_gate
+    - job: build_and_push_image
       optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false -> IMAGE_REF empty -> fail closed
-    - job: stage_4_1_sign_image
+    - job: sign_image
       optional: true
-    - job: stage_3_publish_raw
+    - job: publish_artifacts
       optional: true
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
   script:
     - set -euo pipefail
     - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
+  after_script:
+    - echo "RESULT_VERIFY=${CI_JOB_STATUS}" >> result-verify.env
+  artifacts:
+    when: always
+    reports:
+      dotenv: result-verify.env
 
 # ==============================================================================
-# STAGE 4.3: RELEASE READINESS REVIEW (MANUAL V&V GATE)
+# 5. RELEASE GATE (c): RELEASE READINESS REVIEW (MANUAL V&V GATE)
 # ==============================================================================
-stage_4_3_rrr_gate:
-  stage: release_readiness
+rrr_gate:
+  stage: release_gate
   needs:
-    - job: stage_1_audit_gate
-    - job: stage_4_container_gate
+    - job: audit_gate
+    - job: build_and_push_image
       optional: true   # absent when ENABLE_CONTAINER_PUBLISH=false; verify then fails closed
-    - job: stage_4_2_verify_release
+    - job: verify_release
+    - job: build_and_test     # RESULT_* markers for the Jira comment
+      optional: true
+    - job: publish_artifacts
+      optional: true
+    - job: sign_image
+      optional: true
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
       when: manual
+  variables:
+    CI_TOOL: GitLab
+    TRIVY_SCAN: "$[[ inputs.ENABLE_TRIVY_SCAN ]]"
   script:
-    - set -euo pipefail
     - echo "Release candidate ${TARGET_RELEASE_TAG} authorized by operator for SIL deployment."
-    - CURL_CONF=$(mktemp)
-    - chmod 600 "${CURL_CONF}"
-    - trap 'rm -f "${CURL_CONF}"' EXIT INT TERM
-    - AUTH_B64=$(printf "%s:%s" "$JIRA_USER" "$JIRA_TOKEN" | base64 | tr -d '\n')
-    - echo "header = \"Authorization:Basic ${AUTH_B64}\"" > "${CURL_CONF}"
-    - |
-      COMMENT="RELEASE READINESS GATE: GitLab Pipeline #${CI_PIPELINE_IID} passed SonarQube SAST, unit tests, and Trivy CVE gating. Artifact ${TARGET_RELEASE_TAG} staged in Nexus and authorized for SIL hardware cutover ${DEPLOY_SIL_AGENT_NAME}."
-      HTTP=$(curl -s -o /dev/null -w '%{http_code}' -X POST -K "${CURL_CONF}" -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"body\": \"${COMMENT}\"}" "${JIRA_API_URL}/${JIRA_KEY}/comment" || true)
-      if [ "${HTTP}" = "201" ]; then echo "Jira comment posted to ${JIRA_KEY}"; else echo "[WARNING] Jira comment failed on ${JIRA_KEY}: HTTP ${HTTP}"; fi
+    - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" JIRA_ISSUE="$JIRA_KEY"
+    - ci/scripts/release-report.sh rrr   # Jira text from the real gate results, not hardcoded
 
 # ==============================================================================
-# STAGE 5: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
+# 6. DEPLOY: SIL HARDWARE NODE (ANSIBLE OR SSH)
 # ==============================================================================
-stage_5_deploy_sil:
-  stage: deploy_sil
+deploy_sil:
+  stage: deploy
   needs:
-    - job: stage_1_audit_gate
-    - job: stage_4_container_gate
+    - job: audit_gate
+    - job: build_and_push_image
       optional: true
-    - job: stage_3_publish_raw
+    - job: publish_artifacts
       optional: true   # RAW_ARTIFACT_URL for the re-check
-    - job: stage_4_3_rrr_gate
-    - job: stage_4_2_verify_release
+    - job: rrr_gate
+    - job: verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "ANSIBLE"'
   script:
     - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
     - ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
+  after_script:
+    - echo "RESULT_DEPLOY=${CI_JOB_STATUS}" >> result-deploy.env
+  artifacts:
+    when: always
+    reports:
+      dotenv: result-deploy.env
 
-stage_5_deploy_ssh_fallback:
-  stage: deploy_sil
+deploy_ssh_fallback:
+  stage: deploy
   needs:
-    - job: stage_1_audit_gate
-    - job: stage_3_publish_raw
+    - job: audit_gate
+    - job: publish_artifacts
       optional: true
-    - job: stage_4_container_gate
+    - job: build_and_push_image
       optional: true
-    - job: stage_4_3_rrr_gate
-    - job: stage_4_2_verify_release
+    - job: rrr_gate
+    - job: verify_release
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "STANDALONE_SSH"'
   script:
     - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
     - ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool
+  after_script:
+    - echo "RESULT_DEPLOY=${CI_JOB_STATUS}" >> result-deploy.env
+  artifacts:
+    when: always
+    reports:
+      dotenv: result-deploy.env
 
 # ==============================================================================
-# STAGE 6: INGRESS VERIFICATION & TWO-PHASE RECOVERY LADDER
+# 7. VERIFY & RECOVER: INGRESS PROBE, ZAP, TWO-PHASE RECOVERY LADDER
 # ==============================================================================
-stage_6_verify_and_recover:
-  stage: verify_and_recover
+verify_and_recover:
+  stage: verify
   needs:
-    - job: stage_1_audit_gate
-    - job: stage_5_deploy_sil
+    - job: audit_gate
+    - job: deploy_sil
       optional: true
-    - job: stage_5_deploy_ssh_fallback
+    - job: deploy_ssh_fallback
       optional: true
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP" && "$[[ inputs.ENABLE_INGRESS_HEALTH_CHECK ]]" == "true"'
@@ -301,9 +337,56 @@ stage_6_verify_and_recover:
     exit_codes: [2]   # 2 = rolled back, node degraded: shown as a warning, not a failure
   script:
     - export JIRA_ISSUE="$JIRA_KEY"
-    - ci/scripts/verify-and-recover.sh   # all logic shared by every CI tool
+    - |
+      rc=0
+      ci/scripts/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
+      case "$rc" in 0) r=success ;; 2) r=degraded ;; *) r=failed ;; esac
+      echo "RESULT_HEALTH=$r" >> result-health.env
+      exit "$rc"
   artifacts:
     when: always
     paths:
       - dast-reports/
+    reports:
+      dotenv: result-health.env
     expire_in: 30 days
+
+# ==============================================================================
+# 8. AUDIT SUMMARY: JIRA RECORD + EVIDENCE FILE FROM WHAT REALLY RAN
+# Runs even when an earlier job failed. Each job's RESULT_* marker arrives through its dotenv;
+# a job that never ran has none and is reported as NOT RUN.
+# ==============================================================================
+audit_summary:
+  stage: audit_summary
+  needs:
+    - job: audit_gate
+    - job: build_and_test
+      optional: true
+    - job: publish_artifacts
+      optional: true
+    - job: build_and_push_image
+      optional: true
+    - job: sign_image
+      optional: true
+    - job: verify_release
+      optional: true
+    - job: deploy_sil
+      optional: true
+    - job: deploy_ssh_fallback
+      optional: true
+    - job: verify_and_recover
+      optional: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+      when: always
+  variables:
+    CI_TOOL: GitLab
+    TRIVY_SCAN: "$[[ inputs.ENABLE_TRIVY_SCAN ]]"
+  script:
+    - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" JIRA_ISSUE="${JIRA_KEY:-}"
+    - ci/scripts/release-report.sh summary   # all logic shared by every CI tool
+  artifacts:
+    when: always
+    paths:
+      - release-report/
+    expire_in: 90 days
