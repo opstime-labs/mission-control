@@ -353,7 +353,7 @@ Each CI file does only what is specific to its tool: triggers, conditions, the a
 | **4. Container gate** | `container-build-publish.sh` → `scan-image-digest.sh` | Trivy on the local candidate, multi-arch push, re-scan of the **pushed digest** per platform; `image.env` is written only after the scan passes |
 | **4.1–4.2 Sign & verify** (GitLab, GitHub, Azure) | `vault-login.sh`, `sign-image.sh`, `verify-image.sh`, `verify-before-deploy.sh` | Same Vault transit keys, one OIDC role per tool; deploy is gated on what is in Nexus; Jenkins does not sign (see `docs/signing-and-keys.md`) |
 | **5. SIL cutover** | `deploy-sil.sh ansible\|ssh` | Blue/green via Ansible, or the standalone SSH fallback |
-| **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline; else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
+| **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline (informational by default: reports, never blocks; `ZAP_POLICY=enforce` fails on any warning, exit 3); else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
 
 Shared helpers in `ci/scripts/lib/`: `nexus-docker-login.sh` (private per-job Docker credentials), `sil-access.sh` (SSH key and Vault password on disk only while the script runs), `jira-comment.sh`, `tool-images.sh`. Third-party tool images (Ansible, ZAP, binfmt, Trivy) are pinned by version **and digest** in `ci/tool-images.conf`.
 
