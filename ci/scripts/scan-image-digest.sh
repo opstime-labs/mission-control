@@ -12,7 +12,7 @@
 #   TRIVY_INSECURE=true              allow a plain-HTTP registry (homelab Nexus :8082)
 #   TRIVY_IMAGE                      scanner image (default: pinned in ci/tool-images.conf)
 #   TRIVY_IGNOREFILE                 repo-relative ignore file (default .trivyignore.yaml)
-#   TRIVY_CACHE_VOLUME               docker volume for the vuln DB cache (default trivy-cache)
+#   TRIVY_CACHE_VOLUME               docker volume for the vuln DB cache (default trivy-cache-<ci tool>)
 #   HOST_WORKSPACE                   repo path as the Docker host sees it (default $PWD; Jenkins DooD)
 set -euo pipefail
 
@@ -29,12 +29,22 @@ fi
 # shellcheck source=lib/tool-images.sh
 . "$(dirname "$0")/lib/tool-images.sh"   # TRIVY_IMAGE (pinned)
 IGNOREFILE="${TRIVY_IGNOREFILE:-.trivyignore.yaml}"
-CACHE_VOLUME="${TRIVY_CACHE_VOLUME:-trivy-cache}"
+# One cache volume PER CI TOOL. All four tools run on the same Docker host; with one shared
+# volume, a Trivy DB download in one pipeline replaced trivy.db while another pipeline's Trivy
+# was reading it, and that Trivy crashed (SIGSEGV in bbolt). GitLab pipeline #83, 2026-12-17.
+if   [ -n "${GITLAB_CI:-}" ];      then CI_CACHE_TAG=gitlab
+elif [ -n "${GITHUB_ACTIONS:-}" ]; then CI_CACHE_TAG=github
+elif [ -n "${TF_BUILD:-}" ];       then CI_CACHE_TAG=azure
+elif [ -n "${JENKINS_URL:-}" ];    then CI_CACHE_TAG=jenkins
+else                                    CI_CACHE_TAG=local
+fi
+CACHE_VOLUME="${TRIVY_CACHE_VOLUME:-trivy-cache-${CI_CACHE_TAG}}"
 
 EXTRA=()
 [ "${TRIVY_INSECURE:-false}" = "true" ] && EXTRA+=(--insecure)
 [ -f "${IGNOREFILE}" ] && EXTRA+=(--ignorefile "/workspace/${IGNOREFILE}")
 
+echo "--> Trivy DB cache volume: ${CACHE_VOLUME}"
 for platform in "${PLATFORMS[@]}"; do
   echo "--> [V&V Security Gate] Trivy: ${REF} (${platform})"
   # --image-src remote: pull straight from the registry, never a same-named local image.
