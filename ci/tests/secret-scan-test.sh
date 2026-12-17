@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Local test for ci/scripts/secret-scan.sh and .githooks/pre-commit on a throwaway clone.
+# Uses a SYNTHETIC, random token (GitHub-PAT shaped, never valid); nothing is pushed.
+#   ci/tests/secret-scan-test.sh                         (gitleaks binary on PATH)
+#   SECRET_SCAN_RUNNER=docker ci/tests/secret-scan-test.sh   (pinned image instead)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+export SECRET_SCAN_RUNNER="${SECRET_SCAN_RUNNER:-local}"
+WORK="$(mktemp -d)"
+pass() { echo "PASS: $*"; }; fail() { echo "FAIL: $*" >&2; exit 1; }
+trap 'rm -rf "${WORK}"' EXIT
+
+git clone -q "${ROOT}" "${WORK}/repo"
+# Test the working-tree versions of the files under test, even if not committed yet.
+cp "${ROOT}/ci/scripts/secret-scan.sh" "${WORK}/repo/ci/scripts/"
+cp "${ROOT}/ci/gitleaks-baseline.json" "${ROOT}/ci/tool-images.conf" "${WORK}/repo/ci/"
+cp "${ROOT}/.githooks/pre-commit" "${WORK}/repo/.githooks/"
+cd "${WORK}/repo"
+git config user.email test@example.invalid; git config user.name test
+git config core.hooksPath .githooks
+git add -A; git commit -q --no-verify -m "MCO-0: test copies of files under test" || true
+export REPORT_DIR="${WORK}/report"
+
+ci/scripts/secret-scan.sh >/dev/null 2>&1 && pass "history with only baselined findings passes" \
+  || fail "baselined history failed"
+GITLEAKS_BASELINE=/dev/null/none ci/scripts/secret-scan.sh >/dev/null 2>&1 \
+  && fail "missing baseline accepted" || pass "missing baseline refused"
+
+FAKE="ghp_$(head -c 400 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 36)"
+printf 'token = "%s"\n' "${FAKE}" > leak.txt
+git add leak.txt
+git commit -q -m "MCO-0: commit a fake token here" >/dev/null 2>&1 \
+  && fail "pre-commit hook let a token through" || pass "pre-commit hook blocks a staged token"
+
+git commit -q --no-verify -m "MCO-0: bypass the hook with --no-verify"
+ci/scripts/secret-scan.sh >/dev/null 2>&1 && fail "CI scan missed a --no-verify commit" \
+  || pass "CI scan catches a commit that bypassed the hook"
+grep -q "${FAKE}" "${REPORT_DIR}/gitleaks-report.json" && fail "secret value in report" \
+  || pass "report is redacted"
+echo "ALL CHECKS PASSED"

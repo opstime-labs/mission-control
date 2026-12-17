@@ -159,13 +159,37 @@ jobs:
           fi
 
   # =========================================================================
+  # STAGE 1b: SECRET SCAN (gitleaks, full history, blocking)
+  # Known false positives are in ci/gitleaks-baseline.json; a new finding fails the job.
+  # =========================================================================
+  secret-scan:
+    runs-on: [self-hosted, linux]
+    steps:
+      - name: Checkout Codebase (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks history scan (redacted)
+        run: ci/scripts/secret-scan.sh   # all logic shared by every CI tool
+
+      - name: Upload redacted secret-scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: secret-scan-report
+          path: secret-scan/
+          retention-days: 30
+
+  # =========================================================================
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
   # =========================================================================
   build-and-test:
-    needs: [audit-gate, changes]
+    needs: [audit-gate, secret-scan, changes]
     if: |
       always() &&
       needs.audit-gate.result == 'success' &&
+      needs.secret-scan.result == 'success' &&
       (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true') &&
       (github.event_name != 'workflow_dispatch' || inputs.ENABLE_BUILD_AND_TEST != false)
     runs-on: [self-hosted, linux]

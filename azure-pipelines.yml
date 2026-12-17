@@ -164,6 +164,19 @@ stages:
             name: AuditVars
             displayName: 'Extract Commit & Jira Metadata'
 
+      # Secret scan in the same stage: BuildAndTest depends on AuditGate, so a finding stops the build.
+      - job: SecretScan
+        displayName: 'Secret Scan (gitleaks, full history)'
+        steps:
+          - checkout: self
+            fetchDepth: 0        # full history; Azure's default checkout is shallow
+          - bash: ci/scripts/secret-scan.sh   # all logic shared by every CI tool
+            displayName: 'gitleaks history scan (redacted, baseline ci/gitleaks-baseline.json)'
+          - publish: secret-scan
+            artifact: secret-scan-report
+            displayName: 'Publish redacted secret-scan report'
+            condition: always()
+
   # =========================================================================
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
   # =========================================================================
