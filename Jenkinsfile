@@ -146,6 +146,18 @@ pipeline {
                     ).trim()
                     hostWorkspace = WORKSPACE.replace('/var/jenkins_home', jenkinsHomeHost)
 
+                    // Secret scan (gitleaks, full history, redacted) BEFORE the docs-only skip below:
+                    // a secret in a README is still a secret. Known false positives are in
+                    // ci/gitleaks-baseline.json; a new finding fails the build here.
+                    // Needs a full clone: the script warns if the checkout is shallow.
+                    withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {   // DooD: host path for docker -v
+                        try {
+                            sh 'ci/scripts/secret-scan.sh'
+                        } finally {
+                            archiveArtifacts artifacts: 'secret-scan/*.json', allowEmptyArchive: true
+                        }
+                    }
+
                     // 2. Path-Filtering: Check if changes strictly affect documentation
                     def changedFiles = sh(
                         script: 'git diff --name-only HEAD~1 HEAD 2>/dev/null || true',

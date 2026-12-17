@@ -7,6 +7,10 @@ spec:
       type: boolean
       default: true
       description: "Compile .NET solution, enforce zero warnings, execute TRX test suite, and run SonarQube SAST"
+    ENABLE_GITLAB_SECRET_DETECTION:
+      type: boolean
+      default: false
+      description: "Also run GitLab's own Secret Detection analyzer (advisory). Needs a runner with the docker executor tagged 'docker'; the homelab runner is shell. The blocking gate is secret_scan (gitleaks)."
     ENABLE_TRIVY_SCAN:
       type: boolean
       default: true
@@ -52,7 +56,7 @@ spec:
 # with the stage). Every job appends RESULT_<GATE>=<CI_JOB_STATUS> to its dotenv in
 # after_script, so audit_summary reports what really ran (ci/scripts/release-report.sh).
 stages:
-  - audit
+  - audit                # traceability gate + secret scan (gitleaks, full history)
   - build_and_test
   - publish_artifacts      # raw tarball to Nexus (parallel with build_and_push_image)
   - build_and_push_image   # Trivy-scanned candidate, pushed as :<release>-candidate
@@ -90,6 +94,10 @@ variables:
   DEPLOY_SIL_AGENT_NAME: "sil-agent-01"
   DEPLOY_HOST_USER: "deployer"
 
+# GitLab's managed Secret Detection template (advisory; see secret_detection below).
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
 default:
   tags:
     - self-hosted
@@ -121,12 +129,43 @@ audit_gate:
     reports:
       dotenv: pipeline.env
 
+# ------------------------------------------------------------------------------
+# 1b. SECRET SCAN: gitleaks over the FULL git history (blocking). Known false positives are
+# in ci/gitleaks-baseline.json; any new finding fails the job and stops the build.
+# See docs/secret-scanning-findings.md.
+# ------------------------------------------------------------------------------
+secret_scan:
+  stage: audit
+  needs: []
+  variables:
+    GIT_DEPTH: "0"          # full history, not GitLab's default shallow clone
+  script:
+    - ci/scripts/secret-scan.sh   # all logic shared by every CI tool
+  artifacts:
+    when: always
+    paths:
+      - secret-scan/          # redacted JSON report: no secret values
+    expire_in: 30 days
+
+# GitLab's own analyzer from the template above. Its default stage is "test", which this
+# pipeline does not have, so the stage is set here. It needs a docker-executor runner (the
+# homelab runner is shell), so it is off unless ENABLE_GITLAB_SECRET_DETECTION is true. It
+# stays advisory (allow_failure from the template); secret_scan is the gate.
+secret_detection:
+  stage: audit
+  needs: []
+  tags: [docker]
+  rules:
+    - if: '"$[[ inputs.ENABLE_GITLAB_SECRET_DETECTION ]]" != "true"'
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
 # ==============================================================================
 # 2. BUILD & TEST: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
 # ==============================================================================
 build_and_test:
   stage: build_and_test
-  needs: [audit_gate]
+  needs: [audit_gate, secret_scan]
   rules:
     - if: '"$[[ inputs.ENABLE_BUILD_AND_TEST ]]" == "true"'
   script:
