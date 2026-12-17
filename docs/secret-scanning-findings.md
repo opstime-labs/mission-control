@@ -60,7 +60,7 @@ command line (visible in `ps`). It was already replaced by `curl -K <600-mode co
 |---|---|---|---|
 | Pre-commit hook | `.githooks/pre-commit` | gitleaks on staged changes (`--pre-commit --staged --redact`) | Yes, locally. Activate per clone: `git config core.hooksPath .githooks` |
 | CI history scan | `ci/scripts/secret-scan.sh`, called by all four pipelines | gitleaks over the full history with the baseline; redacted JSON report as an artifact | Yes: build does not start on a new finding |
-| GitLab Secret Detection | `.gitlab-ci.yml` job `secret_detection` (managed template) | GitLab's own analyzer | No (advisory). Off by default: needs a docker-executor runner tagged `docker`; the homelab runner is shell |
+| GitLab Secret Detection | `.gitlab-ci.yml` job `secret_detection` (managed template) | GitLab's own analyzer, on a separate docker-executor runner (`ansible/setup_gitlab_runner.yml`): not privileged, no Docker socket, only `registry.gitlab.com/security-products/*` images allowed | No (advisory). Off until input `ENABLE_GITLAB_SECRET_DETECTION` is true |
 
 Per pipeline:
 
@@ -68,6 +68,11 @@ Per pipeline:
 - **GitHub Actions**: job `secret-scan` (`fetch-depth: 0`); `build-and-test` requires it to succeed.
 - **Azure DevOps**: job `SecretScan` in stage `AuditGate` (`fetchDepth: 0`); later stages depend on `AuditGate`.
 - **Jenkins**: Stage 1, before the docs-only skip (a secret in a README is still a secret).
+
+Runner split: build, sign and deploy jobs need the host Docker daemon and the home network, so
+they stay on the shell runner. The managed scanner only reads the checkout, so it runs on an
+isolated docker-executor runner on the same host that cannot reach the Docker daemon. Its tags
+(`docker`, untagged jobs off) are set in the GitLab UI when the runner is created.
 
 The hook can be bypassed with `git commit --no-verify`; the CI scan is the backstop that cannot.
 The scanner image is pinned by digest in `ci/tool-images.conf`, like every other CI tool.
