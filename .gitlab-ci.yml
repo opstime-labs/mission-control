@@ -9,7 +9,7 @@ spec:
       description: "Compile .NET solution, enforce zero warnings, execute TRX test suite, and run SonarQube SAST"
     ENABLE_GITLAB_SECRET_DETECTION:
       type: boolean
-      default: false
+      default: true
       description: "Also run GitLab's own Secret Detection analyzer (advisory). Runs on the docker-executor scanner runner tagged 'docker' (ansible/setup_gitlab_runner.yml). The blocking gate is secret_scan (gitleaks)."
     ENABLE_TRIVY_SCAN:
       type: boolean
@@ -149,8 +149,8 @@ secret_scan:
 
 # GitLab's own analyzer from the template above. Its default stage is "test", which this
 # pipeline does not have, so the stage is set here. It runs on the separate docker-executor
-# scanner runner (ansible/setup_gitlab_runner.yml: no Docker socket, not privileged), and is off
-# unless ENABLE_GITLAB_SECRET_DETECTION is true. It
+# scanner runner (ansible/setup_gitlab_runner.yml: no Docker socket, not privileged). On by
+# default; set ENABLE_GITLAB_SECRET_DETECTION=false if that runner is offline. It
 # stays advisory (allow_failure from the template); secret_scan is the gate.
 secret_detection:
   stage: audit

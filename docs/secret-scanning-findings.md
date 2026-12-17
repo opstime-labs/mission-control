@@ -60,7 +60,7 @@ command line (visible in `ps`). It was already replaced by `curl -K <600-mode co
 |---|---|---|---|
 | Pre-commit hook | `.githooks/pre-commit` | gitleaks on staged changes (`--pre-commit --staged --redact`) | Yes, locally. Activate per clone: `git config core.hooksPath .githooks` |
 | CI history scan | `ci/scripts/secret-scan.sh`, called by all four pipelines | gitleaks over the full history with the baseline; redacted JSON report as an artifact | Yes: build does not start on a new finding |
-| GitLab Secret Detection | `.gitlab-ci.yml` job `secret_detection` (managed template) | GitLab's own analyzer, on a separate docker-executor runner (`ansible/setup_gitlab_runner.yml`): not privileged, no Docker socket, only `registry.gitlab.com/security-products/*` images allowed | No (advisory). Off until input `ENABLE_GITLAB_SECRET_DETECTION` is true |
+| GitLab Secret Detection | `.gitlab-ci.yml` job `secret_detection` (managed template) | GitLab's own analyzer, on a separate docker-executor runner (`ansible/setup_gitlab_runner.yml`): not privileged, no Docker socket, only `registry.gitlab.com/security-products/*` images allowed | No (advisory). On by default (input `ENABLE_GITLAB_SECRET_DETECTION`); first green run: pipeline #87, 2026-12-17 (analyzer v7.44.1, no findings) |
 
 Per pipeline:
 
