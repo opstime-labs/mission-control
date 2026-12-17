@@ -31,6 +31,7 @@ The design borrows ideas from regulated delivery (configuration control in the s
 * **Not air-gapped.** NuGet resolves only from the private Nexus feed, but pipelines still pull public container images and the Trivy vulnerability DB from the internet.
 * **Not full parity.** The four pipelines are not identical; the GitLab pipeline is the most complete and the one to review.
 * **Homelab trust model.** One operator, self-hosted runners with Docker socket access, HTTP registry on a private network.
+* **Why self-hosted runners.** All four CI tools run jobs on agents inside the home network, because builds must reach Nexus, Vault, SonarQube and the SIL node. SaaS-hosted runners could only do that if those services were exposed to the internet. The CI control planes (gitlab.com, GitHub, Azure DevOps) are cloud-hosted; execution and secrets stay local.
 * **No compliance claim.** Nothing here is certified or assessed against the Controlled Goods Program, IEEE 828 or any other standard.
 
 ---
