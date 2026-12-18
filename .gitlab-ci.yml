@@ -152,6 +152,9 @@ secret_scan:
 # scanner runner (ansible/setup_gitlab_runner.yml: no Docker socket, not privileged). On by
 # default; set ENABLE_GITLAB_SECRET_DETECTION=false if that runner is offline. It
 # stays advisory (allow_failure from the template); secret_scan is the gate.
+# Scope: it scans the CURRENT FILES only (job log: "using directory scan"), not git history.
+# Full-history scanning is secret_scan's job; do not claim this job covers history. GitLab's
+# SECRET_DETECTION_HISTORIC_SCAN=true would scan history, as a one-off manual run.
 secret_detection:
   stage: audit
   needs: []
