@@ -156,6 +156,8 @@ pipeline {
                         } finally {
                             archiveArtifacts artifacts: 'secret-scan/*.json', allowEmptyArchive: true
                         }
+                        // IaC scan (Trivy config on Dockerfiles), also before the docs-only skip.
+                        sh 'ci/scripts/iac-scan.sh'
                     }
 
                     // 2. Path-Filtering: Check if changes strictly affect documentation
