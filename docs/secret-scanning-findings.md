@@ -61,6 +61,7 @@ command line (visible in `ps`). It was already replaced by `curl -K <600-mode co
 | Pre-commit hook | `.githooks/pre-commit` | gitleaks on staged changes (`--pre-commit --staged --redact`) | Yes, locally. Activate per clone: `git config core.hooksPath .githooks` |
 | CI history scan | `ci/scripts/secret-scan.sh`, called by all four pipelines | gitleaks over the full history with the baseline; redacted JSON report as an artifact | Yes: build does not start on a new finding |
 | GitLab Secret Detection | `.gitlab-ci.yml` job `secret_detection` (managed template) | GitLab's own analyzer (gitleaks-based, GitLab's ruleset), **current files only, not history** (job log: "using directory scan"), on a separate docker-executor runner (`ansible/setup_gitlab_runner.yml`): not privileged, no Docker socket, only `registry.gitlab.com/security-products/*` images allowed | No (advisory). On by default (input `ENABLE_GITLAB_SECRET_DETECTION`); first green run: pipeline #87, 2026-12-17 (analyzer v7.44.1, no findings) |
+| GitHub secret scanning + push protection | Repository setting on the GitHub repo (platform feature, not a workflow job) | GitHub scans pushed content and raises alerts; push protection rejects a `git push` containing a recognised token | Yes, at push time for supported token types. Free and on by default for public repos; confirmed enabled 2026-12-18 (`secret_scanning`, `secret_scanning_push_protection` in the repo API) |
 
 Per pipeline:
 
@@ -68,6 +69,11 @@ Per pipeline:
 - **GitHub Actions**: job `secret-scan` (`fetch-depth: 0`); `build-and-test` requires it to succeed.
 - **Azure DevOps**: job `SecretScan` in stage `AuditGate` (`fetchDepth: 0`); later stages depend on `AuditGate`.
 - **Jenkins**: Stage 1, before the docs-only skip (a secret in a README is still a secret).
+
+Platform-native controls: GitLab runs its analyzer as a pipeline job; GitHub's secret scanning and
+push protection are repository features. Azure DevOps has a paid equivalent (GitHub Secret
+Protection for Azure DevOps) for Azure Repos only; this project's code is hosted on GitHub, so it
+does not apply. Jenkins has none, so it relies on the gitleaks gate.
 
 Runner split: build, sign and deploy jobs need the host Docker daemon and the home network, so
 they stay on the shell runner. The managed scanner only reads the checkout, so it runs on an
