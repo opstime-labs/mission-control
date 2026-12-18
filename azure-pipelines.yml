@@ -184,6 +184,10 @@ stages:
           - checkout: self
           - bash: ci/scripts/iac-scan.sh   # all logic shared by every CI tool
             displayName: 'Trivy config scan (Dockerfiles, HIGH/CRITICAL)'
+          - publish: iac-scan
+            artifact: iac-scan-report
+            displayName: 'Publish IaC scan reports'
+            condition: always()
 
   # =========================================================================
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST

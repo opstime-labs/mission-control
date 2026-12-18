@@ -193,6 +193,14 @@ jobs:
       - name: Trivy config scan
         run: ci/scripts/iac-scan.sh   # all logic shared by every CI tool
 
+      - name: Upload IaC scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iac-scan-report
+          path: iac-scan/
+          retention-days: 30
+
   # =========================================================================
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
   # =========================================================================

@@ -43,6 +43,10 @@ Behaviour, in two passes so nothing is hidden in the job log:
    (the three in section 2) are printed here.
 2. **Gate**: fails on any HIGH/CRITICAL misconfiguration not accepted in `.trivyignore.yaml`.
 
+Reports (CI artifact `iac-scan/`, kept 30 days): `iac-full.json` (machine-readable, all
+findings), `iac-full.txt` (same as a text table), `iac-full.html` (Trivy's HTML template, open in a
+browser) and `iac-gate.txt` (what the gate checked).
+
 The log line `ERROR [misconfig] Falling back to embedded checks` is expected: with
 `--skip-check-update` and no cache, Trivy uses the checks built into the pinned binary.
 `--skip-check-update` uses the checks built into the pinned Trivy version, so the same commit gives

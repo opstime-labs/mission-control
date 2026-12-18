@@ -156,6 +156,11 @@ iac_scan:
   needs: []
   script:
     - ci/scripts/iac-scan.sh   # all logic shared by every CI tool
+  artifacts:
+    when: always
+    paths:
+      - iac-scan/             # iac-full.json/.txt/.html (all findings) + iac-gate.txt
+    expire_in: 30 days
 
 # GitLab's own analyzer from the template above. Its default stage is "test", which this
 # pipeline does not have, so the stage is set here. It runs on the separate docker-executor
