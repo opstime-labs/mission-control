@@ -182,14 +182,35 @@ jobs:
           retention-days: 30
 
   # =========================================================================
+  # STAGE 1c: IAC SCAN (Trivy config on Dockerfiles, blocking on HIGH/CRITICAL)
+  # =========================================================================
+  iac-scan:
+    runs-on: [self-hosted, linux]
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Trivy config scan
+        run: ci/scripts/iac-scan.sh   # all logic shared by every CI tool
+
+      - name: Upload IaC scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iac-scan-report
+          path: iac-scan/
+          retention-days: 30
+
+  # =========================================================================
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
   # =========================================================================
   build-and-test:
-    needs: [audit-gate, secret-scan, changes]
+    needs: [audit-gate, secret-scan, iac-scan, changes]
     if: |
       always() &&
       needs.audit-gate.result == 'success' &&
       needs.secret-scan.result == 'success' &&
+      needs.iac-scan.result == 'success' &&
       (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true') &&
       (github.event_name != 'workflow_dispatch' || inputs.ENABLE_BUILD_AND_TEST != false)
     runs-on: [self-hosted, linux]

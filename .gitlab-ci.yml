@@ -56,7 +56,7 @@ spec:
 # with the stage). Every job appends RESULT_<GATE>=<CI_JOB_STATUS> to its dotenv in
 # after_script, so audit_summary reports what really ran (ci/scripts/release-report.sh).
 stages:
-  - audit                # traceability gate + secret scan (gitleaks, full history)
+  - audit                # traceability gate + secret scan (gitleaks) + IaC scan (Trivy config)
   - build_and_test
   - publish_artifacts      # raw tarball to Nexus (parallel with build_and_push_image)
   - build_and_push_image   # Trivy-scanned candidate, pushed as :<release>-candidate
@@ -147,6 +147,21 @@ secret_scan:
       - secret-scan/          # redacted JSON report: no secret values
     expire_in: 30 days
 
+# ------------------------------------------------------------------------------
+# 1c. IAC SCAN: Trivy config on Dockerfiles (blocking on HIGH/CRITICAL). Accepted findings
+# live in .trivyignore.yaml with a statement and an expiry. See docs/iac-scanning.md.
+# ------------------------------------------------------------------------------
+iac_scan:
+  stage: audit
+  needs: []
+  script:
+    - ci/scripts/iac-scan.sh   # all logic shared by every CI tool
+  artifacts:
+    when: always
+    paths:
+      - iac-scan/             # iac-full.json/.txt/.html (all findings) + iac-gate.txt
+    expire_in: 30 days
+
 # GitLab's own analyzer from the template above. Its default stage is "test", which this
 # pipeline does not have, so the stage is set here. It runs on the separate docker-executor
 # scanner runner (ansible/setup_gitlab_runner.yml: no Docker socket, not privileged). On by
@@ -169,7 +184,7 @@ secret_detection:
 # ==============================================================================
 build_and_test:
   stage: build_and_test
-  needs: [audit_gate, secret_scan]
+  needs: [audit_gate, secret_scan, iac_scan]
   rules:
     - if: '"$[[ inputs.ENABLE_BUILD_AND_TEST ]]" == "true"'
   script:
