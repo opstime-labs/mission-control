@@ -37,7 +37,14 @@ The deployed image (`./Dockerfile`) passes all HIGH/CRITICAL checks: it runs as 
 - Azure DevOps: job `IacScan` in stage `AuditGate`.
 - Jenkins: Stage 1, before the docs-only skip.
 
-Behaviour: fails on any HIGH/CRITICAL misconfiguration not accepted in `.trivyignore.yaml`.
+Behaviour, in two passes so nothing is hidden in the job log:
+
+1. **Full report** (not gating): every severity, ignore file not applied. Accepted and LOW findings
+   (the three in section 2) are printed here.
+2. **Gate**: fails on any HIGH/CRITICAL misconfiguration not accepted in `.trivyignore.yaml`.
+
+The log line `ERROR [misconfig] Falling back to embedded checks` is expected: with
+`--skip-check-update` and no cache, Trivy uses the checks built into the pinned binary.
 `--skip-check-update` uses the checks built into the pinned Trivy version, so the same commit gives
 the same result, and the container runs with `--network none`, a read-only workspace and the CI user.
 An accepted finding needs a `statement` and an `expired_at` date, so exceptions are reviewed again.
