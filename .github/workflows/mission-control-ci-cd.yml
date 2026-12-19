@@ -350,11 +350,22 @@ jobs:
           set -euo pipefail
           . ./image.env   # IMAGE_REF=registry/repo@sha256:..., written only after the digest scan passed
           [ -n "${IMAGE_REF:-}" ] || { echo "No scanned digest from the previous step: refusing to sign" >&2; exit 1; }
+          TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" TRIVY_INSECURE=true ci/scripts/sbom-image.sh "$IMAGE_REF"   # CycloneDX per platform
           VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/github-oidc-token.sh)" ci/scripts/vault-login.sh)"
           VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
+          VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/attest-sbom.sh "$IMAGE_REF" sbom/*.cdx.json   # SBOMs signed onto the digest
           unset VAULT_TOKEN
           ci/scripts/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
           printf 'image_ref=%s\nimage_digest=%s\n' "$IMAGE_REF" "$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Upload SBOM
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom/
+          if-no-files-found: ignore
+          retention-days: 90
 
   # =========================================================================
   # STAGE 5: RELEASE READINESS REVIEW & JIRA NOTIFICATION

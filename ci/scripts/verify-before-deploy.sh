@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Verify-before-deploy gate (fails closed), shared by every CI tool that signs.
 # Checks what is IN NEXUS right now, not the local build output:
-#   1. the image digest has a valid cosign signature from the pinned key
+#   1. the image digest has a valid cosign signature from the pinned key, and a signed
+#      CycloneDX SBOM attestation for every platform (verify-sbom.sh)
 #   2. if a raw release was published: download tarball + manifest + signature and verify them,
 #      then run the tamper tests (each tampered input must be refused)
 # Env: IMAGE_REF (registry/repo@sha256:..., required), RAW_ARTIFACT_URL (optional),
@@ -14,6 +15,7 @@ echo "=== VERIFY-BEFORE-DEPLOY ==="
 case "${RAW_ARTIFACT_URL:-}" in '$('*) RAW_ARTIFACT_URL="";; esac   # Azure leaves an unset $(VAR) literal
 [ -n "${IMAGE_REF:-}" ] || { echo "No IMAGE_REF from the container stage: nothing verified, refusing to deploy" >&2; exit 1; }
 "$S/verify-image.sh" "${IMAGE_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+"$S/verify-sbom.sh" "${IMAGE_REF}" "${COSIGN_PUBLIC_KEY_PATH}"   # signed SBOM per platform, same key
 
 if [ -z "${RAW_ARTIFACT_URL:-}" ]; then
   echo "--> Raw release not published in this run; image verification only."
