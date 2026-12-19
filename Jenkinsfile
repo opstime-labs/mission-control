@@ -115,7 +115,7 @@ pipeline {
         REGISTRY_HOST                     = 'nexus.homelab.local:8082'
         IMAGE_NAME                        = 'mission-control/sensor-gateway'
         NEXUS_RAW_BASE                    = "${params.NEXUS_RAW_HOST_URL ?: 'http://nexus.homelab.local:8081/repository/raw-hosted'}"
-        DOTNET_BUILDER_IMAGE              = 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2'
+        DOTNET_BUILDER_IMAGE              = 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r3'
         SONAR_HOST_URL                    = "${params.SONAR_HOST_URL ?: 'http://nexus.homelab.local:9000'}"
         SONAR_PROJECT_KEY                 = 'mission-control-api'
         JIRA_API_URL                      = "${params.JIRA_ISSUE_API_ENDPOINT ?: 'https://cp4learning.atlassian.net/rest/api/2/issue'}"
@@ -244,6 +244,7 @@ pipeline {
                 always {
                     junit allowEmptyResults: true, testResults: 'TestResults/*.trx'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'TestResults/*.trx'
+                    archiveArtifacts allowEmptyArchive: true, artifacts: 'native-scan/*'
                 }
                 // RESULT_* feed ci/scripts/release-report.sh (Jira text from what really ran)
                 success { script { env.RESULT_BUILD_TEST = 'success' } }

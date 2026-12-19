@@ -70,7 +70,7 @@ env:
   REGISTRY_HOST: 'nexus.homelab.local:8082'
   IMAGE_NAME: 'mission-control/sensor-gateway'
   NEXUS_RAW_BASE: 'http://nexus.homelab.local:8081/repository/raw-hosted'
-  DOTNET_BUILDER_IMAGE: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2'
+  DOTNET_BUILDER_IMAGE: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r3'
   SONAR_HOST_URL: 'http://nexus.homelab.local:9000'
   SONAR_PROJECT_KEY: 'mission-control-api'
   JIRA_API_URL: 'https://cp4learning.atlassian.net/rest/api/2/issue'
@@ -252,6 +252,15 @@ jobs:
           name: test-results-trx
           path: TestResults/*.trx
           retention-days: 15
+
+      - name: Upload native static analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-scan-report
+          path: native-scan/
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload Raw Release Staging Stash
         uses: actions/upload-artifact@v4

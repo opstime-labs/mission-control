@@ -84,7 +84,7 @@ variables:
   - name: NEXUS_RAW_BASE
     value: 'http://nexus.homelab.local:8081/repository/raw-hosted'
   - name: DOTNET_BUILDER_IMAGE
-    value: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2'
+    value: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r3'
   - name: SONAR_HOST_URL
     value: 'http://nexus.homelab.local:9000'
   - name: SONAR_PROJECT_KEY
@@ -233,6 +233,11 @@ stages:
             inputs:
               targetPath: '$(Build.SourcesDirectory)/publish_raw'
               artifact: 'publish_raw'
+
+          - publish: native-scan
+            artifact: native-scan-report
+            displayName: 'Publish native static analysis reports'
+            condition: always()
 
           - task: PublishTestResults@2
             displayName: 'Publish VSTest TRX Results'

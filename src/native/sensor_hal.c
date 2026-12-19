@@ -13,7 +13,9 @@ int read_sensor_frame(const char* device_path, uint32_t seq, sensor_frame_t* out
     out_frame->bus_voltage_mv = 3300;
     out_frame->hardware_present = 0;
 
-    if (device_path != NULL && access(device_path, R_OK) == 0) {
+    /* open() alone: an access() check first would be a check-then-use race (CWE-367), and
+       open() already fails if the device is missing or not readable. MCO-52. */
+    if (device_path != NULL) {
         int fd = open(device_path, O_RDONLY | O_NONBLOCK);
         if (fd >= 0) {
             out_frame->hardware_present = 1;

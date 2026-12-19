@@ -47,3 +47,4 @@ secret-scan/
 iac-scan/
 vuln-scan/
 sbom/
+native-scan/
