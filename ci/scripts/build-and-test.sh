@@ -22,7 +22,7 @@ read -r -a NET_FLAGS <<< "${DOCKER_NET_FLAGS:---network host}"
 
 # Supply chain (MCO-53): only run the build inside a builder image that is pinned BY DIGEST,
 # signed by our Vault key and carries a signed SBOM. Pin format: registry/repo:tag@sha256:<digest>
-# (tag for humans, digest wins). The publish_builder_image job on GitLab prints this line.
+# (tag for humans, digest wins). The GitLab builder child pipeline (ci/builder.gitlab-ci.yml) prints this line.
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 [[ "${DOTNET_BUILDER_IMAGE}" =~ ^([^@]+)@(sha256:[a-f0-9]{64})$ ]] \
   || { echo "Refusing: DOTNET_BUILDER_IMAGE must be pinned as repo:tag@sha256:<digest>" >&2; exit 2; }

@@ -88,5 +88,5 @@ reason.
 * The planted bugs are small and written to be found. Real code has more paths, so results on real
   code can differ.
 * No fuzzing yet (backlog). Fuzzing finds the runtime bugs these tests never execute.
-* Builder r4 is built, scanned, SBOM'd and signed by the GitLab job `publish_builder_image`
+* Builder r4 is built, scanned, SBOM'd and signed by the GitLab builder child pipeline (`ci/builder.gitlab-ci.yml`)
   (MCO-53), not by hand. See the header of `infra/builder/Dockerfile`.
