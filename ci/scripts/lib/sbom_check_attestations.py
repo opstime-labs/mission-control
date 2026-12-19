@@ -11,6 +11,9 @@ import json
 import os
 import sys
 
+# REQUIRE_NATIVE=false (env): an image without our native library, e.g. the builder image.
+REQUIRE_NATIVE = os.environ.get("REQUIRE_NATIVE", "true") != "false"
+
 
 def fail(msg):
     print(f"SBOM VERIFY FAILED: {msg}", file=sys.stderr)
@@ -41,14 +44,16 @@ def main(att_path, digest, out_dir, platforms):
             native = [c for c in native if any(
                 d.get("ref") == c.get("bom-ref") and d.get("dependsOn")
                 and set(d["dependsOn"]) <= refs for d in bom.get("dependencies", []))]
-            if platform and native:
+            if platform and (native or not REQUIRE_NATIVE):
                 found[platform] = bom
     missing = [p for p in platforms if p not in found]
     if missing:
-        fail(f"no signed SBOM listing libsensor_hal.so for: {' '.join(missing)}")
+        what = "listing libsensor_hal.so " if REQUIRE_NATIVE else ""
+        fail(f"no signed SBOM {what}for: {' '.join(missing)}")
     for p in platforms:
         bom = found[p]
-        print(f"    {p}: {len(bom.get('components', []))} components, signed, includes libsensor_hal.so")
+        lib = ", includes libsensor_hal.so" if REQUIRE_NATIVE else ""
+        print(f"    {p}: {len(bom.get('components', []))} components, signed{lib}")
         if out_dir:
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, f"sbom-{p.replace('/', '-')}.verified.cdx.json"),

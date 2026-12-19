@@ -27,6 +27,8 @@ Thumbs.db
 .env.*
 !.env.example
 !**/.env.example
+# Not a secret: builder image name + tag (MCO-53)
+!infra/builder/image.env
 
 
 # Signing keys: only *.pub files in ci/keys/ may be committed
@@ -47,3 +49,5 @@ secret-scan/
 iac-scan/
 vuln-scan/
 sbom/
+native-scan/
+builder.env

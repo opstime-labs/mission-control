@@ -8,6 +8,7 @@
 # Env:   NEXUS_USER, NEXUS_PASS, REGISTRY_HOST      registry login (skipped if unset)
 #        SBOM_PLATFORMS   default "linux/amd64 linux/arm64"
 #        SBOM_OUT_DIR     if set, the verified SBOMs are written there (for the deploy record)
+#        SBOM_REQUIRE_NATIVE  true (default) | false: images without our native lib (builder)
 #        COSIGN_RUNNER    docker (default, CI) | local (cosign on PATH; tests)
 #        COSIGN_IMAGE     pinned in ci/tool-images.conf
 set -euo pipefail
@@ -47,6 +48,7 @@ fi
 
 # cosign checked the signatures and the digest; now check what was signed.
 read -r -a PLATFORMS <<< "${SBOM_PLATFORMS:-linux/amd64 linux/arm64}"
+REQUIRE_NATIVE="${SBOM_REQUIRE_NATIVE:-true}" \
 python3 -I "${SCRIPTS}/lib/sbom_check_attestations.py" "${WORK}/att.jsonl" "${REF#*@}" \
   "${SBOM_OUT_DIR:-}" "${PLATFORMS[@]}"
 echo "SBOM VERIFIED: ${REF}"

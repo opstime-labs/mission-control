@@ -76,4 +76,15 @@ pass "both platforms attested with the pinned key -> verify passes"
 # 6. Another key: refused.
 if "${S}/verify-sbom.sh" "${REF}" other.pub >/dev/null 2>&1; then fail "other key verified"; fi
 pass "a different public key is refused"
+
+# 7. Image without our native library (the builder image): SBOM_NATIVE_PATH=none.
+SBOM_DIR=sbom-nolib SBOM_NATIVE_PATH=none "${S}/sbom-image.sh" "${NOLIB}" linux/amd64 >/dev/null 2>&1 \
+  || fail "SBOM without native lib failed"
+COSIGN_KEY=good.key "${S}/attest-sbom.sh" "${NOLIB}" sbom-nolib/sbom-linux-amd64.cdx.json >/dev/null 2>&1 \
+  || fail "attest (nolib) failed"
+SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false "${S}/verify-sbom.sh" "${NOLIB}" good.pub >/dev/null 2>&1 \
+  || fail "verify (nolib, native not required) failed"
+if SBOM_PLATFORMS=linux/amd64 "${S}/verify-sbom.sh" "${NOLIB}" good.pub >/dev/null 2>&1; then
+  fail "nolib SBOM passed where the native lib is required"; fi
+pass "image without native lib: SBOM + attest + verify with SBOM_REQUIRE_NATIVE=false; refused by default"
 echo "ALL CHECKS PASSED"
