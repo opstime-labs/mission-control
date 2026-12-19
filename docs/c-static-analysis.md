@@ -65,6 +65,28 @@ What the table says:
   redzone between fields) and the `access()`-then-`open()` race. These need code review, or a
   pattern scanner such as flawfinder (not added).
 
+### CodeQL on the same 12 bugs (2026-12-19)
+
+CodeQL CLI 2.27.7 (the code-scanning engine on GitHub) was run on the same programs with the same
+"finding must point at the BUG line" rule. Set `CODEQL=/path/to/codeql` to add the column locally.
+The `seeded-benchmark` job in `.github/workflows/codeql.yml` runs it on every push, PR and manual
+run, and writes the tables to the job summary.
+
+| Suite | Caught (of 12) | Notes |
+|---|---|---|
+| `security-extended` (the suite code scanning uses here) | 0 | no alerts on any BUG line |
+| `security-and-quality` | 1 | `cpp/constant-comparison` on b05: a side effect of the uninitialized value, not a detection of the read |
+
+Why so low: CodeQL's C/C++ security queries look for **data flowing from an untrusted source**
+(argv, files, network) into a dangerous sink. The planted bugs have no external input, so there is
+no flow to find. As a check, a 6-line program that copies `argv[1]` into a fixed buffer with
+`strcpy` and passes it to `printf` got 3 alerts: `cpp/unbounded-write`, `cpp/tainted-format-string`
+and `cpp/non-constant-format`. So CodeQL works; it answers a different question.
+
+What this means for the pipeline: CodeQL **adds to** cppcheck, clang-tidy and `gcc -fanalyzer`; it
+does not replace them. The 0 alerts on `src/native/` in code scanning means "no tainted flows
+found", not "no memory bugs".
+
 ## 3. A real finding from the exercise
 
 `src/native/sensor_hal.c` had the same `access()`-then-`open()` pattern as `b12`. No tool flagged it.
