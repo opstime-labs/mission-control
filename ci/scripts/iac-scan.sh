@@ -39,7 +39,8 @@ trivy_run() {   # trivy_run <args...>   (paths under /report are the report dir)
       # Map /report/... to the local report dir so both runners take the same arguments.
       local a args=()
       for a in "$@"; do args+=("${a//\/report/${REPORT_DIR}}"); done
-      trivy "${args[@]}"
+      # env -u: Trivy reads TRIVY_IGNOREFILE itself; only the gate pass may apply it.
+      env -u TRIVY_IGNOREFILE trivy "${args[@]}"
       ;;
     docker)
       # Read-only workspace, no network, run as the CI user: the scanner can only read the repo
