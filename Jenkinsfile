@@ -162,6 +162,12 @@ pipeline {
                         } finally {
                             archiveArtifacts artifacts: 'iac-scan/*', allowEmptyArchive: true
                         }
+                        // Dependency vulnerability scan (Trivy fs on NuGet lock files).
+                        try {
+                            sh 'ci/scripts/vuln-scan.sh'
+                        } finally {
+                            archiveArtifacts artifacts: 'vuln-scan/*', allowEmptyArchive: true
+                        }
                     }
 
                     // 2. Path-Filtering: Check if changes strictly affect documentation

@@ -56,7 +56,7 @@ spec:
 # with the stage). Every job appends RESULT_<GATE>=<CI_JOB_STATUS> to its dotenv in
 # after_script, so audit_summary reports what really ran (ci/scripts/release-report.sh).
 stages:
-  - audit                # traceability gate + secret scan (gitleaks) + IaC scan (Trivy config)
+  - audit                # traceability gate + secret scan (gitleaks) + IaC scan + dependency vuln scan (Trivy)
   - build_and_test
   - publish_artifacts      # raw tarball to Nexus (parallel with build_and_push_image)
   - build_and_push_image   # Trivy-scanned candidate, pushed as :<release>-candidate
@@ -162,6 +162,21 @@ iac_scan:
       - iac-scan/             # iac-full.json/.txt/.html (all findings) + iac-gate.txt
     expire_in: 30 days
 
+# ------------------------------------------------------------------------------
+# 1d. VULN SCAN: Trivy fs on the NuGet lock files (blocking on HIGH/CRITICAL CVEs). The built
+# image is scanned again in stage 4. See docs/vulnerability-scanning.md.
+# ------------------------------------------------------------------------------
+vuln_scan:
+  stage: audit
+  needs: []
+  script:
+    - ci/scripts/vuln-scan.sh   # all logic shared by every CI tool
+  artifacts:
+    when: always
+    paths:
+      - vuln-scan/            # vuln-full.json/.txt/.html (all CVEs) + vuln-gate.txt
+    expire_in: 30 days
+
 # GitLab's own analyzer from the template above. Its default stage is "test", which this
 # pipeline does not have, so the stage is set here. It runs on the separate docker-executor
 # scanner runner (ansible/setup_gitlab_runner.yml: no Docker socket, not privileged). On by
@@ -184,7 +199,7 @@ secret_detection:
 # ==============================================================================
 build_and_test:
   stage: build_and_test
-  needs: [audit_gate, secret_scan, iac_scan]
+  needs: [audit_gate, secret_scan, iac_scan, vuln_scan]
   rules:
     - if: '"$[[ inputs.ENABLE_BUILD_AND_TEST ]]" == "true"'
   script:

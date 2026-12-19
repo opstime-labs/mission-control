@@ -189,6 +189,18 @@ stages:
             displayName: 'Publish IaC scan reports'
             condition: always()
 
+      # Dependency vulnerability scan in the same stage: a HIGH/CRITICAL CVE stops the build.
+      - job: VulnScan
+        displayName: 'Dependency Vulnerability Scan (Trivy fs)'
+        steps:
+          - checkout: self
+          - bash: ci/scripts/vuln-scan.sh   # all logic shared by every CI tool
+            displayName: 'Trivy fs scan (NuGet lock files, HIGH/CRITICAL)'
+          - publish: vuln-scan
+            artifact: vuln-scan-report
+            displayName: 'Publish vulnerability scan reports'
+            condition: always()
+
   # =========================================================================
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
   # =========================================================================

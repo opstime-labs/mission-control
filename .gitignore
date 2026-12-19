@@ -45,3 +45,4 @@ dast-reports/
 # Local scan reports (CI uploads them as artifacts)
 secret-scan/
 iac-scan/
+vuln-scan/
