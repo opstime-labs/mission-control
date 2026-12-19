@@ -12,6 +12,8 @@
 #   TRIVY_INSECURE=true              allow a plain-HTTP registry (homelab Nexus :8082)
 #   TRIVY_IMAGE                      scanner image (default: pinned in ci/tool-images.conf)
 #   TRIVY_IGNOREFILE                 repo-relative ignore file (default .trivyignore.yaml)
+#   TRIVY_IGNORE_POLICY              optional repo-relative Rego ignore policy (whole-package
+#                                    accepts the YAML file cannot express; builder image only)
 #   TRIVY_CACHE_VOLUME               docker volume for the vuln DB cache (default trivy-cache-<ci tool>)
 #   HOST_WORKSPACE                   repo path as the Docker host sees it (default $PWD; Jenkins DooD)
 set -euo pipefail
@@ -43,6 +45,10 @@ CACHE_VOLUME="${TRIVY_CACHE_VOLUME:-trivy-cache-${CI_CACHE_TAG}}"
 EXTRA=()
 [ "${TRIVY_INSECURE:-false}" = "true" ] && EXTRA+=(--insecure)
 [ -f "${IGNOREFILE}" ] && EXTRA+=(--ignorefile "/workspace/${IGNOREFILE}")
+if [ -n "${TRIVY_IGNORE_POLICY:-}" ]; then
+  [ -f "${TRIVY_IGNORE_POLICY}" ] || { echo "TRIVY_IGNORE_POLICY not found: ${TRIVY_IGNORE_POLICY}" >&2; exit 2; }
+  EXTRA+=(--ignore-policy "/workspace/${TRIVY_IGNORE_POLICY}")
+fi
 
 echo "--> Trivy DB cache volume: ${CACHE_VOLUME}"
 for platform in "${PLATFORMS[@]}"; do

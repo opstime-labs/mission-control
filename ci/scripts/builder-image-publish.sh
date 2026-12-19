@@ -4,7 +4,8 @@
 #   1. refuse if the tag already exists in Nexus (a tag is never re-pushed: bump -rN instead)
 #   2. build + push linux/amd64, read the pushed digest
 #   3. Trivy scan of that digest (HIGH/CRITICAL fail; accepted findings with expiry in
-#      infra/builder/.trivyignore.yaml, separate from the app's ignore file)
+#      infra/builder/.trivyignore.yaml (by CVE) and infra/builder/trivy-ignore.rego (by package),
+#      separate from the app's ignore file)
 #   4. CycloneDX SBOM of that digest -> sbom/sbom-linux-amd64.cdx.json
 #   5. write builder.env: BUILDER_REF=registry/repo@sha256:... (sign/verify this),
 #      BUILDER_PIN=registry/repo:tag@sha256:... (what the pipelines pin: tag for humans, digest wins)
@@ -54,7 +55,7 @@ echo "--> Pushed ${IMAGE}:${BUILDER_TAG} = ${DIGEST}"
 
 # 3. Scan the pushed digest (its own ignore file: builder findings are not app findings).
 TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true \
-TRIVY_IGNOREFILE=infra/builder/.trivyignore.yaml \
+TRIVY_IGNOREFILE=infra/builder/.trivyignore.yaml TRIVY_IGNORE_POLICY=infra/builder/trivy-ignore.rego \
   "${SCRIPTS}/scan-image-digest.sh" "${REF}" linux/amd64
 
 # 4. SBOM of the same digest (no first-party native code in this image).

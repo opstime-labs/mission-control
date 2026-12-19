@@ -4,17 +4,17 @@
 runtime gates (ASan/UBSan, Valgrind). A planted-bug set measures what each tool really catches, so
 the choice of tools rests on data.
 
-**Status:** the gate script, tests and the r3 builder image definition are in. The gate is switched
+**Status:** the gate script, tests and the r4 builder image definition are in. The gate is switched
 on in the build stage in a follow-up, once the publish job (MCO-53) has built and **signed** builder
-r3 and the pipelines pin its digest. Until then it runs locally only.
+r4 and the pipelines pin its digest. Until then it runs locally only.
 
 ## 1. The gate
 
 `ci/scripts/in-container/native-static-analysis.sh`, to be called by `dotnet-build-test.sh` inside
-the dotnet-builder image (r3 adds `cppcheck` and `clang-tidy`) on all four pipelines.
+the dotnet-builder image (`cppcheck` and `clang-tidy` added from r3 on) on all four pipelines.
 Any finding from any tool fails the build.
 
-| Tool (version in builder r3) | Settings |
+| Tool (version in builder r4) | Settings |
 |---|---|
 | cppcheck 2.13 | `--enable=warning,style,performance,portability --inconclusive --library=posix` |
 | clang-tidy 18 | `clang-analyzer-*`, `bugprone-*`, `cert-*`, warnings as errors |
@@ -89,5 +89,5 @@ reason.
 * The planted bugs are small and written to be found. Real code has more paths, so results on real
   code can differ.
 * No fuzzing yet (backlog). Fuzzing finds the runtime bugs these tests never execute.
-* Builder r3 is built, scanned, SBOM'd and signed by the GitLab job `publish_builder_image`
+* Builder r4 is built, scanned, SBOM'd and signed by the GitLab job `publish_builder_image`
   (MCO-53), not by hand. See the header of `infra/builder/Dockerfile`.

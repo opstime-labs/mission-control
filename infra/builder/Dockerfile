@@ -6,8 +6,9 @@
 #   Generated   GitLab job publish_builder_image (.gitlab-ci.yml) runs ci/scripts/builder-image-publish.sh on
 #               main when infra/builder/** changes (or by hand). Name + tag live in infra/builder/image.env.
 #   Pushed      once, to Nexus as <repo>:<tag>; an existing tag is refused (bump -rN, never re-push).
-#   Scanned     Trivy on the pushed DIGEST; HIGH/CRITICAL fail, accepted findings (statement + expiry) in
-#               infra/builder/.trivyignore.yaml.
+#   Scanned     Trivy on the pushed DIGEST; HIGH/CRITICAL fail. Accepted findings, each with a reason and an
+#               expiry: by CVE in infra/builder/.trivyignore.yaml, by whole package (linux-libc-dev kernel
+#               headers) in infra/builder/trivy-ignore.rego.
 #   SBOM        CycloneDX of the same digest (ci/scripts/sbom-image.sh), kept as a job artifact.
 #   Signed      cosign with the Vault transit key (hashivault://cosign, ci/scripts/sign-image.sh), and the
 #               SBOM attested onto the digest (ci/scripts/attest-sbom.sh). The private key never leaves Vault.
@@ -25,7 +26,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH="/usr/local/bin:${PATH}"
 
 # Java 21 LTS headless for the SonarQube scanner; native toolchain + gates for src/native:
-# gcc/cmake (build), valgrind (leaks), cppcheck + clang-tidy (static analysis, r3, MCO-52)
+# gcc/cmake (build), valgrind (leaks), cppcheck + clang-tidy (static analysis, MCO-52)
 RUN apt-get update -qq \
     && apt-get install -y --no-install-recommends openjdk-21-jre-headless cmake make gcc libc6-dev valgrind \
        cppcheck clang-tidy \
