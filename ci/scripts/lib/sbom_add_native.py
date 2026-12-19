@@ -7,6 +7,7 @@ formal dependency edge from the library to the C library component Trivy found (
 Ubuntu image; musl on the Alpine test image), so tools such as Dependency-Track show it.
 
 usage: sbom_add_native.py <in.json> <out.json> <path-in-image> <sha256> <commit> <platform>
+       sbom_add_native.py --platform-only <in.json> <out.json> <platform>   (image without it)
 """
 import json
 import sys
@@ -59,7 +60,23 @@ def main(src, dst, path, sha256, commit, platform):
         f.write("\n")
 
 
+def platform_only(src, dst, platform):
+    """Record the platform only (verify-sbom.sh matches SBOMs to platforms by it)."""
+    with open(src, encoding="utf-8") as f:
+        bom = json.load(f)
+    if bom.get("bomFormat") != "CycloneDX":
+        sys.exit(f"{src}: not a CycloneDX SBOM")
+    bom["metadata"].setdefault("properties", []).append(
+        {"name": "mission-control:platform", "value": platform})
+    with open(dst, "w", encoding="utf-8") as f:
+        json.dump(bom, f, indent=2)
+        f.write("\n")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 7:
+    if len(sys.argv) == 5 and sys.argv[1] == "--platform-only":
+        platform_only(*sys.argv[2:])
+    elif len(sys.argv) == 7:
+        main(*sys.argv[1:])
+    else:
         sys.exit(__doc__)
-    main(*sys.argv[1:])

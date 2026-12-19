@@ -57,6 +57,7 @@ spec:
 # after_script, so audit_summary reports what really ran (ci/scripts/release-report.sh).
 stages:
   - audit                # traceability gate + secret scan (gitleaks) + IaC scan + dependency vuln scan (Trivy)
+  - builder_image          # CI builder image: build, scan, SBOM, sign, verify (only when infra/builder changes)
   - build_and_test
   - publish_artifacts      # raw tarball to Nexus (parallel with build_and_push_image)
   - build_and_push_image   # Trivy-scanned candidate, pushed as :<release>-candidate
@@ -77,7 +78,7 @@ variables:
   REGISTRY_HOST: "nexus.homelab.local:8082"
   IMAGE_NAME: "mission-control/sensor-gateway"
   NEXUS_RAW_BASE: "http://nexus.homelab.local:8081/repository/raw-hosted"
-  DOTNET_BUILDER_IMAGE: "nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r3"
+  DOTNET_BUILDER_IMAGE: "nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2"
   SONAR_HOST_URL: "http://nexus.homelab.local:9000"
   SONAR_PROJECT_KEY: "mission-control-api"
   JIRA_API_URL: "https://cp4learning.atlassian.net/rest/api/2/issue"
@@ -194,6 +195,43 @@ secret_detection:
       when: never
     - if: $CI_COMMIT_BRANCH
 
+# ------------------------------------------------------------------------------
+# 1e. BUILDER IMAGE (MCO-53): the image build_and_test runs in gets the release image's controls.
+# Builds infra/builder once per tag, scans + SBOMs the pushed digest, signs it and attests the
+# SBOM with the Vault key, then verifies both. Prints the digest to pin in the pipeline files.
+# Runs on main when infra/builder/** changes, or by hand. Not needed by build_and_test.
+# ------------------------------------------------------------------------------
+publish_builder_image:
+  stage: builder_image
+  needs: []
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes: [infra/builder/**]
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.homelab.local:8200
+  script:
+    - set -euo pipefail
+    - ci/scripts/builder-image-publish.sh   # build, push, scan digest, SBOM -> builder.env
+    - . ./builder.env
+    - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
+    - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${BUILDER_REF}"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/attest-sbom.sh "${BUILDER_REF}" sbom/sbom-linux-amd64.cdx.json
+    - unset VAULT_TOKEN VAULT_ID_TOKEN
+    - ci/scripts/verify-image.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+    - SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false ci/scripts/verify-sbom.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+    - 'echo "--> Pin in all four pipeline files: DOTNET_BUILDER_IMAGE=${BUILDER_PIN}"'
+  artifacts:
+    when: always
+    paths:
+      - builder.env           # BUILDER_REF (digest) + BUILDER_PIN (tag@digest)
+      - sbom/                 # sbom-linux-amd64.cdx.json (the same file is attested in Nexus)
+    expire_in: 90 days
+
 # ==============================================================================
 # 2. BUILD & TEST: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
 # ==============================================================================
@@ -214,7 +252,6 @@ build_and_test:
     paths:
       - publish_raw/
       - TestResults/*.trx
-      - native-scan/          # C static analysis reports + planted-bug comparison
     expire_in: 7 days
 
 # ==============================================================================

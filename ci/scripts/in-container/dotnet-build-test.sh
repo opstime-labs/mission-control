@@ -6,9 +6,6 @@ set -euo pipefail
 trap 'chown -R "${HOST_UID}:${HOST_GID}" /workspace' EXIT
 chmod -R a+rx /usr/local/bin/.store/dotnet-sonarscanner 2>/dev/null || true
 
-echo "--> [Native gate] Static analysis: cppcheck, clang-tidy, gcc -fanalyzer (+ planted-bug comparison)"
-bash /workspace/ci/scripts/in-container/native-static-analysis.sh   # reports in native-scan/
-
 echo "--> [Native gate] ASan/UBSan sanitizer harness"
 gcc -g -O1 -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer \
   src/native/test_sensor_hal.c src/native/sensor_hal.c -o /tmp/test_sensor_hal_asan

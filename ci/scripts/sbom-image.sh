@@ -16,6 +16,8 @@
 #   SBOM_RUNNER                      docker (default, CI) | local (trivy + crane on PATH; tests)
 #   SBOM_DIR                         output dir (default sbom)
 #   GIT_COMMIT                       recorded as the native library's version (default: git HEAD)
+#   SBOM_NATIVE_PATH                 path of our native library in the image (default
+#                                    app/libsensor_hal.so); "none" for images without it (builder)
 #   TRIVY_IMAGE, CRANE_IMAGE         pinned in ci/tool-images.conf
 set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -30,7 +32,7 @@ PLATFORMS=("$@")
 
 RUNNER="${SBOM_RUNNER:-docker}"
 SBOM_DIR="${SBOM_DIR:-sbom}"
-NATIVE_PATH="app/libsensor_hal.so"   # Dockerfile: WORKDIR /app, published next to the .dll
+NATIVE_PATH="${SBOM_NATIVE_PATH:-app/libsensor_hal.so}"   # Dockerfile: WORKDIR /app, next to the .dll
 COMMIT="${GIT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 mkdir -p "${SBOM_DIR}"
 
@@ -70,6 +72,12 @@ for platform in "${PLATFORMS[@]}"; do
   out="${SBOM_DIR}/sbom-${platform//\//-}.cdx.json"
   echo "--> [SBOM] ${REF} (${platform})"
   trivy_sbom "${platform}" > "${out}.trivy"
+  if [ "${NATIVE_PATH}" = "none" ]; then   # no first-party native code in this image
+    python3 -I "${SCRIPTS}/lib/sbom_add_native.py" --platform-only "${out}.trivy" "${out}" "${platform}"
+    rm -f "${out}.trivy"
+    echo "    $(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["components"]))' "${out}") components -> ${out}"
+    continue
+  fi
   sha="$(native_sha256 "${platform}")"
   # sha256 of empty input = the file was not in the image: fail rather than record a lie.
   if [ -z "${sha}" ] || [ "${sha}" = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]; then

@@ -1,0 +1,10 @@
+# Accepted findings in the CI BUILDER image only (infra/builder), MCO-53. Separate from the app's
+# .trivyignore.yaml: the builder never ships, but it runs our build, so it is scanned and gated.
+# Every entry: statement + expiry. When it expires the finding fails the publish job again.
+vulnerabilities:
+  - id: CVE-2026-128145
+    expired_at: 2027-01-31
+    statement: >-
+      Microsoft.Bcl.Cryptography 10.0.16 inside the .NET SDK's bundled dotnet-user-jwts tool
+      (base image mcr.microsoft.com/dotnet/sdk:10.0-noble). We never run that tool in CI. Fixed
+      upstream in 10.0.17+; rebuild the builder (bump -rN) when the SDK base image picks it up.
