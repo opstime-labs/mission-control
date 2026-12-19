@@ -323,8 +323,10 @@ stages:
               set -euo pipefail
               . ./image.env   # IMAGE_REF=registry/repo@sha256:..., written only after the digest scan passed
               [ -n "${IMAGE_REF:-}" ] || { echo "No scanned digest from the previous step: refusing to sign" >&2; exit 1; }
+              TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" TRIVY_INSECURE=true ci/scripts/sbom-image.sh "$IMAGE_REF"   # CycloneDX per platform
               VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/azure-oidc-token.sh)" ci/scripts/vault-login.sh)"
               VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
+              VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/attest-sbom.sh "$IMAGE_REF" sbom/*.cdx.json   # SBOMs signed onto the digest
               unset VAULT_TOKEN
               ci/scripts/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
               echo "##vso[task.setvariable variable=IMAGE_REF;isOutput=true]${IMAGE_REF}"
@@ -338,6 +340,11 @@ stages:
               NEXUS_PASS: $(NEXUS_PASS)
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)   # only to request the OIDC token
               TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
+
+          - publish: sbom
+            artifact: sbom
+            displayName: 'Publish SBOM (CycloneDX, attested in Nexus)'
+            condition: and(always(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
 
   # =========================================================================
   # STAGE 5: RELEASE READINESS REVIEW (ENVIRONMENT APPROVAL) & SIL ANSIBLE CUTOVER

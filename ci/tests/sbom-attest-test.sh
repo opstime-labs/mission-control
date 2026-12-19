@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Local end-to-end test for sbom-image.sh -> attest-sbom.sh -> verify-sbom.sh.
+# Uses a throwaway local registry (crane registry serve), a throwaway cosign key pair and a
+# 2-platform test image (alpine + a fake app/libsensor_hal.so). No Vault, no Nexus.
+#
+#   ci/tests/sbom-attest-test.sh        needs trivy, cosign, crane, python3 on PATH; network
+#                                       once, to pull alpine:3.22 for the test image
+# What this does NOT cover: the docker runners and the Vault key (hashivault://cosign). The
+# Vault signing path itself is covered by vault-cosign-image-test.sh.
+set -euo pipefail
+S="$(cd "$(dirname "$0")/../scripts" && pwd)"
+export SBOM_RUNNER=local COSIGN_RUNNER=local TRIVY_INSECURE=true COSIGN_PASSWORD=""
+WORK="$(mktemp -d)"; PORT="${TEST_REGISTRY_PORT:-5555}"; REG="localhost:${PORT}"
+pass() { echo "PASS: $*"; }; fail() { echo "FAIL: $*" >&2; exit 1; }
+crane registry serve --address "${REG}" >"${WORK}/registry.log" 2>&1 &
+REG_PID=$!
+trap 'kill "${REG_PID}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
+sleep 1
+cd "${WORK}"
+
+# Test image: alpine (real OS packages for Trivy) + app/libsensor_hal.so, for amd64 and arm64.
+mkdir -p layer/app && head -c 4096 /dev/urandom > layer/app/libsensor_hal.so
+tar -C layer -cf native.tar app
+WANT_SHA="$(sha256sum layer/app/libsensor_hal.so | cut -d' ' -f1)"
+for arch in amd64 arm64; do
+  crane append -b alpine:3.22 --platform "linux/${arch}" -f native.tar -t "${REG}/t/app:${arch}" >/dev/null 2>&1
+  crane append -b alpine:3.22 --platform "linux/${arch}" -f /dev/null -t "${REG}/t/nolib:${arch}" >/dev/null 2>&1 || true
+done
+crane index append -m "${REG}/t/app:amd64" -m "${REG}/t/app:arm64" -t "${REG}/t/app:multi" >/dev/null 2>&1
+REF="${REG}/t/app@$(crane digest "${REG}/t/app:multi")"
+NOLIB="${REG}/t/nolib@$(crane digest "${REG}/t/nolib:amd64")"
+
+# 1. SBOM per platform, with the native library and its real hash.
+"${S}/sbom-image.sh" "${REF}" >/dev/null 2>&1 || fail "sbom-image.sh failed"
+for p in linux-amd64 linux-arm64; do
+  f="sbom/sbom-${p}.cdx.json"
+  python3 -I - "${f}" "${WANT_SHA}" <<'PY' || fail "SBOM content (${p})"
+import json, sys
+bom = json.load(open(sys.argv[1]))
+names = [c["name"] for c in bom["components"]]
+native = [c for c in bom["components"] if c["name"] == "sensor_hal"][0]
+assert native["hashes"][0]["content"] == sys.argv[2], "hash mismatch"
+assert "musl" in names, "OS packages missing"
+PY
+done
+pass "SBOM per platform: OS packages + libsensor_hal.so with the hash of the file in the image"
+
+# 2. An image without the library: no SBOM (the script must not record a component it can't see).
+if "${S}/sbom-image.sh" "${NOLIB}" linux/amd64 >/dev/null 2>&1; then fail "SBOM made without the .so"; fi
+pass "image without libsensor_hal.so is refused"
+
+cosign generate-key-pair --output-key-prefix good >/dev/null 2>&1
+cosign generate-key-pair --output-key-prefix other >/dev/null 2>&1
+
+# 3. Before attesting: deploy gate refuses.
+if "${S}/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1; then fail "verified with no attestation"; fi
+pass "no attestation -> verify fails closed"
+
+# 4. Only one platform attested: still refused.
+COSIGN_KEY=good.key "${S}/attest-sbom.sh" "${REF}" sbom/sbom-linux-amd64.cdx.json >/dev/null 2>&1 \
+  || fail "attest (amd64) failed"
+if "${S}/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1; then fail "verified with arm64 missing"; fi
+pass "one platform missing -> verify fails"
+
+# 5. Both attested: passes, verified SBOMs written out.
+COSIGN_KEY=good.key "${S}/attest-sbom.sh" "${REF}" sbom/sbom-linux-arm64.cdx.json >/dev/null 2>&1 \
+  || fail "attest (arm64) failed"
+SBOM_OUT_DIR=verified "${S}/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1 || fail "verify failed"
+[ -s verified/sbom-linux-amd64.verified.cdx.json ] && [ -s verified/sbom-linux-arm64.verified.cdx.json ] \
+  || fail "verified SBOMs not written"
+pass "both platforms attested with the pinned key -> verify passes"
+
+# 6. Another key: refused.
+if "${S}/verify-sbom.sh" "${REF}" other.pub >/dev/null 2>&1; then fail "other key verified"; fi
+pass "a different public key is refused"
+echo "ALL CHECKS PASSED"

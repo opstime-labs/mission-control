@@ -46,3 +46,4 @@ dast-reports/
 secret-scan/
 iac-scan/
 vuln-scan/
+sbom/

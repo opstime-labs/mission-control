@@ -266,7 +266,7 @@ build_and_push_image:
       dotenv: image.env
 
 # ==============================================================================
-# 5. RELEASE GATE (a): SIGN THE PUSHED IMAGE BY DIGEST (cosign, key in Vault), THEN PROMOTE ITS TAGS
+# 5. RELEASE GATE (a): SBOM + SIGN THE PUSHED IMAGE BY DIGEST (cosign, key in Vault), THEN PROMOTE ITS TAGS
 # Its own job, separate from the image build: GitLab exposes id_tokens to every
 # command in a job, so keeping signing separate keeps the Vault ID token out of the build.
 # ==============================================================================
@@ -282,14 +282,19 @@ sign_image:
     - set -euo pipefail
     - echo "=== [SIGN] SIGNING ${IMAGE_REF} (cosign, key in Vault) ==="
     - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
+    - TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true ci/scripts/sbom-image.sh "${IMAGE_REF}"   # CycloneDX per platform
     - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
     - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${IMAGE_REF}"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/attest-sbom.sh "${IMAGE_REF}" sbom/*.cdx.json   # SBOMs signed onto the digest
     - unset VAULT_TOKEN VAULT_ID_TOKEN
     - ci/scripts/promote-image.sh "${IMAGE_REF}"   # verify signature, then :release + :latest -> this digest
   after_script:
     - echo "RESULT_SIGN=${CI_JOB_STATUS}" >> result-sign.env
   artifacts:
     when: always
+    paths:
+      - sbom/                 # sbom-linux-<arch>.cdx.json (the same files are attested in Nexus)
+    expire_in: 90 days
     reports:
       dotenv: result-sign.env
 
