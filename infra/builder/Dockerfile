@@ -3,8 +3,9 @@
 # clang-tidy). Every pipeline runs build-and-test inside it, so it gets the same supply-chain controls as the
 # release image (MCO-53):
 #
-#   Generated   GitLab job publish_builder_image (.gitlab-ci.yml) runs ci/scripts/builder-image-publish.sh on
-#               main when infra/builder/** changes (or by hand). Name + tag live in infra/builder/image.env.
+#   Generated   GitLab child pipeline ci/builder.gitlab-ci.yml (started by the builder_image job in
+#               .gitlab-ci.yml after the audit gates pass) runs ci/scripts/builder-image-publish.sh on main when
+#               infra/builder/** changes (or by hand). Name + tag live in infra/builder/image.env.
 #   Pushed      once, to Nexus as <repo>:<tag>; an existing tag is refused (bump -rN, never re-push).
 #   Scanned     Trivy on the pushed DIGEST; HIGH/CRITICAL fail. Accepted findings, each with a reason and an
 #               expiry: by CVE in infra/builder/.trivyignore.yaml, by whole package (linux-libc-dev kernel
@@ -12,9 +13,10 @@
 #   SBOM        CycloneDX of the same digest (ci/scripts/sbom-image.sh), kept as a job artifact.
 #   Signed      cosign with the Vault transit key (hashivault://cosign, ci/scripts/sign-image.sh), and the
 #               SBOM attested onto the digest (ci/scripts/attest-sbom.sh). The private key never leaves Vault.
-#   Verified    by the publish job right away, and by every pipeline before use: DOTNET_BUILDER_IMAGE is
-#               pinned as <repo>:<tag>@sha256:<digest>; build-and-test verifies the signature + SBOM with
-#               ci/keys/cosign.pub before running anything in it (enabled in the follow-up to MCO-53).
+#   Verified    by the publish job right away, and before use: DOTNET_BUILDER_IMAGE is pinned as
+#               <repo>:<tag>@sha256:<digest> in all four pipelines, and ci/scripts/build-and-test.sh verifies
+#               the signature + SBOM with ci/keys/cosign.pub before running anything in it. GitLab, GitHub and
+#               Azure verify; Jenkins skips it (BUILDER_VERIFY=skip, Docker-out-of-Docker) and logs a warning.
 #
 # Do not build and push this by hand: an unsigned image will not pass verification.
 #=================================================================================================================
