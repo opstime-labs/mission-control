@@ -12,7 +12,11 @@ NATIVE_DIR="${ROOT}/src/native" REPORT_DIR="${WORK}/ok" "${S}" >/dev/null 2>&1 |
 for f in cppcheck.txt clang-tidy.txt gcc-analyzer.txt tool-versions.txt; do
   [ -f "${WORK}/ok/${f}" ] || fail "report ${f} missing"
 done
-pass "src/native: 0 findings, reports written"
+for f in cppcheck.txt clang-tidy.txt gcc-analyzer.txt; do
+  grep -q '^# command: ' "${WORK}/ok/${f}" || fail "${f} has no header"
+  grep -q '^RESULT: PASS, 0 findings' "${WORK}/ok/${f}" || fail "${f} has no PASS result line"
+done
+pass "src/native: 0 findings, each report has a header and RESULT: PASS"
 
 mkdir -p "${WORK}/bad"
 cp "${ROOT}"/src/native/*.c "${ROOT}"/src/native/*.h "${WORK}/bad/"
@@ -31,7 +35,10 @@ int sensor_tag_len(void) {
 }
 C
 if NATIVE_DIR="${WORK}/bad" REPORT_DIR="${WORK}/badr" "${S}" >/dev/null 2>&1; then fail "planted heap overflow passed"; fi
-grep -q 'sensor_hal.c' "${WORK}/badr/cppcheck.txt" "${WORK}/badr/clang-tidy.txt" "${WORK}/badr/gcc-analyzer.txt" \
-  || fail "report does not name the file"
-pass "planted heap overflow fails the gate and the report names sensor_hal.c"
+# A FINDING line (file:line:), not just the file name in the header.
+grep -qE 'sensor_hal\.c:[0-9]+' "${WORK}/badr/cppcheck.txt" "${WORK}/badr/clang-tidy.txt" "${WORK}/badr/gcc-analyzer.txt" \
+  || fail "no finding names sensor_hal.c:<line>"
+grep -q '^RESULT: FAIL' "${WORK}/badr/cppcheck.txt" "${WORK}/badr/clang-tidy.txt" "${WORK}/badr/gcc-analyzer.txt" \
+  || fail "no report says RESULT: FAIL"
+pass "planted heap overflow fails the gate; a report shows sensor_hal.c:<line> and RESULT: FAIL"
 echo "ALL CHECKS PASSED"
