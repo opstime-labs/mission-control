@@ -1,0 +1,10 @@
+# CodeQL configuration (MCO-56). Advanced setup, not GitHub's default setup, for two reasons:
+#   1. tests/c-seeded/ holds 12 DELIBERATE bugs (the MCO-52 tool benchmark). They must not show
+#      up as real alerts in the Security tab. (For C, the manual build below never compiles them
+#      anyway; this also keeps them out of any future build-mode change.)
+#   2. The configuration is reviewed and versioned like the rest of the CI.
+name: mission-control CodeQL config
+queries:
+  - uses: security-extended   # default suite + lower-precision security queries
+paths-ignore:
+  - tests/c-seeded/**

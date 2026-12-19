@@ -1,0 +1,57 @@
+# CodeQL code scanning (MCO-56): semantic, data-flow SAST for the C# API and the native C library.
+# Complements, does not replace: SonarQube (C# quality gate, homelab), cppcheck / clang-tidy /
+# gcc -fanalyzer (C gate in build-and-test), Trivy (dependencies, images). Results go to the
+# repository's Security tab (code scanning alerts).
+#
+# Runs on GitHub-hosted runners: public repository, no homelab access or secrets needed.
+name: "CodeQL"
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    - cron: '17 6 * * 1'   # weekly: new queries find old code
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      security-events: write   # upload SARIF to code scanning
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: none     # source-level extraction; no dotnet restore against the homelab feed
+          - language: c-cpp
+            build-mode: manual   # compile exactly src/native, nothing else (planted bugs stay out)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Build native library (C)
+        if: matrix.language == 'c-cpp'
+        run: |
+          gcc -std=c11 -Wall -Wextra -fPIC -shared -o /tmp/libsensor_hal.so src/native/sensor_hal.c
+          gcc -std=c11 -Wall -Wextra -o /tmp/test_sensor_hal src/native/test_sensor_hal.c src/native/sensor_hal.c
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
