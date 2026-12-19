@@ -11,6 +11,19 @@ Status: Level 3. Both the release tarball (manifest) and the container image are
 - `infra/vault/policies/ci-sign-release-blob.hcl`: the CI token may sign with that one key, nothing else.
 - `ci/tests/vault-transit-blob-test.sh`: against a throwaway dev Vault, proves sign, verify, tamper refusal, seven denied actions for the CI token, and that rotation needs a reviewed `ci/keys/` update.
 
+## Raw release SBOM and provenance (MCO-55)
+`publish-raw.sh` now uploads three more files next to the tarball, and `verify-before-deploy.sh` downloads and checks them from Nexus:
+
+| File | What it is |
+|---|---|
+| `<tarball>.cdx.json` | CycloneDX SBOM of `publish_raw/` (`sbom-raw.sh`): NuGet packages from `*.deps.json` (Trivy `fs`) plus first-party `sensor_hal` with the SHA-256 of `libsensor_hal.so`. No OS packages are in the archive, so the C library is recorded as "from the target host". |
+| `<tarball>.provenance.json` | in-toto Statement v1 with a SLSA provenance v1 predicate (`lib/make_provenance.py`). Subject: tarball name + SHA-256. Records the git commit, the **builder image digest** (`DOTNET_BUILDER_IMAGE`, refused unless pinned by digest), the CI tool and run URL, and the SBOM as a byproduct by SHA-256. |
+| `<tarball>.provenance.json.sig` | Ed25519 signature from the same Vault `release-blob` key. One signature covers origin and SBOM. |
+
+`verify-release-provenance.sh` checks the signature, then the subject name and digest, the SBOM digest, that the SBOM is CycloneDX and lists `sensor_hal`, and that commit and builder digest are present. `tamper-test-provenance.sh` proves that a changed tarball, an edited SBOM, an edited provenance (swapped builder digest) and a provenance for another file name are all refused. Local test: `ci/tests/release-provenance-test.sh`.
+
+Honest scope: the pipeline writes the provenance about itself, in the same job that publishes. It is SLSA-format, signed provenance, not a SLSA Build Level 3 claim (that needs a provenance generator isolated from the build steps). The builder digest is the one the pipeline is configured with. `build-and-test.sh` verifies and runs exactly that digest, but the provenance itself does not prove it. Jenkins writes the SBOM and provenance but cannot sign them (no Vault identity).
+
 ## Evolution (how signing got here)
 | Level | Where the private key lives | What it protects against | What it does not | Evidence |
 |---|---|---|---|---|

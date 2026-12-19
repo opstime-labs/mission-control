@@ -264,7 +264,10 @@ pipeline {
             }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
-                    sh 'CI_TOOL=jenkins ci/scripts/publish-raw.sh   # all logic shared by every CI tool'
+                    // DooD: the raw-release SBOM runs Trivy in docker, which needs the host path (MCO-55)
+                    withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {
+                        sh 'CI_TOOL=jenkins ci/scripts/publish-raw.sh   # all logic shared by every CI tool'
+                    }
                 }
                 script { env.RAW_ARTIFACT_URL = sh(returnStdout: true, script: 'sed -n "s/^RAW_ARTIFACT_URL=//p" raw.env 2>/dev/null || true').trim() }
             }
