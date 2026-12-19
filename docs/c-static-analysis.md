@@ -4,13 +4,12 @@
 runtime gates (ASan/UBSan, Valgrind). A planted-bug set measures what each tool really catches, so
 the choice of tools rests on data.
 
-**Status:** the gate script, tests and the r4 builder image definition are in. The gate is switched
-on in the build stage in a follow-up, once the publish job (MCO-53) has built and **signed** builder
-r4 and the pipelines pin its digest. Until then it runs locally only.
+**Status:** on in the build stage of all four pipelines, inside builder r4 (pinned by digest,
+signed and SBOM-attested by the MCO-53 publish job). Reports go to the `native-scan` artifact.
 
 ## 1. The gate
 
-`ci/scripts/in-container/native-static-analysis.sh`, to be called by `dotnet-build-test.sh` inside
+`ci/scripts/in-container/native-static-analysis.sh`, called by `dotnet-build-test.sh` inside
 the dotnet-builder image (`cppcheck` and `clang-tidy` added from r3 on) on all four pipelines.
 Any finding from any tool fails the build.
 

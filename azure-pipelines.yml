@@ -84,7 +84,7 @@ variables:
   - name: NEXUS_RAW_BASE
     value: 'http://nexus.homelab.local:8081/repository/raw-hosted'
   - name: DOTNET_BUILDER_IMAGE
-    value: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r2'
+    value: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r4@sha256:9c1cc2f1ff6583d1782e8acd6a90afc8788fa38fa2703f3247d652f1b4c7efd0'
   - name: SONAR_HOST_URL
     value: 'http://nexus.homelab.local:9000'
   - name: SONAR_PROJECT_KEY
@@ -242,6 +242,12 @@ stages:
               testResultsFiles: '**/test_results.trx'
               searchFolder: '$(Build.SourcesDirectory)/TestResults'
               failTaskOnFailedTests: true
+
+          - publish: native-scan
+            artifact: native-scan-report
+            displayName: 'Publish native static analysis reports'
+            condition: always()
+            continueOnError: true   # absent if the build failed before the C gate ran
 
   # =========================================================================
   # STAGE 3: PUBLISH RAW BINARY RELEASE ARCHIVE TO NEXUS
