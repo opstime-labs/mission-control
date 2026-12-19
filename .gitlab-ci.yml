@@ -203,7 +203,9 @@ secret_detection:
 # ------------------------------------------------------------------------------
 publish_builder_image:
   stage: builder_image
-  needs: []
+  # Same gates as build_and_test: no signing for a commit that failed traceability or a scan.
+  # (It was needs: [] at first, so pipeline #94 built and pushed r3 although audit_gate had failed.)
+  needs: [audit_gate, secret_scan, iac_scan, vuln_scan]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes: [infra/builder/**]
