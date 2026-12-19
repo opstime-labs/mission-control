@@ -1,0 +1,38 @@
+# ==============================================================================
+# CI BUILDER IMAGE PIPELINE (MCO-53, MCO-54): child pipeline of .gitlab-ci.yml (bridge job
+# builder_image). Builds infra/builder once per tag (infra/builder/image.env), scans + SBOMs the
+# pushed digest, signs it and attests the SBOM with the Vault key, then verifies both, and prints
+# the repo:tag@sha256 line to pin in the four pipeline files. The parent already ran the audit
+# gates for this commit; variables from the parent's `variables:` block are forwarded.
+# ==============================================================================
+stages:
+  - publish
+
+default:
+  tags:
+    - self-hosted
+    - homelab
+
+publish_builder_image:
+  stage: publish
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.homelab.local:8200
+  script:
+    - set -euo pipefail
+    - ci/scripts/builder-image-publish.sh   # build, push, scan digest, SBOM -> builder.env
+    - . ./builder.env
+    - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
+    - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${BUILDER_REF}"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/attest-sbom.sh "${BUILDER_REF}" sbom/sbom-linux-amd64.cdx.json
+    - unset VAULT_TOKEN VAULT_ID_TOKEN
+    - ci/scripts/verify-image.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+    - SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false ci/scripts/verify-sbom.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+    - 'echo "--> Pin in all four pipeline files: DOTNET_BUILDER_IMAGE=${BUILDER_PIN}"'
+  artifacts:
+    when: always
+    paths:
+      - builder.env           # BUILDER_REF (digest) + BUILDER_PIN (tag@digest)
+      - sbom/                 # sbom-linux-amd64.cdx.json (the same file is attested in Nexus)
+    expire_in: 90 days
