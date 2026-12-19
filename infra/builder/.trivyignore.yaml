@@ -8,3 +8,10 @@ vulnerabilities:
       Microsoft.Bcl.Cryptography 10.0.16 inside the .NET SDK's bundled dotnet-user-jwts tool
       (base image mcr.microsoft.com/dotnet/sdk:10.0-noble). We never run that tool in CI. Fixed
       upstream in 10.0.17+; rebuild the builder (bump -rN) when the SDK base image picks it up.
+  - id: CVE-2021-0341
+    expired_at: 2027-01-31
+    statement: >-
+      okhttp 3.14.2 shaded inside sonar-scanner-cli-5.0.1.3006.jar, which dotnet-sonarscanner
+      9.0.1 bundles. It is the HTTP client the scanner uses to talk to our own SonarQube on the
+      homelab network; the CVE is hostname verification in okhttp (Android). Fix: move to a
+      dotnet-sonarscanner release that bundles a newer scanner CLI (new -rN, new tag name).

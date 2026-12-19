@@ -100,6 +100,18 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
+      - name: PR title is the squash commit subject, so it needs a Jira key too
+        # PR 89's title "MCO-52/MCO-53: ..." became main's commit subject and failed GitLab's
+        # traceability gate after merge (pipeline #94). Same regex as ci/scripts/traceability-gate.sh.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [[ "$PR_TITLE" =~ ^[A-Z][A-Z0-9]{1,9}-[0-9]+:[[:space:]]+[^[:space:]] ]]; then
+            echo "PR title OK"
+          else
+            echo "::error::PR title must start with '<KEY>-<n>: ' (one key). Edit the title, then re-run this job."
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
