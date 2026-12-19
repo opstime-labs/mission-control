@@ -41,9 +41,12 @@ names = [c["name"] for c in bom["components"]]
 native = [c for c in bom["components"] if c["name"] == "sensor_hal"][0]
 assert native["hashes"][0]["content"] == sys.argv[2], "hash mismatch"
 assert "musl" in names, "OS packages missing"
+libc = [c["bom-ref"] for c in bom["components"] if c["name"] == "musl"][0]
+edge = [d for d in bom["dependencies"] if d["ref"] == native["bom-ref"]]
+assert edge and edge[0]["dependsOn"] == [libc], "sensor_hal -> C library edge missing"
 PY
 done
-pass "SBOM per platform: OS packages + libsensor_hal.so with the hash of the file in the image"
+pass "SBOM per platform: OS packages + libsensor_hal.so (hash of the file in the image, edge to the C library)"
 
 # 2. An image without the library: no SBOM (the script must not record a component it can't see).
 if "${S}/sbom-image.sh" "${NOLIB}" linux/amd64 >/dev/null 2>&1; then fail "SBOM made without the .so"; fi
