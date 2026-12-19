@@ -9,7 +9,7 @@ gate refuses an image without one.
 | Step | Script | What it does |
 |---|---|---|
 | After the digest scan | `sbom-image.sh` | Trivy reads the **pushed digest** per platform and writes `sbom/sbom-linux-<arch>.cdx.json` |
-| | | Adds `libsensor_hal.so` as a first-party component, with the SHA-256 of the file in that platform's image |
+| | | Adds `libsensor_hal.so` as a first-party component, with the SHA-256 of the file in that platform's image and a dependency edge to `libc6` |
 | Signing job | `attest-sbom.sh` | `cosign attest --type cyclonedx`, key `hashivault://cosign` (the private key stays in Vault) |
 | Verify-before-deploy | `verify-sbom.sh` | `cosign verify-attestation` with the pinned public key, then checks every platform has an SBOM for this digest that lists the native library. Fails closed |
 
@@ -23,7 +23,9 @@ one attested in Nexus, next to the image.
 * **Added by us:** `sensor_hal` (`/app/libsensor_hal.so`, built from `src/native`), version =
   git commit, hash = the file in the image. Trivy cannot see it because it has no package
   metadata. It has no third-party C dependencies; it links only glibc, which is listed as
-  `libc6`.
+  `libc6`. A formal `dependencies` edge `sensor_hal -> libc6` (that platform's purl) is
+  added, so Dependency-Track and similar tools draw it. No C library in the SBOM = the script
+  fails, and the deploy gate also requires the edge.
 
 ## 3. Limits (say these plainly)
 

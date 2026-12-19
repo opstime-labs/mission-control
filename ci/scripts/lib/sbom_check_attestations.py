@@ -2,7 +2,7 @@
 
 cosign has already checked each signature against the pinned key. This checks the content:
 every expected platform has an SBOM for this exact digest that lists the first-party
-sensor_hal library with a SHA-256. Exit 1 otherwise.
+sensor_hal library with a SHA-256 and its dependency edge (to the C library). Exit 1 otherwise.
 
 usage: sbom_check_attestations.py <att.jsonl> <sha256:digest> <out-dir or ""> <platform>...
 """
@@ -36,6 +36,11 @@ def main(att_path, digest, out_dir, platforms):
             platform = props.get("mission-control:platform")
             native = [c for c in bom.get("components", [])
                       if c.get("name") == "sensor_hal" and c.get("hashes")]
+            refs = {c.get("bom-ref") for c in bom.get("components", [])}
+            # sensor_hal must have its dependency edge, to a component that is in this SBOM.
+            native = [c for c in native if any(
+                d.get("ref") == c.get("bom-ref") and d.get("dependsOn")
+                and set(d["dependsOn"]) <= refs for d in bom.get("dependencies", []))]
             if platform and native:
                 found[platform] = bom
     missing = [p for p in platforms if p not in found]

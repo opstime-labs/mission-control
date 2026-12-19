@@ -2,12 +2,16 @@
 
 Trivy finds components from package metadata, so a library we build ourselves
 (src/native -> libsensor_hal.so, loaded by P/Invoke) is invisible to it. This adds it as a
-component with the SHA-256 of the file inside the image, and records the platform.
+component with the SHA-256 of the file inside the image, records the platform, and adds a
+formal dependency edge from the library to the C library component Trivy found (libc6 on the
+Ubuntu image; musl on the Alpine test image), so tools such as Dependency-Track show it.
 
 usage: sbom_add_native.py <in.json> <out.json> <path-in-image> <sha256> <commit> <platform>
 """
 import json
 import sys
+
+LIBC_NAMES = ("libc6", "musl")
 
 
 def main(src, dst, path, sha256, commit, platform):
@@ -28,9 +32,16 @@ def main(src, dst, path, sha256, commit, platform):
             {"name": "mission-control:path", "value": path},
             {"name": "mission-control:source", "value": "src/native"},
             {"name": "mission-control:origin", "value": "first-party"},
-            {"name": "mission-control:links", "value": "glibc (libc6, listed above)"},
         ],
     })
+    # Formal edge: sensor_hal -> the C library it links (its only dependency). Use the bom-ref
+    # Trivy gave that component (a purl with this platform's arch). No C library in the SBOM
+    # means the SBOM is incomplete for this binary: fail rather than leave the edge out.
+    libc = [c for c in bom["components"] if c.get("name") in LIBC_NAMES and c.get("bom-ref")]
+    if not libc:
+        sys.exit(f"{src}: no C library component ({', '.join(LIBC_NAMES)}) for sensor_hal to link")
+    bom.setdefault("dependencies", []).append({"ref": ref, "dependsOn": [libc[0]["bom-ref"]]})
+
     # The image depends on it, like on every other component Trivy lists.
     root = bom.get("metadata", {}).get("component", {}).get("bom-ref")
     if root:
