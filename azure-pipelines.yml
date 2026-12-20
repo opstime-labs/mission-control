@@ -581,6 +581,14 @@ stages:
               RUN_ID: $(Build.BuildId)
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)   # only to request the OIDC token
 
+          # Run summary page (Extensions tab): run, gates and reports in Markdown. Artifacts only download on Azure.
+          - bash: |
+              f="$(Build.SourcesDirectory)/release-report/evidence-summary.md"
+              if [ -s "$f" ]; then echo "##vso[task.uploadsummary]$f"
+              else echo "##vso[task.logissue type=warning]No evidence summary: the bundle step did not get that far"; fi
+            displayName: 'Evidence Summary on the Run Page'
+            condition: succeededOrFailed()
+
           - task: PublishPipelineArtifact@1
             condition: succeededOrFailed()
             inputs:
