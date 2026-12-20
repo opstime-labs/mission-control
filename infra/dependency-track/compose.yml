@@ -1,0 +1,56 @@
+# OWASP Dependency-Track v5 (MCO-61): keeps every signed image SBOM and re-checks it when new
+# advisories appear. Runs on its own, next to Nexus/SonarQube/Vault on the mini PC:
+#   cd infra/dependency-track && cp .env.example .env && chmod 600 .env   # then set the values
+#   docker compose up -d
+# Self-contained: own project, own network, own PostgreSQL. It does not touch the containers of
+# infra/control-plane/ or anything started with docker run. Setup and CI key: docs/dependency-track.md.
+# Host folders: ${DTRACK_HOST_DIR}/db (PostgreSQL), ${DTRACK_HOST_DIR}/data (API server, UID 1000).
+name: dependency-track
+
+services:
+  dtrack-db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    container_name: dtrack-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=dtrack
+      - POSTGRES_PASSWORD=${DTRACK_DB_PASSWORD:?set DTRACK_DB_PASSWORD in .env}
+      - POSTGRES_DB=dtrack
+    volumes:
+      - ${DTRACK_HOST_DIR:-/opt/dtrack}/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dtrack -d dtrack || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # No published port: only the API server reaches the database (compose network).
+
+  dtrack-apiserver:
+    image: dependencytrack/apiserver:5.2.3@sha256:d676e488cd25b4d4fc20c0354521ae0a647778da2c8bb81482b8959c32474535
+    container_name: dtrack-apiserver
+    restart: unless-stopped
+    depends_on:
+      dtrack-db:
+        condition: service_healthy
+    mem_limit: 3g   # JVM heap = 80% of this (image default MaxRAMPercentage=80)
+    environment:
+      - DT_DATASOURCE_URL=jdbc:postgresql://dtrack-db:5432/dtrack
+      - DT_DATASOURCE_USERNAME=dtrack
+      - DT_DATASOURCE_PASSWORD=${DTRACK_DB_PASSWORD:?set DTRACK_DB_PASSWORD in .env}
+    ports:
+      - "8091:8080"   # REST API (CI uploads, frontend calls). The image's port 9000 (health) is not published.
+    volumes:
+      - ${DTRACK_HOST_DIR:-/opt/dtrack}/data:/data
+    # The image ships its own healthcheck (GET :9000/health inside the container).
+
+  dtrack-frontend:
+    image: dependencytrack/frontend:5.2.3@sha256:14520c3742eecb1cb20d76824468264db56c40ead217445ac57a558c68b2d2a3
+    container_name: dtrack-frontend
+    restart: unless-stopped
+    depends_on:
+      - dtrack-apiserver
+    environment:
+      # The browser calls the API directly, so this is the API address as YOUR browser reaches it.
+      - API_BASE_URL=${DTRACK_API_BASE_URL:?set DTRACK_API_BASE_URL in .env}
+    ports:
+      - "8090:8080"   # Dependency-Track web UI
