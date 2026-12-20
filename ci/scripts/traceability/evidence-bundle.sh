@@ -21,6 +21,8 @@
 #   evidence/index.html                              the same as one page: run, gates, reports linked
 #                                                    (open after unzipping; loads nothing external)
 #   evidence/SHA256SUMS                              SHA-256 of every file above
+# Also, for viewing in the CI tool (not signed: the zip is the record): release-report/evidence/
+# (the bundle unzipped, index.html at its top) and release-report/evidence-summary.md.
 # Next to the zip: <zip>.sha256 (one line) and, when signed, <zip>.sha256.sig. Vault signs the
 # small manifest, not the zip (same SHA256SUMS pattern as the raw release; Vault caps input at 1 MiB).
 # Check it with ci/scripts/verify/verify-evidence-bundle.sh.
@@ -117,7 +119,7 @@ else SIGNING="NONE: this run does not sign (SIGN_WITH_VAULT=${SIGN}); the checks
 # index.html: one page per release (run, gates, every report linked or listed as missing).
 : > "$WORK/missing.tsv"
 for m in ${MISSING[@]+"${MISSING[@]}"}; do printf '%s\t%s\n' "${m%%: *}" "${m#*: }" >> "$WORK/missing.tsv"; done
-python3 -I "$SCRIPTS/lib/evidence_index.py" "$STAGE" "$WORK/missing.tsv" "$SIGNING"
+python3 -I "$SCRIPTS/lib/evidence_index.py" "$STAGE" "$WORK/missing.tsv" "$SIGNING" "$WORK/evidence-summary.md"
 
 ( cd "$STAGE" && find . -type f -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum > "$WORK/SHA256SUMS" ) && mv "$WORK/SHA256SUMS" "$STAGE/SHA256SUMS"
 
@@ -136,6 +138,13 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         with open(p, "rb") as f:
             z.writestr(info, f.read())
 PY
+
+# Unzipped copy of the bundle for the CI tool's artifact browser (GitLab with Pages opens
+# evidence/index.html in the browser), plus a Markdown summary for run pages (GitHub job summary).
+# The zip is the signed record; these copies are for viewing only.
+rm -rf "$REPORT_DIR/evidence"
+cp -R "$STAGE" "$REPORT_DIR/evidence"
+cp "$WORK/evidence-summary.md" "$REPORT_DIR/evidence-summary.md"
 
 cd "$REPORT_DIR"
 sha256sum "$ZIP_NAME" > "$ZIP_NAME.sha256"
@@ -171,3 +180,4 @@ for f in "${FILES[@]}"; do
   curl -s -f -K "$CURL_CONF" --upload-file "$f" "${UPLOAD_URL}/${f}"
 done
 echo "EVIDENCE_BUNDLE_URL=${UPLOAD_URL}/${ZIP_NAME}" | tee "$REPORT_DIR/bundle.env"
+printf '\nBundle in Nexus: %s\n' "${UPLOAD_URL}/${ZIP_NAME}" >> "$REPORT_DIR/evidence-summary.md"

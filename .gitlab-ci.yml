@@ -536,8 +536,10 @@ audit_summary:
     - export VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH" RELEASE_BLOB_PUBLIC_KEY="$CI_PROJECT_DIR/$RELEASE_BLOB_PUBLIC_KEY_PATH"
     - if [ "$CI_COMMIT_BRANCH" = "main" ]; then export SIGN_WITH_VAULT=true; fi   # Vault trusts main only
     - ci/scripts/traceability/evidence-bundle.sh   # one signed zip per release (MCO-65)
+    # Viewing link: opens in the browser when GitLab Pages is enabled on the instance, else downloads.
+    - echo "EVIDENCE_PAGE_URL=${CI_JOB_URL}/artifacts/file/release-report/evidence/index.html"
   artifacts:
     when: always
     paths:
-      - release-report/       # evidence.json, summary.txt, mission-control-evidence-<release>.zip (+ .sha256, .sig)
+      - release-report/       # evidence.json, summary.txt, mission-control-evidence-<release>.zip (+ .sha256, .sig), evidence/index.html (unzipped copy)
     expire_in: 90 days

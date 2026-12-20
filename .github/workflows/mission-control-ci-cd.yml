@@ -657,6 +657,13 @@ jobs:
             lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
             native-scan=$A/native-scan-report TestResults=$A/test-results-trx sbom=$A/sbom dast-reports=$A/dast-reports
 
+      # The run page shows this: run, gates and reports in Markdown (artifacts only download on GitHub).
+      - name: Evidence Summary on the Run Page
+        if: always()
+        run: |
+          if [ -s release-report/evidence-summary.md ]; then cat release-report/evidence-summary.md >> "$GITHUB_STEP_SUMMARY"
+          else echo "No evidence summary: the bundle step did not get that far (see its log)." >> "$GITHUB_STEP_SUMMARY"; fi
+
       - name: Publish Audit Evidence
         if: always()
         uses: actions/upload-artifact@v4

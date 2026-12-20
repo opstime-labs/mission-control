@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Write evidence/index.html: a one-page view of a release evidence bundle (MCO-65 phase 1).
 
-    evidence_index.py <evidence dir> <missing.tsv> <signing text>
+    evidence_index.py <evidence dir> <missing.tsv> <signing text> [<summary.md>]
 
 <evidence dir> is the bundle's staging folder (evidence.json, reports/, raw-release/).
 <missing.tsv>  one line per missing item: "<path>\t<reason>".
 The page shows the run (CI tool, run link, Jira key, full SHA, image digest, outcome), the pipeline
 gates from evidence.json, and every report folder: its files as relative links, its gate file if it
 has one, or why it is missing. Open it after unzipping the bundle.
+With <summary.md>, the same content is also written as GitHub-flavoured Markdown (no links into
+the bundle), for a CI run page such as the GitHub Actions job summary.
 
 Everything from the bundle is HTML-escaped and the page loads nothing: a CSP meta tag allows no
 scripts and no network, so a crafted file name in a report cannot run code in an auditor's browser.
@@ -45,6 +47,34 @@ def status_cell(status):
     return f'<td class="{cls}">{e(status)}</td>'
 
 
+def md(value):
+    """Plain text for a Markdown table cell: no HTML, no pipes, no code spans, one line."""
+    text = str(value).replace("\n", " ").replace("`", "'").replace("|", "\\|")
+    return html.escape(text, quote=False)
+
+
+def write_markdown(path, ev, gates, report_rows, signing):
+    lines = [
+        f"## Release evidence: {md(ev.get('release_tag', '?'))} ({md(ev.get('outcome', '?'))})",
+        "",
+        "| | |", "| --- | --- |",
+        f"| Run | {md(ev.get('ci_tool', '?'))} run #{md(ev.get('run_id', '?'))} on {md(ev.get('branch', '?'))} |",
+        f"| Jira | {md(ev.get('jira_issue', '') or 'none')} |",
+        f"| Commit | {md(ev.get('commit_full', '') or ev.get('commit', ''))} |",
+        f"| Image | {md(ev.get('image_ref', '') or 'none')} |",
+        f"| Signature | {md(signing)} |",
+        "",
+        "| Gate | Result |", "| --- | --- |",
+    ]
+    lines += [f"| {md(label)} | {md(gates.get(key, '') or 'NOT RUN')} |" for key, label in GATE_LABELS]
+    lines += ["", "| Report | Status |", "| --- | --- |"]
+    lines += [f"| {md(name)} | {md(status)} |" for name, status in report_rows]
+    lines += ["", ("Present means the job left a report; pass or fail is the gate result above. "
+                   "The full page is evidence/index.html in the signed bundle.")]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def files_under(base, sub):
     root = os.path.join(base, sub)
     out = []
@@ -75,6 +105,7 @@ def main():
     names = sorted(set(os.listdir(report_dir) if os.path.isdir(report_dir) else [])
                    | {p.split("/", 1)[1] for p in missing if p.startswith("reports/")}, key=str.lower)
     reports = []
+    report_rows = []
     for name in names:
         files = files_under(base, f"reports/{name}")
         if files:
@@ -83,9 +114,11 @@ def main():
             listing = " ".join(link(f) for f in files)
             reports.append(f'<tr><td>{e(name)}</td><td class="pass">present ({len(files)})</td>'
                            f"<td>{gate_html}</td><td>{listing}</td></tr>")
+            report_rows.append((name, f"present ({len(files)} files)"))
         else:
             reason = missing.get(f"reports/{name}", "not present")
             reports.append(f'<tr><td>{e(name)}</td><td class="none">missing</td><td>&mdash;</td><td>{e(reason)}</td></tr>')
+            report_rows.append((name, f"missing: {reason}"))
 
     raw = files_under(base, "raw-release")
     raw_missing = [f"{e(p)}: {e(r)}" for p, r in sorted(missing.items()) if p.startswith("raw-release")]
@@ -127,6 +160,8 @@ Check the bundle with <code>verify-evidence-bundle.sh</code> before trusting any
 """
     with open(os.path.join(base, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
+    if len(sys.argv) > 4:
+        write_markdown(sys.argv[4], ev, gates, report_rows, signing)
 
 
 if __name__ == "__main__":
