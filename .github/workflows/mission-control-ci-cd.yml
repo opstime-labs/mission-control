@@ -73,6 +73,8 @@ env:
   DOTNET_BUILDER_IMAGE: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r5@sha256:dae151fdc931a97a58efde6faacdc7e107535c7b15d47778f347482d48df9163'
   SONAR_HOST_URL: 'http://nexus.homelab.local:9000'
   SONAR_PROJECT_KEY: 'mission-control-api'
+  DTRACK_URL: 'http://dtrack.homelab.local:8091'   # Dependency-Track API (MCO-61); key = secret DTRACK_API_KEY
+  DTRACK_UI_URL: 'http://dtrack.homelab.local:8090'
   JIRA_API_URL: 'https://cp4learning.atlassian.net/rest/api/2/issue'
   # Release signing: GitHub is a second signer with the SAME Vault keys as GitLab (docs/signing-and-keys.md).
   # Jobs that sign get `id-token: write`; Vault accepts only a push to main running this workflow file.
@@ -372,6 +374,8 @@ jobs:
       image_digest: ${{ steps.sign.outputs.image_digest }}
       push_outcome: ${{ steps.push.outcome }}   # for release-report.sh: push/scan vs sign
       sign_outcome: ${{ steps.sign.outcome }}
+    env:
+      HAS_DTRACK_KEY: ${{ secrets.DTRACK_API_KEY != '' }}   # step `if:` cannot read secrets directly
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
@@ -417,6 +421,16 @@ jobs:
           path: sbom/
           if-no-files-found: ignore
           retention-days: 90
+
+      # MCO-61: the attested SBOMs go to Dependency-Track, which re-checks them when new advisories
+      # appear. Monitor, not gate (Trivy is the gate): non-blocking, skipped until the secret exists.
+      - name: Send SBOMs to Dependency-Track (non-blocking)
+        if: steps.sign.outcome == 'success' && env.HAS_DTRACK_KEY == 'true'
+        continue-on-error: true
+        env:
+          DTRACK_API_KEY: ${{ secrets.DTRACK_API_KEY }}
+          TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
+        run: ci/scripts/sbom/dtrack-upload.sh sensor-gateway "$TARGET_RELEASE_TAG" sbom/*.cdx.json
 
   # =========================================================================
   # STAGE 5: RELEASE READINESS REVIEW & JIRA NOTIFICATION

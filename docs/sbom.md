@@ -16,6 +16,9 @@ gate refuses an image without one.
 The SBOM files are also kept as a CI artifact (`sbom/`, 90 days). The copy that counts is the
 one attested in Nexus, next to the image.
 
+After signing, the same files go to Dependency-Track, which keeps re-checking them against new
+advisories (non-blocking; see `docs/dependency-track.md`).
+
 ## 2. What is in it
 
 * **Found by Trivy** from package metadata: Ubuntu packages in the chiseled base (libc6, openssl,

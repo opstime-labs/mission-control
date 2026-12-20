@@ -49,6 +49,6 @@ secret-scan/
 iac-scan/
 lint-scan/
 vuln-scan/
-sbom/
+/sbom/
 native-scan/
 builder.env
