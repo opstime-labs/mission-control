@@ -136,7 +136,7 @@ stages:
               set -euo pipefail
               echo "=== [STAGE 1] ASSERTING JIRA TRACEABILITY BASELINE ==="
               COMMIT_LOGS=$(git log -5 --pretty=%B)
-              BRANCH_NAME="$(Build.SourceBranchName)"
+              BRANCH_NAME="${BUILD_SOURCEBRANCHNAME}"   # MCO-62: env var, not $(macro) text in the script
               SEARCH_STR="${BRANCH_NAME} ${COMMIT_LOGS}"
 
               # Regex: 2-10 uppercase letters followed by dash and numbers
@@ -287,7 +287,7 @@ stages:
           - bash: |
               set -euo pipefail
               # Vault trusts this pipeline definition on main only (master still publishes, unsigned)
-              if [ "$(Build.SourceBranch)" = "refs/heads/main" ]; then
+              if [ "${BUILD_SOURCEBRANCH}" = "refs/heads/main" ]; then
                 export SIGN_WITH_VAULT=true VAULT_ID_TOKEN="$(ci/scripts/auth/azure-oidc-token.sh)"
               fi
               ci/scripts/release/publish-raw.sh   # all logic shared by every CI tool
@@ -322,7 +322,7 @@ stages:
           
           - bash: |
               set -euo pipefail
-              case "$(Build.SourceBranch)" in refs/heads/main|refs/heads/master) export PUBLISH=true ;; esac
+              case "${BUILD_SOURCEBRANCH}" in refs/heads/main|refs/heads/master) export PUBLISH=true ;; esac
               ci/scripts/build/container-build-publish.sh   # all logic shared by every CI tool
               echo "##vso[task.setvariable variable=PUSH_RESULT;isOutput=true]success"   # for release-report.sh
             name: PushVars

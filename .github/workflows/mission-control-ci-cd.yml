@@ -138,10 +138,14 @@ jobs:
 
       - name: Extract Git Metadata & Set Canonical Variables
         id: metadata
+        # MCO-62: untrusted values (branch name, PR title) reach the shell only as env vars,
+        # never as ${{ }} text pasted into the script (GitHub script-injection guidance).
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           GIT_SHA=$(git rev-parse --short HEAD)
-          BRANCH=$(echo "${{ github.head_ref || github.ref_name }}")
-          RELEASE_TAG="${{ github.run_number }}-${GIT_SHA}"
+          BRANCH="${HEAD_REF:-$GITHUB_REF_NAME}"
+          RELEASE_TAG="${GITHUB_RUN_NUMBER}-${GIT_SHA}"
           
           echo "git_commit_short=${GIT_SHA}" >> "$GITHUB_OUTPUT"
           echo "current_branch=${BRANCH}" >> "$GITHUB_OUTPUT"
@@ -149,9 +153,14 @@ jobs:
 
       - name: Jira Audit Gate (IEEE 828 / CGP Traceability)
         id: jira_audit
+        env:
+          CURRENT_BRANCH: ${{ steps.metadata.outputs.current_branch }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          GIT_COMMIT_SHORT: ${{ steps.metadata.outputs.git_commit_short }}
+          TARGET_RELEASE_TAG: ${{ steps.metadata.outputs.target_release_tag }}
         run: |
           COMMIT_LOGS=$(git log -5 --pretty=%B)
-          SEARCH_STR="${{ steps.metadata.outputs.current_branch }} ${{ github.event.pull_request.title }} ${COMMIT_LOGS}"
+          SEARCH_STR="${CURRENT_BRANCH} ${PR_TITLE} ${COMMIT_LOGS}"
           
           # Match Jira issue pattern: 2 to 10 uppercase letters followed by dash and numbers
           if [[ "${SEARCH_STR}" =~ ([A-Za-z]{2,10}-[0-9]+) ]]; then
@@ -160,10 +169,10 @@ jobs:
             echo "=========================================================="
             echo "Traceability Audit Gate: PASSED"
             echo "Jira Work Item:   ${JIRA_KEY}"
-            echo "Commit SHA:       ${{ steps.metadata.outputs.git_commit_short }}"
-            echo "Release Tag:      ${{ steps.metadata.outputs.target_release_tag }}"
-            echo "Canonical Branch: ${{ steps.metadata.outputs.current_branch }}"
-            echo "Target SIL Node:  ${{ env.DEPLOY_SIL_AGENT_NAME }} (${{ env.DEPLOY_HOST_IP }})"
+            echo "Commit SHA:       ${GIT_COMMIT_SHORT}"
+            echo "Release Tag:      ${TARGET_RELEASE_TAG}"
+            echo "Canonical Branch: ${CURRENT_BRANCH}"
+            echo "Target SIL Node:  ${DEPLOY_SIL_AGENT_NAME} (${DEPLOY_HOST_IP})"
             echo "=========================================================="
           else
             echo "::error::CONFIGURATION AUDIT FAILURE: No Jira issue key found. Controlled Goods and IEEE 828 standards mandate an active tracking ticket."
