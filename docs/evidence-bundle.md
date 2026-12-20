@@ -44,6 +44,9 @@ the zip in Nexus is the record.
 | Azure DevOps | `evidence-summary.md` on the run summary page (`##vso[task.uploadsummary]`, Extensions tab) | Markdown only: Azure artifacts download and never open in the browser |
 | GitHub | `evidence-summary.md` on the run page ("Release Evidence summary"): run, gates, every report present or missing, the Nexus URL | Markdown only, no links into the bundle: GitHub artifacts download as a zip and never open in the browser |
 
+Only the GitLab job sets `EVIDENCE_VIEW_COPY=true`, so only GitLab's artifact holds the unzipped
+`evidence/` folder. On GitHub and Azure it would duplicate the zip, because their artifacts only download.
+
 ## Signing and storage
 
 Next to the zip: `<zip>.sha256` (one line) and `<zip>.sha256.sig`. Vault signs the small checksum
