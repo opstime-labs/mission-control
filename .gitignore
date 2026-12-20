@@ -50,6 +50,7 @@ iac-scan/
 lint-scan/
 vuln-scan/
 image-scan/
+licence-scan/
 /sbom/
 native-scan/
 builder.env

@@ -6,7 +6,7 @@ Azure DevOps, Jenkins) call the same scripts, so a fix lands once. Run them from
 | Folder | Pipeline stage | Scripts |
 | :--- | :--- | :--- |
 | `traceability/` | 1. Traceability gate, and the Jira report at the end | `traceability-gate.sh`, `release-report.sh` |
-| `scan/` | Audit stage (lint, secrets, IaC, dependencies) and the container gate | `lint-scan.sh`, `secret-scan.sh`, `iac-scan.sh`, `vuln-scan.sh`, `scan-image-digest.sh` |
+| `scan/` | Audit stage (lint, secrets, IaC, dependencies) and the container gate | `lint-scan.sh`, `secret-scan.sh`, `iac-scan.sh`, `vuln-scan.sh`, `scan-image-digest.sh`; `licence-scan.sh` (NuGet licences, called by build-and-test.sh after the restore) |
 | `build/` | 2. Build, test & SAST; 4. container build; builder image | `build-and-test.sh`, `container-build-publish.sh`, `builder-image-publish.sh` |
 | `in-container/` | Runs inside the pinned builder image (called by `build/build-and-test.sh`) | `dotnet-build-test.sh`, `native-static-analysis.sh` |
 | `sbom/` | CycloneDX SBOMs, SBOM attestation, upload to Dependency-Track | `sbom-image.sh`, `sbom-raw.sh`, `attest-sbom.sh`, `dtrack-upload.sh` |

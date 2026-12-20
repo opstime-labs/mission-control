@@ -6,6 +6,13 @@ set -euo pipefail
 trap 'chown -R "${HOST_UID}:${HOST_GID}" /workspace' EXIT
 chmod -R a+rx /usr/local/bin/.store/dotnet-sonarscanner 2>/dev/null || true
 
+if [ "${1:-}" = "restore" ]; then
+  # Restore only: build-and-test.sh runs the NuGet licence gate on the restored packages next (MCO-63).
+  echo "--> Restore (locked mode, private feed) into ${NUGET_PACKAGES}"
+  dotnet restore MissionControl.sln --locked-mode --configfile nuget.config
+  exit 0
+fi
+
 echo "--> [Native gate] Static analysis: cppcheck, clang-tidy, gcc -fanalyzer (+ planted-bug comparison)"
 bash /workspace/ci/scripts/in-container/native-static-analysis.sh   # reports in native-scan/
 
@@ -20,7 +27,7 @@ cmake --build /tmp/native-build
 valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all --error-exitcode=1 \
   /tmp/native-build/test_sensor_hal
 
-echo "--> Restore (locked mode, private feed)"
+echo "--> Restore (locked mode; already restored by the first run, so this only re-checks the lock files)"
 dotnet restore MissionControl.sln --locked-mode --configfile nuget.config
 
 echo "--> Format check: dotnet format whitespace + style must make no changes (fix locally: dotnet format)"
