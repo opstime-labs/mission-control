@@ -341,6 +341,12 @@ stages:
               NEXUS_PASS: $(NEXUS_PASS)
               NUGET_SOURCE_URL: $(NUGET_SOURCE_URL)
 
+          # MCO-64: candidate-* and digest-<platform>.json/.txt/.html/.sarif + -gate.txt
+          - publish: image-scan
+            artifact: image-scan-report
+            displayName: 'Publish image scan reports'
+            condition: always()
+
           - bash: |
               set -euo pipefail
               . ./image.env   # IMAGE_REF=registry/repo@sha256:..., written only after the digest scan passed

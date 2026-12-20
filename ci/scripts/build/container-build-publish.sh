@@ -20,6 +20,8 @@
 #                        CI tool its own name, they share one Docker host
 #   IMAGE_ENV_FILE       default image.env (repo root)
 #   HOST_WORKSPACE       repo path as the Docker host sees it (default $PWD; Jenkins DooD)
+#   IMAGE_REPORT_DIR     scan reports (default image-scan; upload as a CI artifact, MCO-64):
+#                        candidate-linux-amd64.* (local scan), digest-linux-<arch>.* (pushed digest)
 set -euo pipefail
 : "${REGISTRY_HOST:?}" "${IMAGE_NAME:?}" "${BUILD_NUMBER:?}" "${GIT_COMMIT:?}"
 export NUGET_SOURCE_URL="${NUGET_SOURCE_URL:-}"
@@ -30,6 +32,8 @@ BUILDER_NAME="${BUILDER_NAME:-ci-builder}"
 IMAGE_ENV_FILE="${IMAGE_ENV_FILE:-image.env}"
 # shellcheck source=../lib/tool-images.sh
 . "$(dirname "$0")/../lib/tool-images.sh"   # TRIVY_IMAGE, BINFMT_IMAGE (pinned)
+# shellcheck source=../lib/trivy-image-reports.sh
+. "$(dirname "$0")/../lib/trivy-image-reports.sh"   # image_scan_reports, IMAGE_REPORT_DIR
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
 
 LOCAL_SCAN_TAG="${IMAGE_NAME}:scan-${BUILD_NUMBER}"
@@ -37,6 +41,8 @@ WORK="$(mktemp -d)"                       # per-run temp files: no clashes betwe
 cleanup() { docker rmi "$LOCAL_SCAN_TAG" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 : > "$IMAGE_ENV_FILE"                     # always exists (GitLab dotenv), empty unless published
+mkdir -p "$IMAGE_REPORT_DIR"              # always exists (CI artifact)
+rm -f "$IMAGE_REPORT_DIR"/candidate-* "$IMAGE_REPORT_DIR"/digest-*   # no stale reports from a reused workspace
 
 # shellcheck disable=SC2054  # the comma is inside one --secret argument
 BUILD_ARGS=(--allow network.host
@@ -49,13 +55,16 @@ docker buildx build --builder default --pull --load "${BUILD_ARGS[@]}" -t "$LOCA
 
 if [ "$TRIVY_SCAN" = "true" ]; then
   echo "--> [Security gate] Trivy scan of the local candidate (fail early)..."
+  # Full scan to JSON on stdout; gate + reports from it (ci/scripts/lib/trivy-image-reports.sh).
   docker run --rm \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v "$HOST_WORKSPACE:/workspace:ro" -w /workspace \
     "$TRIVY_IMAGE" image \
-    --ignorefile /workspace/.trivyignore.yaml \
-    --severity HIGH,CRITICAL --scanners vuln,secret --exit-code 1 --format table \
-    "$LOCAL_SCAN_TAG"
+    --scanners vuln,secret --ignorefile "" --exit-code 0 --no-progress --format json \
+    "$LOCAL_SCAN_TAG" > "$IMAGE_REPORT_DIR/candidate-linux-amd64.json"
+  image_scan_reports candidate-linux-amd64 --ignorefile /workspace/.trivyignore.yaml || {
+    echo "--> Candidate scan FAILED: HIGH/CRITICAL outside .trivyignore.yaml (reports in $IMAGE_REPORT_DIR/)" >&2
+    exit 1; }
 else
   echo "WARNING: TRIVY_SCAN=false: candidate NOT scanned." >&2
 fi

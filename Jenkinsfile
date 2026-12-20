@@ -314,6 +314,8 @@ pipeline {
                 script { env.IMAGE_REF = sh(returnStdout: true, script: 'sed -n "s/^IMAGE_REF=//p" image.env 2>/dev/null || true').trim() }
             }
             post {
+                // MCO-64: candidate-* and digest-<platform>.json/.txt/.html/.sarif + -gate.txt
+                always { archiveArtifacts allowEmptyArchive: true, artifacts: 'image-scan/*' }
                 // No Jenkins signer: RESULT_SIGN stays unset, so the Jira comment says NOT RUN.
                 success { script { env.RESULT_IMAGE = 'success' } }
                 failure { script { env.RESULT_IMAGE = 'failure' } }

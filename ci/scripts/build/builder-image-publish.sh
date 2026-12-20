@@ -54,8 +54,10 @@ REF="${IMAGE}@${DIGEST}"
 echo "--> Pushed ${IMAGE}:${BUILDER_TAG} = ${DIGEST}"
 
 # 3. Scan the pushed digest (its own ignore file: builder findings are not app findings).
+#    Reports: image-scan/builder-linux-amd64.* (MCO-64).
 TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true \
 TRIVY_IGNOREFILE=infra/builder/.trivyignore.yaml TRIVY_IGNORE_POLICY=infra/builder/trivy-ignore.rego \
+IMAGE_SCAN_LABEL=builder \
   "${SCRIPTS}/scan/scan-image-digest.sh" "${REF}" linux/amd64
 
 # 4. SBOM of the same digest (no first-party native code in this image).

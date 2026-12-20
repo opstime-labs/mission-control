@@ -368,7 +368,8 @@ jobs:
     runs-on: [self-hosted, linux]
     permissions:
       contents: read
-      id-token: write   # OIDC token for Vault (signing the image digest)
+      id-token: write          # OIDC token for Vault (signing the image digest)
+      security-events: write   # MCO-64: Trivy image SARIF to code scanning (Security tab)
     outputs:
       image_ref: ${{ steps.sign.outputs.image_ref }}
       image_digest: ${{ steps.sign.outputs.image_digest }}
@@ -393,6 +394,38 @@ jobs:
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
           NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
         run: ci/scripts/build/container-build-publish.sh   # all logic shared by every CI tool
+
+      # MCO-64: image scan reports (json/txt/html/sarif + gate) for the candidate and each digest.
+      - name: Upload image scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-scan-report
+          path: image-scan/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # SARIF of the most final scan in this run: the pushed digest per platform (main), else the
+      # local candidate (branch run, or the candidate gate failed). One category each, so the
+      # platforms do not overwrite each other and the candidate does not duplicate the digest.
+      - name: Trivy image SARIF to code scanning (amd64 digest)
+        if: always() && hashFiles('image-scan/digest-linux-amd64.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: image-scan/digest-linux-amd64.sarif
+          category: trivy-image-linux-amd64
+      - name: Trivy image SARIF to code scanning (arm64 digest)
+        if: always() && hashFiles('image-scan/digest-linux-arm64.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: image-scan/digest-linux-arm64.sarif
+          category: trivy-image-linux-arm64
+      - name: Trivy image SARIF to code scanning (local candidate)
+        if: always() && hashFiles('image-scan/digest-linux-amd64.sarif') == '' && hashFiles('image-scan/candidate-linux-amd64.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: image-scan/candidate-linux-amd64.sarif
+          category: trivy-image-candidate
 
       - name: Sign Image Digest in Vault, Verify & Promote Tags
         id: sign
