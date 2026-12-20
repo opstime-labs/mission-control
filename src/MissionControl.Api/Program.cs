@@ -120,7 +120,7 @@ app.MapGet("/api/sensors/health", () =>
 app.UseAuthorization();
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();
 
 // -----------------------------------------------------------------------------
 // 5. CA1861 & CA1852 ROSLYN COMPLIANCE STRUCTURES
