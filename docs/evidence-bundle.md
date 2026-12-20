@@ -41,6 +41,7 @@ the zip in Nexus is the record.
 | Tool | What you see | Limit |
 | :--- | :--- | :--- |
 | GitLab | The job log prints `EVIDENCE_PAGE_URL=<job>/artifacts/file/release-report/evidence/index.html` (the bundle unzipped, with working links to every report) | Opens in the browser only if GitLab Pages is enabled on the instance (and Pages access control for a private project); otherwise it downloads. `artifacts:expose_as` is not used: it only shows on merge requests, and this job runs on main |
+| Azure DevOps | `evidence-summary.md` on the run summary page (`##vso[task.uploadsummary]`, Extensions tab) | Markdown only: Azure artifacts download and never open in the browser |
 | GitHub | `evidence-summary.md` on the run page ("Release Evidence summary"): run, gates, every report present or missing, the Nexus URL | Markdown only, no links into the bundle: GitHub artifacts download as a zip and never open in the browser |
 
 ## Signing and storage
