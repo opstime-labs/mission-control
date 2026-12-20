@@ -35,4 +35,5 @@ publish_builder_image:
     paths:
       - builder.env           # BUILDER_REF (digest) + BUILDER_PIN (tag@digest)
       - sbom/                 # sbom-linux-amd64.cdx.json (the same file is attested in Nexus)
+      - image-scan/           # MCO-64: builder-linux-amd64.json/.txt/.html/.sarif + -gate.txt
     expire_in: 90 days

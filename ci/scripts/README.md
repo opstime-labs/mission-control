@@ -15,7 +15,7 @@ Azure DevOps, Jenkins) call the same scripts, so a fix lands once. Run them from
 | `verify/` | 4.2 Verify signatures, SBOMs and provenance; tamper (negative) tests | `verify-before-deploy.sh`, `verify-image.sh`, `verify-sbom.sh`, `verify-blob.sh`, `verify-release.sh`, `verify-release-provenance.sh`, `tamper-test-*.sh` |
 | `release/` | 3. Raw release and 4.2 tag promotion | `publish-raw.sh`, `promote-image.sh` |
 | `deploy/` | 5. SIL cutover and 6. verify & recover | `deploy-sil.sh`, `verify-and-recover.sh` |
-| `lib/` | Shared helpers, sourced by the scripts above (not run directly) | `tool-images.sh`, `nexus-docker-login.sh`, `sil-access.sh`, `jira-comment.sh`, `*.py` |
+| `lib/` | Shared helpers, sourced by the scripts above (not run directly) | `tool-images.sh`, `trivy-image-reports.sh`, `nexus-docker-login.sh`, `sil-access.sh`, `jira-comment.sh`, `*.py` |
 
 Local tests for these scripts are in [`ci/tests/`](../tests/). Third-party tool images are pinned by
 digest in [`ci/tool-images.conf`](../tool-images.conf).
