@@ -21,8 +21,8 @@
 #   evidence/index.html                              the same as one page: run, gates, reports linked
 #                                                    (open after unzipping; loads nothing external)
 #   evidence/SHA256SUMS                              SHA-256 of every file above
-# Also, for viewing in the CI tool (not signed: the zip is the record): release-report/evidence/
-# (the bundle unzipped, index.html at its top) and release-report/evidence-summary.md.
+# Also, for viewing in the CI tool (not signed: the zip is the record): release-report/evidence-summary.md
+# and, with EVIDENCE_VIEW_COPY=true, release-report/evidence/ (the bundle unzipped, index.html at its top).
 # Next to the zip: <zip>.sha256 (one line) and, when signed, <zip>.sha256.sig. Vault signs the
 # small manifest, not the zip (same SHA256SUMS pattern as the raw release; Vault caps input at 1 MiB).
 # Check it with ci/scripts/verify/verify-evidence-bundle.sh.
@@ -33,6 +33,7 @@
 #   RAW_ARTIFACT_URL     Nexus URL of the raw tarball: the bundle is uploaded to the same folder
 #   NEXUS_RAW_BASE NEXUS_USER NEXUS_PASS      upload (skipped with a warning if any is missing)
 #   SIGN_WITH_VAULT      true|false (default false)
+#   EVIDENCE_VIEW_COPY   true|false (default false): also keep release-report/evidence/ unzipped (GitLab)
 #   VAULT_ADDR VAULT_ID_TOKEN VAULT_CACERT VAULT_AUTH_PATH RELEASE_BLOB_PUBLIC_KEY   when signing
 # Exit: non-zero if the bundle cannot be built, signed (when asked) or uploaded: evidence that was
 # not stored is a failed audit record, so the job says so.
@@ -139,11 +140,13 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(info, f.read())
 PY
 
-# Unzipped copy of the bundle for the CI tool's artifact browser (GitLab with Pages opens
-# evidence/index.html in the browser), plus a Markdown summary for run pages (GitHub job summary).
-# The zip is the signed record; these copies are for viewing only.
+# Viewing copies; the zip is the signed record. A Markdown summary for run pages (GitHub job
+# summary, Azure run summary), and with EVIDENCE_VIEW_COPY=true the bundle unzipped for an artifact
+# browser that opens HTML (GitLab with Pages). Elsewhere it would only duplicate the zip.
 rm -rf "$REPORT_DIR/evidence"
-cp -R "$STAGE" "$REPORT_DIR/evidence"
+if [ "$(printf %s "${EVIDENCE_VIEW_COPY:-false}" | tr '[:upper:]' '[:lower:]')" = "true" ]; then
+  cp -R "$STAGE" "$REPORT_DIR/evidence"
+fi
 cp "$WORK/evidence-summary.md" "$REPORT_DIR/evidence-summary.md"
 
 cd "$REPORT_DIR"

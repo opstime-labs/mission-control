@@ -43,6 +43,9 @@ the zip in Nexus is the record.
 | GitLab | The job log prints `EVIDENCE_PAGE_URL=<job>/artifacts/file/release-report/evidence/index.html` (the bundle unzipped, with working links to every report) | Opens in the browser only if GitLab Pages is enabled on the instance (and Pages access control for a private project); otherwise it downloads. `artifacts:expose_as` is not used: it only shows on merge requests, and this job runs on main |
 | GitHub | `evidence-summary.md` on the run page ("Release Evidence summary"): run, gates, every report present or missing, the Nexus URL | Markdown only, no links into the bundle: GitHub artifacts download as a zip and never open in the browser |
 
+Only the GitLab job sets `EVIDENCE_VIEW_COPY=true`, so only GitLab's artifact holds the unzipped
+`evidence/` folder. On GitHub and Azure it would duplicate the zip, because their artifacts only download.
+
 ## Signing and storage
 
 Next to the zip: `<zip>.sha256` (one line) and `<zip>.sha256.sig`. Vault signs the small checksum

@@ -84,7 +84,10 @@ PY
 pass "evidence.json has the full SHA and the image digest"
 
 ARGS=(secret-scan iac-scan vuln-scan=ci-artifacts/vuln-scan-report lint-scan TestResults sbom dast-reports)
-"${S}/traceability/evidence-bundle.sh" "${ARGS[@]}" > bundle.log 2>&1 || { cat bundle.log; fail "bundle build"; }
+"${S}/traceability/evidence-bundle.sh" "${ARGS[@]}" > /dev/null 2>&1 || fail "bundle build (default)"
+[ ! -e release-report/evidence ] && [ -s release-report/evidence-summary.md ] || fail "unzipped copy made without EVIDENCE_VIEW_COPY"
+pass "default: no unzipped copy (only GitLab asks for one), summary still written"
+EVIDENCE_VIEW_COPY=true "${S}/traceability/evidence-bundle.sh" "${ARGS[@]}" > bundle.log 2>&1 || { cat bundle.log; fail "bundle build"; }
 ZIP="release-report/mission-control-evidence-7-abc1234.zip"
 [ -s "$ZIP" ] && [ -s "$ZIP.sha256" ] || fail "zip or checksum missing"
 python3 -I - "$ZIP" "$REL" <<'PY' || fail "bundle content"
