@@ -32,23 +32,26 @@ next month shows up on the release that contains the component, without rebuildi
 
 ## 2. Homelab setup
 
-Three services in `infra/control-plane/docker-compose.yml`: `dtrack-db` (PostgreSQL 17, its own
-database), `dtrack-apiserver` (API on host port **8091**), `dtrack-frontend` (web UI on **8090**).
-Dependency-Track v5 needs only PostgreSQL: no message broker. All three images are pinned by digest.
+Its own compose file, [`infra/dependency-track/compose.yml`](../infra/dependency-track/compose.yml), like
+Vault's: own compose project, own network, own PostgreSQL 17. It does not touch Nexus, Jenkins or
+SonarQube, however those are started. Services: `dtrack-db` (no published port), `dtrack-apiserver`
+(API on host port **8091**), `dtrack-frontend` (web UI on **8090**). Dependency-Track v5 needs only
+PostgreSQL: no message broker. All three images are pinned by digest.
 
 ```bash
 sudo mkdir -p /opt/dtrack/db /opt/dtrack/data
 sudo chown 1000:1000 /opt/dtrack/data && sudo chmod 770 /opt/dtrack/data   # API server runs as UID 1000
-cd /opt/infra-control-plane
-cp /path/to/MissionControl/infra/control-plane/docker-compose.yml .
-# add to .env (see .env.example): DTRACK_DB_PASSWORD=$(openssl rand -base64 24), DTRACK_API_BASE_URL
-docker compose up -d dtrack-db dtrack-apiserver dtrack-frontend
-docker compose ps    # dtrack-apiserver should become (healthy) in about a minute
+cd /path/to/MissionControl/infra/dependency-track
+cp .env.example .env && chmod 600 .env
+${EDITOR:-nano} .env   # DTRACK_DB_PASSWORD from: openssl rand -base64 24; check DTRACK_API_BASE_URL
+docker compose up -d
+docker compose ps      # dtrack-apiserver should become (healthy) in about a minute
 ```
 
 `DTRACK_API_BASE_URL` is the API address **as your browser reaches it** (the UI calls the API from
-the browser). Default `http://nexus.homelab.local:8091`, the same host name the pipelines already use
-for Nexus and SonarQube. The API server needs about 2-3 GB of RAM (`mem_limit: 3g`).
+the browser). The example uses `nexus.homelab.local`, the mini PC's name that the pipelines already
+use for Nexus and SonarQube; change it (and `DTRACK_URL` in the pipelines) if the host has a
+better name. The API server needs about 2-3 GB of RAM (`mem_limit: 3g`).
 
 First login at `http://nexus.homelab.local:8090`: `admin` / `admin`, then Dependency-Track forces a
 password change.
@@ -95,7 +98,7 @@ step fail with HTTP 401 and a hint; the release itself still goes through.
 ## 5. What was tested, and what was not
 
 Tested (2026-12-20, in a disposable container, not the homelab):
-* The compose services start from this file and the API server becomes healthy (5.2.3, PostgreSQL 17.12).
+* `infra/dependency-track/compose.yml` starts on its own and the API server becomes healthy (5.2.3, PostgreSQL 17.12).
 * Service account + key created with the commands in section 3.
 * `dtrack-upload.sh` against that server: two SBOMs made by the pinned Trivy (13 and 102
   components), projects auto-created with tag and version, a second version took over "latest",
