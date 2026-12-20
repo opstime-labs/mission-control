@@ -49,11 +49,14 @@ docker compose ps      # dtrack-apiserver should become (healthy) in about a min
 ```
 
 `DTRACK_API_BASE_URL` is the API address **as your browser reaches it** (the UI calls the API from
-the browser). The example uses `nexus.homelab.local`, the mini PC's name that the pipelines already
-use for Nexus and SonarQube; change it (and `DTRACK_URL` in the pipelines) if the host has a
-better name. The API server needs about 2-3 GB of RAM (`mem_limit: 3g`).
+the browser). Host name `dtrack.homelab.local` (the mini PC's IP). Every machine that talks to
+Dependency-Track must resolve it: your browser's PC (on Windows: `C:\Windows\System32\drivers\etc\hosts`,
+edited as administrator, then `ipconfig /flushdns`) and the CI runner host (`/etc/hosts`), because the
+pipelines upload to `DTRACK_URL=http://dtrack.homelab.local:8091`. Check from Windows with
+`Test-NetConnection dtrack.homelab.local -Port 8091`, from the runner with `curl -s http://dtrack.homelab.local:8091/api/version`.
+The API server needs about 2-3 GB of RAM (`mem_limit: 3g`).
 
-First login at `http://nexus.homelab.local:8090`: `admin` / `admin`, then Dependency-Track forces a
+First login at `http://dtrack.homelab.local:8090`: `admin` / `admin`, then Dependency-Track forces a
 password change.
 
 **Vulnerability data.** The NVD mirror starts on its own at boot and needs outbound HTTPS. NVD
@@ -106,6 +109,9 @@ Tested (2026-12-20, in a disposable container, not the homelab):
 * `ci/tests/dtrack-upload-test.sh` (fake API, no network): v5 and v4 response shapes, `FAILED`
   processing, timeout, 401, unreachable server, non-CycloneDX input, unsafe key or project name,
   key never printed.
+
+On the homelab (2026-12-20): the stack runs on the mini PC from `infra/dependency-track/compose.yml`
+and the web UI login works from a Windows PC via `dtrack.homelab.local`.
 
 Not tested yet:
 * **Findings.** The test container had no internet, so the NVD mirror could not download and every

@@ -14,7 +14,7 @@
 # re-checking stored SBOMs when new advisories appear. The pipelines run this step non-blocking.
 #
 # Env:
-#   DTRACK_URL      API base URL, e.g. http://nexus.homelab.local:8091           required
+#   DTRACK_URL      API base URL, e.g. http://dtrack.homelab.local:8091           required
 #   DTRACK_API_KEY  service-account API key (BOM_UPLOAD, PROJECT_CREATION_UPLOAD,  required
 #                   VIEW_PORTFOLIO). Read from env, written to a 600 curl config, never on argv.
 #   DTRACK_UI_URL   web UI base URL, for the project links in the log (optional)

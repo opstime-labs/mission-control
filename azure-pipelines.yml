@@ -90,9 +90,9 @@ variables:
   - name: SONAR_PROJECT_KEY
     value: 'mission-control-api'
   - name: DTRACK_URL      # Dependency-Track API (MCO-61); key = secret variable DTRACK_API_KEY
-    value: 'http://nexus.homelab.local:8091'
+    value: 'http://dtrack.homelab.local:8091'
   - name: DTRACK_UI_URL
-    value: 'http://nexus.homelab.local:8090'
+    value: 'http://dtrack.homelab.local:8090'
   - name: JIRA_API_URL
     value: 'https://cp4learning.atlassian.net/rest/api/2/issue'
 
