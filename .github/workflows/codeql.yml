@@ -37,7 +37,7 @@ jobs:
             build-mode: manual   # compile exactly src/native, nothing else (planted bugs stay out)
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -70,7 +70,7 @@ jobs:
       CODEQL_BUNDLE_SHA256: 3305b7323394d5a0e31b1804bdb6869ecb79417d14b8a7d1ae66e5fdc347ff60
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install the C tools (same versions as the builder image, Ubuntu noble)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq cppcheck clang-tidy valgrind
@@ -91,7 +91,7 @@ jobs:
           for f in seeded/*.md; do { echo "### ${f#seeded/}"; cat "$f"; echo; } >> "$GITHUB_STEP_SUMMARY"; done
 
       - name: Upload the matrices
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: seeded-comparison-codeql
           path: seeded/
