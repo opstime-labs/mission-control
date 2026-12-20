@@ -53,4 +53,6 @@ image-scan/
 licence-scan/
 /sbom/
 native-scan/
+release-report/
+ci-artifacts/
 builder.env

@@ -470,6 +470,15 @@ pipeline {
                             sh 'ci/scripts/traceability/release-report.sh summary || true   # all logic shared by every CI tool'
                         }
                     }
+                    // MCO-65: reports + evidence.json + raw release SBOM/provenance in one zip, uploaded to
+                    // Nexus next to the raw release. UNSIGNED: Jenkins has no Vault signer (MANIFEST.txt says so).
+                    // returnStatus: a failure marks the build unstable but still lets cleanWs run.
+                    withCredentials([usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
+                        withEnv(releaseReportEnv()) {
+                            int rc = sh(returnStatus: true, script: 'ci/scripts/traceability/evidence-bundle.sh')
+                            if (rc != 0) { unstable('Evidence bundle not built or not uploaded to Nexus (MCO-65).') }
+                        }
+                    }
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'release-report/**'
                 }
             }
@@ -503,6 +512,7 @@ def releaseReportEnv() {
         "RESULT_DEPLOY=${env.RESULT_DEPLOY ?: ''}",
         "RESULT_HEALTH=${env.RESULT_HEALTH ?: ''}",
         "IMAGE_REF=${env.IMAGE_REF ?: ''}",
-        "RAW_ARTIFACT_URL=${env.RAW_ARTIFACT_URL ?: ''}"
+        "RAW_ARTIFACT_URL=${env.RAW_ARTIFACT_URL ?: ''}",
+        "GIT_COMMIT_FULL=${env.GIT_COMMIT ?: ''}"
     ]
 }

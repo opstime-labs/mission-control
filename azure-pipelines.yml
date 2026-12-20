@@ -259,6 +259,12 @@ stages:
               searchFolder: '$(Build.SourcesDirectory)/TestResults'
               failTaskOnFailedTests: true
 
+          - publish: TestResults
+            artifact: test-results-trx
+            displayName: 'Publish TRX test results (for the evidence bundle)'
+            condition: always()
+            continueOnError: true   # absent if the build failed before the tests ran
+
           - publish: native-scan
             artifact: native-scan-report
             displayName: 'Publish native static analysis reports'
@@ -544,6 +550,36 @@ stages:
               RUN_URL: $(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)
               BRANCH: $(Build.SourceBranchName)
               TRIVY_SCAN: ${{ parameters.ENABLE_TRIVY_SCAN }}
+              GIT_COMMIT_FULL: $(Build.SourceVersion)
+
+          # MCO-65: every artifact of this run, each in ci-artifacts/<artifact name>/
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Download This Run''s Reports'
+            condition: succeededOrFailed()
+            inputs:
+              buildType: 'current'
+              targetPath: '$(Build.SourcesDirectory)/ci-artifacts'
+
+          # Reports + evidence.json + raw release SBOM/provenance in one zip, signed in Vault (main
+          # only: that is all Vault trusts), uploaded to Nexus next to the raw release.
+          - bash: |
+              set -euo pipefail
+              if [ "${BUILD_SOURCEBRANCH}" = "refs/heads/main" ]; then
+                export SIGN_WITH_VAULT=true VAULT_ID_TOKEN="$(ci/scripts/auth/azure-oidc-token.sh)"
+              fi
+              A=ci-artifacts
+              ci/scripts/traceability/evidence-bundle.sh \
+                secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
+                lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
+                native-scan=$A/native-scan-report TestResults=$A/test-results-trx sbom=$A/sbom dast-reports=$A/dast-reports
+            displayName: 'Build, Sign & Upload Evidence Bundle'
+            condition: succeededOrFailed()
+            env:
+              NEXUS_USER: $(NEXUS_USER)
+              NEXUS_PASS: $(NEXUS_PASS)
+              CI_TOOL: Azure DevOps
+              RUN_ID: $(Build.BuildId)
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)   # only to request the OIDC token
 
           - task: PublishPipelineArtifact@1
             condition: succeededOrFailed()

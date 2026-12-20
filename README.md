@@ -377,6 +377,7 @@ Each CI file does only what is specific to its tool: triggers, conditions, the a
 | **5. SIL cutover** | `deploy-sil.sh ansible\|ssh` | Blue/green via Ansible, or the standalone SSH fallback |
 | **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline (informational by default: reports, never blocks; `ZAP_POLICY=enforce` fails on any warning, exit 3); else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
 | **RRR + audit summary** | `release-report.sh rrr\|summary` | Jira comment built from each gate's real result (OFF / NOT RUN / FAILED shown as such, never a hardcoded "passed"); `summary` also writes `release-report/evidence.json` (commit, Jira key, digest, raw URL, gate results) as a CI artifact. Jenkins reports sign and verify as NOT RUN |
+| **Evidence bundle** (MCO-65) | `evidence-bundle.sh`, `verify-evidence-bundle.sh` | One zip per release: `evidence.json` (full SHA, Jira key, digest, pipeline URL), every scan report, TRX, SBOMs, raw release provenance, `MANIFEST.txt` (gaps listed) and `SHA256SUMS`; signed in Vault on GitLab, GitHub and Azure, uploaded to Nexus next to the raw release. Jenkins bundles are unsigned. See `docs/evidence-bundle.md` |
 
 Shared helpers in `ci/scripts/lib/`: `nexus-docker-login.sh` (private per-job Docker credentials), `sil-access.sh` (SSH key and Vault password on disk only while the script runs), `jira-comment.sh`, `tool-images.sh`. Third-party tool images (Ansible, ZAP, binfmt, Trivy) are pinned by version **and digest** in `ci/tool-images.conf`.
 
