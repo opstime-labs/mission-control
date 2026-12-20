@@ -15,6 +15,7 @@ audit summary job, after `release-report.sh summary`:
 | `evidence/summary.txt` | The audit comment posted to Jira | `release-report.sh summary` |
 | `evidence/raw-release/` | The raw release's `.sha256` (+ `.sig`), CycloneDX SBOM, provenance (+ `.sig`) | Downloaded **from Nexus**: what was published, not a local copy |
 | `evidence/reports/<name>/` | `secret-scan`, `iac-scan`, `vuln-scan`, `lint-scan`, `licence-scan`, `image-scan`, `native-scan`, `TestResults` (TRX), `sbom` (image SBOMs), `dast-reports` (ZAP) | The jobs' CI artifacts |
+| `evidence/index.html` | One page per release: run, Jira key, full SHA, image, the pipeline gates coloured by result, every report folder linked (with its gate file) or listed as missing | Generated (`ci/scripts/lib/evidence_index.py`) |
 | `evidence/MANIFEST.txt` | What is included, **what is missing and why**, signing status | Generated |
 | `evidence/SHA256SUMS` | SHA-256 of every other file in the zip | Generated |
 
@@ -22,6 +23,15 @@ A report that a run did not produce (job switched off, skipped, or failed before
 listed under "Not present" in `MANIFEST.txt`. The bundle shows gaps; it never hides them.
 
 The zip is reproducible: sorted entries, fixed timestamps and modes, so the same inputs give the same hash.
+
+### The index page
+
+Unzip the bundle and open `evidence/index.html` in a browser. It is a static page: everything taken
+from the bundle is HTML-escaped, and a Content-Security-Policy meta tag allows no scripts and no
+network requests, so a crafted file name inside a report cannot run code. "Present" means the job left
+a report; pass or fail comes from the pipeline gate rows and each report's own gate file. The page
+covers one release only: no history or trends (that would need a findings server such as DefectDojo).
+Verify the bundle first: the page is listed in `SHA256SUMS` like every other file.
 
 ## Signing and storage
 

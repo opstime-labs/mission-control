@@ -5,8 +5,9 @@
 #   1. evidence.json carries the full 40-char SHA and the image digest
 #   2. the bundle holds the reports (mapped names too), the raw release files from "Nexus",
 #      evidence.json, MANIFEST.txt (gaps listed) and SHA256SUMS; it is uploaded next to the raw release
-#   3. same inputs -> same zip hash (reproducible)
-#   4. a signed bundle verifies; tampering is refused: zip byte flipped, a file swapped with a
+#   3. index.html shows the run, gates and reports, escapes hostile file names, loads nothing
+#   4. same inputs -> same zip hash (reproducible)
+#   5. a signed bundle verifies; tampering is refused: zip byte flipped, a file swapped with a
 #      re-hashed manifest, an extra unlisted file, a path that escapes the folder
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -60,6 +61,8 @@ BASE="http://127.0.0.1:$(cat port.txt)"
 mkdir -p secret-scan iac-scan sbom TestResults ci-artifacts/vuln-scan-report
 echo '{"findings":[]}' > secret-scan/gitleaks-report.json
 echo '<html>iac</html>' > iac-scan/iac-full.html
+echo 'gate ok' > iac-scan/iac-gate.txt
+echo '{}' > 'iac-scan/<img src=x onerror=alert(1)>.json'   # hostile file name: must be escaped in index.html
 echo '{"bomFormat":"CycloneDX"}' > sbom/sbom-linux-amd64.cdx.json
 echo '<TestRun/>' > TestResults/test_results.trx
 echo '{"Results":[]}' > ci-artifacts/vuln-scan-report/vuln-full.json
@@ -97,6 +100,20 @@ assert "reports/lint-scan: not present" in m and "reports/dast-reports: not pres
 assert "Signature: NONE" in m, m
 PY
 pass "bundle holds reports (mapped vuln-scan too), raw release files, evidence.json; gaps listed in MANIFEST"
+python3 -I - "$ZIP" "${FULL}" <<'PY' || fail "index.html"
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); page = z.read("evidence/index.html").decode()
+assert "  index.html\n" in z.read("evidence/SHA256SUMS").decode(), "index.html not in SHA256SUMS"
+assert sys.argv[2] in page and "MCO-65" in page, "run details"
+assert "Content-Security-Policy" in page and "default-src 'none'" in page, "CSP"
+assert "<script" not in page.lower() and "<img" not in page.lower(), "unescaped markup"
+assert "&lt;img src=x onerror=alert(1)&gt;.json" in page, "hostile name not shown escaped"
+assert 'href="reports/secret-scan/gitleaks-report.json"' in page, "report link"
+assert 'href="reports/iac-scan/iac-gate.txt"' in page, "gate file link"
+assert '<td>lint-scan</td><td class="none">missing</td>' in page, "missing report row"
+assert '<td class="pass">PASSED</td>' in page and '<td class="none">NOT RUN</td>' in page, "gate colours"
+PY
+pass "index.html: run details, gates, report and gate-file links, missing rows, hostile file name escaped, CSP"
 for f in "$(basename "$ZIP")" "$(basename "$ZIP").sha256"; do
   cmp -s "release-report/$f" "nexus/sensor-gateway/gitlab-7/$f" || fail "upload of $f"
 done
