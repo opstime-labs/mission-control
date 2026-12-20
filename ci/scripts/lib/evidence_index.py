@@ -57,7 +57,7 @@ def write_markdown(path, ev, gates, report_rows, signing):
     lines = [
         f"## Release evidence: {md(ev.get('release_tag', '?'))} ({md(ev.get('outcome', '?'))})",
         "",
-        "| | |", "| --- | --- |",
+        "| Field | Value |", "| --- | --- |",
         f"| Run | {md(ev.get('ci_tool', '?'))} run #{md(ev.get('run_id', '?'))} on {md(ev.get('branch', '?'))} |",
         f"| Jira | {md(ev.get('jira_issue', '') or 'none')} |",
         f"| Commit | {md(ev.get('commit_full', '') or ev.get('commit', ''))} |",
