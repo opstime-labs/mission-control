@@ -49,6 +49,7 @@ secret-scan/
 iac-scan/
 lint-scan/
 vuln-scan/
+licence-scan/
 /sbom/
 native-scan/
 builder.env

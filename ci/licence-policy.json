@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "NuGet licence policy (MCO-63), read by ci/scripts/lib/licence_gate.py.",
+    "allowed: SPDX ids we may ship (compared case-insensitively). Anything else fails the gate,",
+    "including a package whose licence Trivy cannot read (shown as UNKNOWN).",
+    "exceptions: one package + version whose licence was checked BY HAND, because its .nuspec has no",
+    "SPDX expression (deprecated licenseUrl or an embedded file). Each needs evidence and an expiry;",
+    "an expired exception fails the gate. A new version of the package needs a new review."
+  ],
+  "allowed": [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD"
+  ],
+  "exceptions": [
+    {
+      "package": "xunit.abstractions",
+      "version": "2.0.3",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec has only licenseUrl https://raw.githubusercontent.com/xunit/xunit/master/license.txt, which is the Apache License 2.0 (read 2026-12-20). Test-only dependency, not shipped.",
+      "expires": "2027-06-30"
+    }
+  ]
+}
