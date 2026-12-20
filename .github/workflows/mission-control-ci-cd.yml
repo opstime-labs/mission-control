@@ -306,6 +306,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - name: Upload NuGet licence report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: licence-scan-report
+          path: licence-scan/
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Upload Raw Release Staging Stash
         uses: actions/upload-artifact@v4
         with:

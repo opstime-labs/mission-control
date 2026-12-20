@@ -271,6 +271,12 @@ stages:
             condition: always()
             continueOnError: true   # absent if the build failed before the C gate ran
 
+          - publish: licence-scan
+            artifact: licence-scan-report
+            displayName: 'Publish NuGet licence report'
+            condition: always()
+            continueOnError: true   # absent if the build failed before the licence gate ran
+
   # =========================================================================
   # STAGE 3: PUBLISH RAW BINARY RELEASE ARCHIVE TO NEXUS
   # =========================================================================

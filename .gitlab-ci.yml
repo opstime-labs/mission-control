@@ -254,6 +254,7 @@ build_and_test:
       - publish_raw/
       - TestResults/*.trx
       - native-scan/          # C static analysis reports + planted-bug comparison
+      - licence-scan/         # NuGet licence report + gate result (MCO-63)
     expire_in: 7 days
 
 # ==============================================================================

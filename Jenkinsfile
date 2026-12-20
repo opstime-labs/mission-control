@@ -253,6 +253,7 @@ pipeline {
                     junit allowEmptyResults: true, testResults: 'TestResults/*.trx'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'TestResults/*.trx'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'native-scan/*'
+                    archiveArtifacts allowEmptyArchive: true, artifacts: 'licence-scan/*'
                 }
                 // RESULT_* feed ci/scripts/traceability/release-report.sh (Jira text from what really ran)
                 success { script { env.RESULT_BUILD_TEST = 'success' } }
