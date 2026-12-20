@@ -71,6 +71,7 @@ sudo mkdir -p /opt/nexus-data
 sudo mkdir -p /opt/sonarqube/{data,extensions,logs,db}
 sudo mkdir -p /var/jenkins_home
 sudo mkdir -p /opt/infra-control-plane
+sudo mkdir -p /opt/dtrack/{db,data}          # Dependency-Track (docs/dependency-track.md)
 
 # 2. Extract Docker group ID on the host
 DOCKER_GID=$(getent group docker | cut -d: -f3)
@@ -81,6 +82,9 @@ sudo chown -R 200:200 /opt/nexus-data
 
 # SonarQube standard UID: 1000
 sudo chown -R 1000:1000 /opt/sonarqube
+
+# Dependency-Track API server UID: 1000 (PostgreSQL fixes its own db/ on first start)
+sudo chown 1000:1000 /opt/dtrack/data && sudo chmod 770 /opt/dtrack/data
 
 # Jenkins controller UID: 1000, mapped to host Docker group
 sudo chown -R 1000:${DOCKER_GID} /var/jenkins_home
@@ -100,7 +104,7 @@ Secrets are not in the compose file. Create `.env` next to it from `infra/contro
 cd /opt/infra-control-plane
 cp /path/to/MissionControl/infra/control-plane/.env.example .env
 chmod 600 .env
-# set SONAR_DB_PASSWORD to a generated value, e.g. from: openssl rand -base64 24
+# set SONAR_DB_PASSWORD and DTRACK_DB_PASSWORD to generated values, e.g. from: openssl rand -base64 24
 ${EDITOR:-nano} .env
 
 # Launch the entire control plane stack in detached mode (fails fast if .env is missing)

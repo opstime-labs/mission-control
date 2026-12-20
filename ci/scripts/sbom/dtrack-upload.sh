@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Upload CycloneDX SBOMs to OWASP Dependency-Track (MCO-61). Runs after the SBOMs are signed
+# (attest-sbom.sh), so what Dependency-Track monitors is the same inventory that is attested in Nexus.
+#
+#   dtrack-upload.sh <project-base> <version> <sbom.cdx.json> [...]
+#   e.g. dtrack-upload.sh sensor-gateway v1.4.2 sbom/*.cdx.json
+#
+# One Dependency-Track project per SBOM file, created on first upload:
+#   name    = <project-base>-<file name without "sbom-" and ".cdx.json">  (sensor-gateway-linux-amd64)
+#   version = <version> (the release tag), marked as the latest version of that project.
+# Each upload is waited for: the script fails if Dependency-Track rejects the BOM, reports the
+# processing as FAILED, or does not finish within DTRACK_TIMEOUT. It does NOT fail on findings:
+# Trivy (scan-image-digest.sh) is the release gate; Dependency-Track is the monitor that keeps
+# re-checking stored SBOMs when new advisories appear. The pipelines run this step non-blocking.
+#
+# Env:
+#   DTRACK_URL      API base URL, e.g. http://nexus.homelab.local:8091           required
+#   DTRACK_API_KEY  service-account API key (BOM_UPLOAD, PROJECT_CREATION_UPLOAD,  required
+#                   VIEW_PORTFOLIO). Read from env, written to a 600 curl config, never on argv.
+#   DTRACK_UI_URL   web UI base URL, for the project links in the log (optional)
+#   DTRACK_TAGS     comma-separated tags for new projects (default mission-control)
+#   DTRACK_TIMEOUT  seconds to wait for each BOM to be processed (default 300)
+set -euo pipefail
+BASE="${1:?usage: dtrack-upload.sh <project-base> <version> <sbom.cdx.json> [...]}"
+VERSION="${2:?missing version}"
+shift 2
+[ "$#" -gt 0 ] || { echo "dtrack-upload.sh: no SBOM files given" >&2; exit 2; }
+: "${DTRACK_URL:?set DTRACK_URL (Dependency-Track API base URL)}"
+: "${DTRACK_API_KEY:?set DTRACK_API_KEY (service-account API key)}"
+URL="${DTRACK_URL%/}"
+UI="${DTRACK_UI_URL:-}"; UI="${UI%/}"
+TAGS="${DTRACK_TAGS:-mission-control}"
+TIMEOUT="${DTRACK_TIMEOUT:-300}"
+[[ "${TIMEOUT}" =~ ^[0-9]+$ ]] || { echo "DTRACK_TIMEOUT must be a number of seconds" >&2; exit 2; }
+[[ "${BASE}${VERSION}" =~ ^[A-Za-z0-9._/+-]+$ ]] || { echo "Refusing project base/version with unexpected characters" >&2; exit 2; }
+# The key goes into a curl config file between quotes: refuse anything that could break out of them.
+[[ "${DTRACK_API_KEY}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "DTRACK_API_KEY has unexpected characters" >&2; exit 2; }
+
+WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
+CURL_CONF="${WORK}/curl.conf"; ( umask 077; printf 'header = "X-Api-Key: %s"\n' "${DTRACK_API_KEY}" > "${CURL_CONF}" )
+
+json() {   # json <file> <python expression on d>  -> prints the value, empty if missing
+  python3 -I -c 'import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: sys.exit(0)
+try: v=eval(sys.argv[2], {"__builtins__": {}, "len": len}, {"d": d})
+except Exception: v=None
+print("" if v is None else v)' "$1" "$2"
+}
+
+api_get() {   # api_get <path> <out>  -> HTTP status on stdout
+  curl -sS -K "${CURL_CONF}" -o "$2" -w '%{http_code}' "${URL}$1"
+}
+
+FAILED=0
+for f in "$@"; do
+  [ -s "$f" ] || { echo "dtrack-upload.sh: $f missing or empty" >&2; exit 2; }
+  [ "$(json "$f" 'd.get("bomFormat")')" = "CycloneDX" ] || { echo "dtrack-upload.sh: $f is not a CycloneDX JSON BOM" >&2; exit 2; }
+  suffix="$(basename "$f")"; suffix="${suffix%.cdx.json}"; suffix="${suffix%.json}"; suffix="${suffix#sbom-}"
+  name="${BASE}-${suffix}"
+  comps="$(json "$f" 'len(d.get("components", []))')"
+  echo "--> [DTRACK] ${f} (${comps} components) -> project ${name} ${VERSION}"
+
+  # --form-string: a value starting with @ or < is sent as text, never read as a file.
+  code="$(curl -sS -K "${CURL_CONF}" -o "${WORK}/upload.json" -w '%{http_code}' -X POST "${URL}/api/v1/bom" \
+    --form-string "projectName=${name}" --form-string "projectVersion=${VERSION}" \
+    --form-string "autoCreate=true" --form-string "isLatest=true" --form-string "projectTags=${TAGS}" \
+    -F "bom=@${f};type=application/json")" || { echo "    upload request failed (is ${URL} reachable?)" >&2; FAILED=1; continue; }
+  if [ "${code}" != "200" ]; then
+    echo "    upload refused: HTTP ${code}: $(head -c 500 "${WORK}/upload.json")" >&2
+    case "${code}" in 401) echo "    401: API key wrong or expired (keys expire: see docs/dependency-track.md)" >&2 ;;
+                      403) echo "    403: the service account needs BOM_UPLOAD and PROJECT_CREATION_UPLOAD" >&2 ;; esac
+    FAILED=1; continue
+  fi
+  token="$(json "${WORK}/upload.json" 'd["token"]')"
+  uuid="$(json "${WORK}/upload.json" 'd.get("projectUuid")')"
+  [ -n "${token}" ] || { echo "    no processing token in the response" >&2; FAILED=1; continue; }
+
+  # Wait until Dependency-Track has processed the BOM (v5 reports PENDING/RUNNING/COMPLETED/FAILED).
+  deadline=$(( SECONDS + TIMEOUT )); status=""
+  while :; do
+    code="$(api_get "/api/v1/event/token/${token}" "${WORK}/event.json")" || code=000
+    if [ "${code}" = "200" ] && [ "$(json "${WORK}/event.json" 'd.get("processing")')" = "False" ]; then
+      status="$(json "${WORK}/event.json" 'd.get("status")')"; break
+    fi
+    [ "${SECONDS}" -lt "${deadline}" ] || { status="TIMEOUT"; break; }
+    sleep 3
+  done
+  case "${status}" in
+    COMPLETED|"") ;;   # "" = processing finished on a server that does not report a status (v4)
+    *) echo "    processing ${status} (token ${token})" >&2; FAILED=1; continue ;;
+  esac
+
+  if [ -z "${uuid}" ]; then   # v4 does not return projectUuid: look it up
+    curl -sS -K "${CURL_CONF}" -o "${WORK}/project.json" -G --data-urlencode "name=${name}" \
+      --data-urlencode "version=${VERSION}" "${URL}/api/v1/project/lookup" || true
+    uuid="$(json "${WORK}/project.json" 'd.get("uuid")')"
+  fi
+  # Findings at upload time, for the log only. Metrics can lag the upload by a few seconds.
+  summary="metrics not computed yet"
+  if [ -n "${uuid}" ] && [ "$(api_get "/api/v1/metrics/project/${uuid}/current" "${WORK}/metrics.json")" = "200" ] \
+     && [ -n "$(json "${WORK}/metrics.json" 'd.get("critical")')" ]; then
+    summary="$(json "${WORK}/metrics.json" '"%s components, findings: critical %s, high %s, medium %s, low %s, unassigned %s" % (d.get("components"), d["critical"], d["high"], d["medium"], d["low"], d.get("unassigned"))')"
+  fi
+  echo "    processed: ${summary}"
+  [ -n "${UI}" ] && [ -n "${uuid}" ] && echo "    ${UI}/projects/${uuid}"
+done
+[ "${FAILED}" -eq 0 ] || { echo "DTRACK UPLOAD FAILED for at least one SBOM" >&2; exit 1; }
+echo "--> [DTRACK] $# SBOM(s) uploaded and processed"

@@ -81,6 +81,8 @@ variables:
   DOTNET_BUILDER_IMAGE: "nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r5@sha256:dae151fdc931a97a58efde6faacdc7e107535c7b15d47778f347482d48df9163"
   SONAR_HOST_URL: "http://nexus.homelab.local:9000"
   SONAR_PROJECT_KEY: "mission-control-api"
+  DTRACK_URL: "http://nexus.homelab.local:8091"    # Dependency-Track API (MCO-61); key = masked DTRACK_API_KEY
+  DTRACK_UI_URL: "http://nexus.homelab.local:8090"
   JIRA_API_URL: "https://cp4learning.atlassian.net/rest/api/2/issue"
 
   # Release signing (Level 3). Both keys live in Vault transit and never leave it; signing jobs
@@ -335,6 +337,21 @@ sign_image:
     expire_in: 90 days
     reports:
       dotenv: result-sign.env
+
+# ==============================================================================
+# 5. RELEASE GATE (a2): SEND THE SIGNED SBOMs TO DEPENDENCY-TRACK (MCO-61, non-blocking)
+# Trivy is the gate at build time. Dependency-Track keeps the SBOM of every release and re-checks
+# it when new advisories appear, so a CVE published next month shows up on this release.
+# Not a gate: allow_failure, and skipped until the masked variable DTRACK_API_KEY exists.
+# ==============================================================================
+track_sbom:
+  stage: release_gate
+  needs: [audit_gate, sign_image]   # sign_image's artifact: sbom/*.cdx.json (the attested files)
+  rules:
+    - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_CONTAINER_PUBLISH ]]" == "true" && $DTRACK_API_KEY'
+  allow_failure: true
+  script:
+    - ci/scripts/sbom/dtrack-upload.sh sensor-gateway "${TARGET_RELEASE_TAG}" sbom/*.cdx.json
 
 # ==============================================================================
 # 5. RELEASE GATE (b): VERIFY SIGNATURES BEFORE DEPLOY (fails closed)

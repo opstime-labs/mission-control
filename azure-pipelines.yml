@@ -89,6 +89,10 @@ variables:
     value: 'http://nexus.homelab.local:9000'
   - name: SONAR_PROJECT_KEY
     value: 'mission-control-api'
+  - name: DTRACK_URL      # Dependency-Track API (MCO-61); key = secret variable DTRACK_API_KEY
+    value: 'http://nexus.homelab.local:8091'
+  - name: DTRACK_UI_URL
+    value: 'http://nexus.homelab.local:8090'
   - name: JIRA_API_URL
     value: 'https://cp4learning.atlassian.net/rest/api/2/issue'
 
@@ -363,6 +367,20 @@ stages:
             artifact: sbom
             displayName: 'Publish SBOM (CycloneDX, attested in Nexus)'
             condition: and(always(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+
+          # MCO-61: monitor, not gate (Trivy is the gate). Non-blocking; skipped until the secret exists.
+          - bash: |
+              set -euo pipefail
+              case "${DTRACK_API_KEY:-}" in
+                ''|'$('*) echo "DTRACK_API_KEY not set: skipping the Dependency-Track upload"; exit 0 ;;   # unset macro stays literal
+              esac
+              ci/scripts/sbom/dtrack-upload.sh sensor-gateway "$TARGET_RELEASE_TAG" sbom/*.cdx.json
+            displayName: 'Send SBOMs to Dependency-Track (non-blocking)'
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+            continueOnError: true
+            env:
+              DTRACK_API_KEY: $(DTRACK_API_KEY)
+              TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
 
   # =========================================================================
   # STAGE 5: RELEASE READINESS REVIEW (ENVIRONMENT APPROVAL) & SIL ANSIBLE CUTOVER
