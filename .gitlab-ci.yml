@@ -10,7 +10,7 @@ spec:
     ENABLE_GITLAB_SECRET_DETECTION:
       type: boolean
       default: true
-      description: "Also run GitLab's own Secret Detection analyzer (advisory). Runs on the docker-executor scanner runner tagged 'docker' (ansible/setup_gitlab_runner.yml). The blocking gate is secret_scan (gitleaks)."
+      description: "Also run GitLab's own Secret Detection analyzer (advisory). Runs on the docker-executor scanner runner tagged 'docker' (infra/ansible/setup_gitlab_runner.yml). The blocking gate is secret_scan (gitleaks)."
     ENABLE_TRIVY_SCAN:
       type: boolean
       default: true
@@ -54,7 +54,7 @@ spec:
 # ==============================================================================
 # Stage names say WHAT happens; job names are plain verbs (no "stage_N_" prefix to confuse
 # with the stage). Every job appends RESULT_<GATE>=<CI_JOB_STATUS> to its dotenv in
-# after_script, so audit_summary reports what really ran (ci/scripts/release-report.sh).
+# after_script, so audit_summary reports what really ran (ci/scripts/traceability/release-report.sh).
 stages:
   - audit                # traceability gate + secret scan (gitleaks) + IaC scan + dependency vuln scan (Trivy)
   - builder_image          # starts the builder CHILD pipeline (ci/builder.gitlab-ci.yml) when infra/builder changes
@@ -113,7 +113,7 @@ audit_gate:
     - set -euo pipefail
     - echo "=== [AUDIT] ASSERTING JIRA TRACEABILITY BASELINE ==="
     # Every commit in the push needs "<KEY>-<n>: " AND the Jira issue must exist (fails closed).
-    - GATE_OUT=$(ci/scripts/traceability-gate.sh)
+    - GATE_OUT=$(ci/scripts/traceability/traceability-gate.sh)
     - echo "${GATE_OUT}"
     - JIRA_KEY=$(echo "${GATE_OUT}" | tail -n1 | sed -n 's/^JIRA_KEY=//p')
     - '[ -n "${JIRA_KEY}" ] || { echo "Traceability gate returned no key" >&2; exit 1; }'
@@ -141,7 +141,7 @@ secret_scan:
   variables:
     GIT_DEPTH: "0"          # full history, not GitLab's default shallow clone
   script:
-    - ci/scripts/secret-scan.sh   # all logic shared by every CI tool
+    - ci/scripts/scan/secret-scan.sh   # all logic shared by every CI tool
   artifacts:
     when: always
     paths:
@@ -156,7 +156,7 @@ iac_scan:
   stage: audit
   needs: []
   script:
-    - ci/scripts/iac-scan.sh   # all logic shared by every CI tool
+    - ci/scripts/scan/iac-scan.sh   # all logic shared by every CI tool
   artifacts:
     when: always
     paths:
@@ -171,7 +171,7 @@ vuln_scan:
   stage: audit
   needs: []
   script:
-    - ci/scripts/vuln-scan.sh   # all logic shared by every CI tool
+    - ci/scripts/scan/vuln-scan.sh   # all logic shared by every CI tool
   artifacts:
     when: always
     paths:
@@ -186,7 +186,7 @@ lint_scan:
   stage: audit
   needs: []
   script:
-    - ci/scripts/lint-scan.sh   # all logic shared by every CI tool
+    - ci/scripts/scan/lint-scan.sh   # all logic shared by every CI tool
   artifacts:
     when: always
     paths:
@@ -195,7 +195,7 @@ lint_scan:
 
 # GitLab's own analyzer from the template above. Its default stage is "test", which this
 # pipeline does not have, so the stage is set here. It runs on the separate docker-executor
-# scanner runner (ansible/setup_gitlab_runner.yml: no Docker socket, not privileged). On by
+# scanner runner (infra/ansible/setup_gitlab_runner.yml: no Docker socket, not privileged). On by
 # default; set ENABLE_GITLAB_SECRET_DETECTION=false if that runner is offline. It
 # stays advisory (allow_failure from the template); secret_scan is the gate.
 # Scope: it scans the CURRENT FILES only (job log: "using directory scan"), not git history.
@@ -240,7 +240,7 @@ build_and_test:
   rules:
     - if: '"$[[ inputs.ENABLE_BUILD_AND_TEST ]]" == "true"'
   script:
-    - ci/scripts/build-and-test.sh   # all logic shared by every CI tool
+    - ci/scripts/build/build-and-test.sh   # all logic shared by every CI tool
   after_script:
     - echo "RESULT_BUILD_TEST=${CI_JOB_STATUS}" >> result-build.env
   artifacts:
@@ -272,7 +272,7 @@ publish_artifacts:
     CI_TOOL: gitlab
   script:
     - export BUILD_NUMBER="$CI_PIPELINE_IID" VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH" RELEASE_BLOB_PUBLIC_KEY="$CI_PROJECT_DIR/$RELEASE_BLOB_PUBLIC_KEY_PATH"
-    - ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+    - ci/scripts/release/publish-raw.sh   # all logic shared by every CI tool
   after_script:
     - echo "RESULT_RAW=${CI_JOB_STATUS}" >> raw.env
   artifacts:
@@ -295,7 +295,7 @@ build_and_push_image:
     - export BUILD_NUMBER="$CI_PIPELINE_IID" GIT_COMMIT="$SHORT_SHA"   # SHORT_SHA, TARGET_RELEASE_TAG from stage 1 dotenv
     - |
       if [ "$CI_COMMIT_BRANCH" = "main" ] || [ "$CI_COMMIT_BRANCH" = "master" ]; then export PUBLISH=true; fi
-    - ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
+    - ci/scripts/build/container-build-publish.sh   # all logic shared by every CI tool
   after_script:
     - echo "RESULT_IMAGE=${CI_JOB_STATUS}" >> image.env   # IMAGE_REF is written only after the scan passes
   artifacts:
@@ -320,12 +320,12 @@ sign_image:
     - set -euo pipefail
     - echo "=== [SIGN] SIGNING ${IMAGE_REF} (cosign, key in Vault) ==="
     - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
-    - TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true ci/scripts/sbom-image.sh "${IMAGE_REF}"   # CycloneDX per platform
-    - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
-    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${IMAGE_REF}"
-    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/attest-sbom.sh "${IMAGE_REF}" sbom/*.cdx.json   # SBOMs signed onto the digest
+    - TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true ci/scripts/sbom/sbom-image.sh "${IMAGE_REF}"   # CycloneDX per platform
+    - VAULT_TOKEN="$(ci/scripts/auth/vault-login.sh)"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign/sign-image.sh "${IMAGE_REF}"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sbom/attest-sbom.sh "${IMAGE_REF}" sbom/*.cdx.json   # SBOMs signed onto the digest
     - unset VAULT_TOKEN VAULT_ID_TOKEN
-    - ci/scripts/promote-image.sh "${IMAGE_REF}"   # verify signature, then :release + :latest -> this digest
+    - ci/scripts/release/promote-image.sh "${IMAGE_REF}"   # verify signature, then :release + :latest -> this digest
   after_script:
     - echo "RESULT_SIGN=${CI_JOB_STATUS}" >> result-sign.env
   artifacts:
@@ -354,7 +354,7 @@ verify_release:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP"'
   script:
     - set -euo pipefail
-    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
+    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify/verify-before-deploy.sh   # all logic shared by every CI tool
   after_script:
     - echo "RESULT_VERIFY=${CI_JOB_STATUS}" >> result-verify.env
   artifacts:
@@ -387,7 +387,7 @@ rrr_gate:
   script:
     - echo "Release candidate ${TARGET_RELEASE_TAG} authorized by operator for SIL deployment."
     - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" JIRA_ISSUE="$JIRA_KEY"
-    - ci/scripts/release-report.sh rrr   # Jira text from the real gate results, not hardcoded
+    - ci/scripts/traceability/release-report.sh rrr   # Jira text from the real gate results, not hardcoded
 
 # ==============================================================================
 # 6. DEPLOY: SIL HARDWARE NODE (ANSIBLE OR SSH)
@@ -405,8 +405,8 @@ deploy_sil:
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "ANSIBLE"'
   script:
-    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
-    - ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
+    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
+    - ci/scripts/deploy/deploy-sil.sh ansible   # all logic shared by every CI tool
   after_script:
     - echo "RESULT_DEPLOY=${CI_JOB_STATUS}" >> result-deploy.env
   artifacts:
@@ -427,8 +427,8 @@ deploy_ssh_fallback:
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "STANDALONE_SSH"'
   script:
-    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
-    - ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool
+    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
+    - ci/scripts/deploy/deploy-sil.sh ssh   # all logic shared by every CI tool
   after_script:
     - echo "RESULT_DEPLOY=${CI_JOB_STATUS}" >> result-deploy.env
   artifacts:
@@ -455,7 +455,7 @@ verify_and_recover:
     - export JIRA_ISSUE="$JIRA_KEY"
     - |
       rc=0
-      ci/scripts/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
+      ci/scripts/deploy/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
       case "$rc" in 0) r=success ;; 2) r=degraded ;; *) r=failed ;; esac
       echo "RESULT_HEALTH=$r" >> result-health.env
       exit "$rc"
@@ -500,7 +500,7 @@ audit_summary:
     TRIVY_SCAN: "$[[ inputs.ENABLE_TRIVY_SCAN ]]"
   script:
     - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" JIRA_ISSUE="${JIRA_KEY:-}"
-    - ci/scripts/release-report.sh summary   # all logic shared by every CI tool
+    - ci/scripts/traceability/release-report.sh summary   # all logic shared by every CI tool
   artifacts:
     when: always
     paths:

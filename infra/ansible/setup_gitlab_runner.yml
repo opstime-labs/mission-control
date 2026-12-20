@@ -1,0 +1,102 @@
+---
+# ==============================================================================
+# Ansible Playbook: setup_gitlab_runner.yml
+# Target Host: ci_controller (Ubuntu Ryzen 7 Mini PC - 10.0.0.182)
+# Command line usage:
+# source .env && ansible-playbook -i infra/ansible/inventory.ini infra/ansible/setup_gitlab_runner.yml \
+#  --private-key ~/.ssh/id_ed25519 \
+#  -K
+# ==============================================================================
+- name: Provision Dedicated GitLab Self-Hosted Runner
+  hosts: ci_controller
+  become: false
+
+  vars:
+    gitlab_runner_version: "v17.5.1"
+    runner_user: "{{ ansible_user_id }}"
+    runner_home: "{{ ansible_user_dir }}"
+    gitlab_url: "https://gitlab.com/"
+    gitlab_runner_name: "{{ inventory_hostname }}-gitlab-runner"
+    gitlab_executor: "shell"
+    # Second runner on the same host, docker executor, ONLY for GitLab's managed scanners
+    # (secret_detection). Build/deploy jobs stay on the shell runner. Its tags ("docker") and
+    # "run untagged jobs = off" are set in the GitLab UI when the runner is created: a glrt-
+    # authentication token does not accept --tag-list / --run-untagged at registration.
+    # Skipped when GITLAB_SCANNER_RUNNER_TOKEN is not set.
+    gitlab_scanner_runner_name: "{{ inventory_hostname }}-gitlab-scanner-docker"
+    gitlab_scanner_default_image: "alpine:3.22"
+
+  tasks:
+    - name: Download standalone GitLab Runner binary
+      become: true
+      ansible.builtin.get_url:
+        url: "https://gitlab-runner-downloads.s3.amazonaws.com/{{ gitlab_runner_version }}/binaries/gitlab-runner-linux-amd64"
+        dest: /usr/local/bin/gitlab-runner
+        mode: '0755'
+        force: false
+
+    - name: Ensure runner user is part of the docker group
+      become: true
+      ansible.builtin.user:
+        name: "{{ runner_user }}"
+        groups: docker
+        append: true
+
+    - name: Check if gitlab-runner systemd service is installed
+      ansible.builtin.stat:
+        path: /etc/systemd/system/gitlab-runner.service
+      register: gitlab_service_file
+
+    - name: Install gitlab-runner systemd service for runner user
+      become: true
+      ansible.builtin.command:
+        cmd: "gitlab-runner install --user {{ runner_user }} --working-directory {{ runner_home }}"
+      when: not gitlab_service_file.stat.exists
+
+    - name: Check if runner is already registered
+      become: true
+      ansible.builtin.command:
+        cmd: gitlab-runner list
+      register: registered_runners
+      changed_when: false
+
+    - name: Register GitLab Runner with authentication token (glrt-...)
+      become: true
+      ansible.builtin.command:
+        cmd: >
+          gitlab-runner register
+          --non-interactive
+          --url "{{ gitlab_url }}"
+          --token "{{ gitlab_runner_registration_token }}"
+          --name "{{ gitlab_runner_name }}"
+          --executor "{{ gitlab_executor }}"
+      when: gitlab_runner_name not in registered_runners.stderr and gitlab_runner_name not in registered_runners.stdout
+
+    - name: Register docker-executor scanner runner (no Docker socket, not privileged)
+      become: true
+      ansible.builtin.command:
+        cmd: >
+          gitlab-runner register
+          --non-interactive
+          --url "{{ gitlab_url }}"
+          --token "{{ gitlab_scanner_runner_token }}"
+          --name "{{ gitlab_scanner_runner_name }}"
+          --executor docker
+          --docker-image "{{ gitlab_scanner_default_image }}"
+          --docker-pull-policy always
+          --docker-allowed-images "registry.gitlab.com/security-products/*"
+          --docker-allowed-images "{{ gitlab_scanner_default_image }}"
+      # Not privileged (default) and no docker.sock volume: a scanner job cannot reach the host
+      # Docker daemon, unlike jobs on the shell runner. Only GitLab's analyzer images may run here.
+      no_log: true   # keeps the token out of Ansible output
+      when:
+        - gitlab_scanner_runner_token | length > 0
+        - gitlab_scanner_runner_name not in registered_runners.stderr
+        - gitlab_scanner_runner_name not in registered_runners.stdout
+
+    - name: Ensure gitlab-runner service is enabled and started
+      become: true
+      ansible.builtin.systemd:
+        name: gitlab-runner
+        enabled: true
+        state: restarted

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs INSIDE the dotnet-builder image (called by ci/scripts/build-and-test.sh). Not for direct CI use.
+# Runs INSIDE the dotnet-builder image (called by ci/scripts/build/build-and-test.sh). Not for direct CI use.
 set -euo pipefail
 # Hand files back to the CI user on ANY exit; a failed step must not leave root-owned obj/ and
 # .sonarqube/ that break the next checkout (EACCES).

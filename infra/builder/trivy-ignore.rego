@@ -1,7 +1,7 @@
 # Whole-package accepts for the CI BUILDER image (infra/builder), MCO-53. Trivy's YAML ignore
 # file matches by CVE id only, so a package with hundreds of CVEs goes here instead. Same rule as
 # the YAML file: a reason and an expiry. After the date the findings fail the publish job again.
-# Passed by ci/scripts/builder-image-publish.sh as TRIVY_IGNORE_POLICY (trivy --ignore-policy).
+# Passed by ci/scripts/build/builder-image-publish.sh as TRIVY_IGNORE_POLICY (trivy --ignore-policy).
 package trivy
 
 import rego.v1

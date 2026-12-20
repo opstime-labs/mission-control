@@ -20,15 +20,15 @@ publish_builder_image:
       aud: https://vault.homelab.local:8200
   script:
     - set -euo pipefail
-    - ci/scripts/builder-image-publish.sh   # build, push, scan digest, SBOM -> builder.env
+    - ci/scripts/build/builder-image-publish.sh   # build, push, scan digest, SBOM -> builder.env
     - . ./builder.env
     - export VAULT_CACERT="${CI_PROJECT_DIR}/${VAULT_CACERT_PATH}"
-    - VAULT_TOKEN="$(ci/scripts/vault-login.sh)"
-    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign-image.sh "${BUILDER_REF}"
-    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/attest-sbom.sh "${BUILDER_REF}" sbom/sbom-linux-amd64.cdx.json
+    - VAULT_TOKEN="$(ci/scripts/auth/vault-login.sh)"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sign/sign-image.sh "${BUILDER_REF}"
+    - VAULT_TOKEN="${VAULT_TOKEN}" ci/scripts/sbom/attest-sbom.sh "${BUILDER_REF}" sbom/sbom-linux-amd64.cdx.json
     - unset VAULT_TOKEN VAULT_ID_TOKEN
-    - ci/scripts/verify-image.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
-    - SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false ci/scripts/verify-sbom.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+    - ci/scripts/verify/verify-image.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
+    - SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false ci/scripts/verify/verify-sbom.sh "${BUILDER_REF}" "${COSIGN_PUBLIC_KEY_PATH}"
     - 'echo "--> Pin in all four pipeline files: DOTNET_BUILDER_IMAGE=${BUILDER_PIN}"'
   artifacts:
     when: always

@@ -47,8 +47,8 @@ export GITHUB_REPOSITORY_ID=1409129642   # optional second signer (gh api repos/
 export AZURE_ORG_ID=<org GUID> AZURE_PROJECT_ID=<project GUID> AZURE_DEFINITION_ID=2   # optional third signer (values from ci/azure/oidc-claims-probe.yml); Vault needs outbound HTTPS to vstoken.dev.azure.com
 export VAULT_CLI="docker exec -i -e VAULT_TOKEN vault vault"
 infra/vault/bootstrap.sh
-TRANSIT_KEY=release-blob ci/scripts/vault-export-pubkey.sh /tmp/release-blob.pub   # -> ci/keys/release-blob.pub
-TRANSIT_KEY=cosign       ci/scripts/vault-export-pubkey.sh /tmp/cosign.pub         # -> ci/keys/cosign.pub
+TRANSIT_KEY=release-blob ci/scripts/sign/vault-export-pubkey.sh /tmp/release-blob.pub   # -> ci/keys/release-blob.pub
+TRANSIT_KEY=cosign       ci/scripts/sign/vault-export-pubkey.sh /tmp/cosign.pub         # -> ci/keys/cosign.pub
 docker exec -e VAULT_TOKEN vault vault token revoke -self                          # retire root
 unset VAULT_TOKEN
 ```

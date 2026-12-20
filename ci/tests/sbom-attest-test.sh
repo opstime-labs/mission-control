@@ -31,7 +31,7 @@ REF="${REG}/t/app@$(crane digest "${REG}/t/app:multi")"
 NOLIB="${REG}/t/nolib@$(crane digest "${REG}/t/nolib:amd64")"
 
 # 1. SBOM per platform, with the native library and its real hash.
-"${S}/sbom-image.sh" "${REF}" >/dev/null 2>&1 || fail "sbom-image.sh failed"
+"${S}/sbom/sbom-image.sh" "${REF}" >/dev/null 2>&1 || fail "sbom-image.sh failed"
 for p in linux-amd64 linux-arm64; do
   f="sbom/sbom-${p}.cdx.json"
   python3 -I - "${f}" "${WANT_SHA}" <<'PY' || fail "SBOM content (${p})"
@@ -49,42 +49,42 @@ done
 pass "SBOM per platform: OS packages + libsensor_hal.so (hash of the file in the image, edge to the C library)"
 
 # 2. An image without the library: no SBOM (the script must not record a component it can't see).
-if "${S}/sbom-image.sh" "${NOLIB}" linux/amd64 >/dev/null 2>&1; then fail "SBOM made without the .so"; fi
+if "${S}/sbom/sbom-image.sh" "${NOLIB}" linux/amd64 >/dev/null 2>&1; then fail "SBOM made without the .so"; fi
 pass "image without libsensor_hal.so is refused"
 
 cosign generate-key-pair --output-key-prefix good >/dev/null 2>&1
 cosign generate-key-pair --output-key-prefix other >/dev/null 2>&1
 
 # 3. Before attesting: deploy gate refuses.
-if "${S}/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1; then fail "verified with no attestation"; fi
+if "${S}/verify/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1; then fail "verified with no attestation"; fi
 pass "no attestation -> verify fails closed"
 
 # 4. Only one platform attested: still refused.
-COSIGN_KEY=good.key "${S}/attest-sbom.sh" "${REF}" sbom/sbom-linux-amd64.cdx.json >/dev/null 2>&1 \
+COSIGN_KEY=good.key "${S}/sbom/attest-sbom.sh" "${REF}" sbom/sbom-linux-amd64.cdx.json >/dev/null 2>&1 \
   || fail "attest (amd64) failed"
-if "${S}/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1; then fail "verified with arm64 missing"; fi
+if "${S}/verify/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1; then fail "verified with arm64 missing"; fi
 pass "one platform missing -> verify fails"
 
 # 5. Both attested: passes, verified SBOMs written out.
-COSIGN_KEY=good.key "${S}/attest-sbom.sh" "${REF}" sbom/sbom-linux-arm64.cdx.json >/dev/null 2>&1 \
+COSIGN_KEY=good.key "${S}/sbom/attest-sbom.sh" "${REF}" sbom/sbom-linux-arm64.cdx.json >/dev/null 2>&1 \
   || fail "attest (arm64) failed"
-SBOM_OUT_DIR=verified "${S}/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1 || fail "verify failed"
+SBOM_OUT_DIR=verified "${S}/verify/verify-sbom.sh" "${REF}" good.pub >/dev/null 2>&1 || fail "verify failed"
 [ -s verified/sbom-linux-amd64.verified.cdx.json ] && [ -s verified/sbom-linux-arm64.verified.cdx.json ] \
   || fail "verified SBOMs not written"
 pass "both platforms attested with the pinned key -> verify passes"
 
 # 6. Another key: refused.
-if "${S}/verify-sbom.sh" "${REF}" other.pub >/dev/null 2>&1; then fail "other key verified"; fi
+if "${S}/verify/verify-sbom.sh" "${REF}" other.pub >/dev/null 2>&1; then fail "other key verified"; fi
 pass "a different public key is refused"
 
 # 7. Image without our native library (the builder image): SBOM_NATIVE_PATH=none.
-SBOM_DIR=sbom-nolib SBOM_NATIVE_PATH=none "${S}/sbom-image.sh" "${NOLIB}" linux/amd64 >/dev/null 2>&1 \
+SBOM_DIR=sbom-nolib SBOM_NATIVE_PATH=none "${S}/sbom/sbom-image.sh" "${NOLIB}" linux/amd64 >/dev/null 2>&1 \
   || fail "SBOM without native lib failed"
-COSIGN_KEY=good.key "${S}/attest-sbom.sh" "${NOLIB}" sbom-nolib/sbom-linux-amd64.cdx.json >/dev/null 2>&1 \
+COSIGN_KEY=good.key "${S}/sbom/attest-sbom.sh" "${NOLIB}" sbom-nolib/sbom-linux-amd64.cdx.json >/dev/null 2>&1 \
   || fail "attest (nolib) failed"
-SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false "${S}/verify-sbom.sh" "${NOLIB}" good.pub >/dev/null 2>&1 \
+SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false "${S}/verify/verify-sbom.sh" "${NOLIB}" good.pub >/dev/null 2>&1 \
   || fail "verify (nolib, native not required) failed"
-if SBOM_PLATFORMS=linux/amd64 "${S}/verify-sbom.sh" "${NOLIB}" good.pub >/dev/null 2>&1; then
+if SBOM_PLATFORMS=linux/amd64 "${S}/verify/verify-sbom.sh" "${NOLIB}" good.pub >/dev/null 2>&1; then
   fail "nolib SBOM passed where the native lib is required"; fi
 pass "image without native lib: SBOM + attest + verify with SBOM_REQUIRE_NATIVE=false; refused by default"
 echo "ALL CHECKS PASSED"

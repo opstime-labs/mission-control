@@ -31,15 +31,15 @@ CI_TOKEN=$(V token create -policy=ci-sign-release-blob -ttl=10m -field=token)
 V read -field=exportable transit/keys/release-blob | grep -x false >/dev/null && pass "key is not exportable"
 
 echo "--- export public key (admin, one-time, result gets committed to ci/keys/)"
-"${S}/vault-export-pubkey.sh" "${WORK}/release-blob.pub"
+"${S}/sign/vault-export-pubkey.sh" "${WORK}/release-blob.pub"
 
 echo "--- sign as CI (sign-only token)"
 head -c 200000 /dev/urandom > "${WORK}/app.tar.gz"
-VAULT_TOKEN="${CI_TOKEN}" "${S}/vault-sign-blob.sh" "${WORK}/app.tar.gz"
+VAULT_TOKEN="${CI_TOKEN}" "${S}/sign/vault-sign-blob.sh" "${WORK}/app.tar.gz"
 
 echo "--- verify with the existing Level 2 verifier (no Vault needed)"
-"${S}/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" && pass "Vault signature verified by openssl"
-"${S}/tamper-test-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub"
+"${S}/verify/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" && pass "Vault signature verified by openssl"
+"${S}/verify/tamper-test-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub"
 
 echo "--- least privilege: what the CI token must NOT be able to do"
 deny() {  # deny <description> <vault args...>
@@ -57,8 +57,8 @@ deny "read KV secrets"          kv get secret/anything
 
 echo "--- rotation: old signatures still verify with the old pinned key"
 V write -f transit/keys/release-blob/rotate >/dev/null
-VAULT_TOKEN="${CI_TOKEN}" "${S}/vault-sign-blob.sh" "${WORK}/app.tar.gz" | grep 'v2' >/dev/null && pass "new signatures use key v2"
-if "${S}/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null 2>&1; then
+VAULT_TOKEN="${CI_TOKEN}" "${S}/sign/vault-sign-blob.sh" "${WORK}/app.tar.gz" | grep 'v2' >/dev/null && pass "new signatures use key v2"
+if "${S}/verify/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null 2>&1; then
   fail "v2 signature verified with the v1 public key"
 else pass "v1 public key refuses v2 signature: rotation needs a reviewed ci/keys/ update"; fi
 

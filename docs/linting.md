@@ -5,8 +5,8 @@ Two linters run in the audit stage, before anything is built, on all four pipeli
 
 | Check | Tool (pinned) | Where | Fails on | Reports |
 |---|---|---|---|---|
-| Dockerfiles | hadolint 2.17.0 | `ci/scripts/lint-scan.sh`, audit stage | warning and error (`.hadolint.yaml`) | `lint-scan/hadolint-full.{txt,json}` |
-| Shell scripts (`*.sh`, `.githooks/*`) | ShellCheck 0.12.0 | `ci/scripts/lint-scan.sh`, audit stage | warning and error (`--severity=warning`) | `lint-scan/shellcheck-full.{txt,json}` |
+| Dockerfiles | hadolint 2.17.0 | `ci/scripts/scan/lint-scan.sh`, audit stage | warning and error (`.hadolint.yaml`) | `lint-scan/hadolint-full.{txt,json}` |
+| Shell scripts (`*.sh`, `.githooks/*`) | ShellCheck 0.12.0 | `ci/scripts/scan/lint-scan.sh`, audit stage | warning and error (`--severity=warning`) | `lint-scan/shellcheck-full.{txt,json}` |
 | C# formatting and code style | `dotnet format` (.NET 10 SDK in the builder) | `ci/scripts/in-container/dotnet-build-test.sh`, after restore | any change it would make | job log |
 
 `lint-scan/lint-gate.txt` holds the gate result for both linters, with a `RESULT: PASS` or
@@ -44,7 +44,7 @@ only, and analyzers stay with the build.
 
 ## Run locally
 
-    ci/scripts/lint-scan.sh                       # Docker, pinned images
-    LINT_SCAN_RUNNER=local ci/scripts/lint-scan.sh   # hadolint + shellcheck on PATH
+    ci/scripts/scan/lint-scan.sh                       # Docker, pinned images
+    LINT_SCAN_RUNNER=local ci/scripts/scan/lint-scan.sh   # hadolint + shellcheck on PATH
     ci/tests/lint-scan-test.sh                    # planted failures for both gates
     dotnet format MissionControl.sln              # fix formatting (after dotnet restore)

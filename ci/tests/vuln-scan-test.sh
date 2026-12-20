@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local test for ci/scripts/vuln-scan.sh on a throwaway copy of the repo.
+# Local test for ci/scripts/scan/vuln-scan.sh on a throwaway copy of the repo.
 #   ci/tests/vuln-scan-test.sh                           (trivy binary on PATH; set
 #        TRIVY_HTML_TEMPLATE to contrib/html.tpl from the Trivy source)
 #   VULN_SCAN_RUNNER=docker ci/tests/vuln-scan-test.sh   (pinned image instead)
@@ -14,7 +14,7 @@ trap 'rm -rf "${WORK}"' EXIT
 ( cd "${ROOT}" && git ls-files -co --exclude-standard -z | xargs -0 cp --parents -t "${WORK}" )
 cd "${WORK}"
 
-if ci/scripts/vuln-scan.sh >/dev/null 2>&1; then pass "repo passes"; else fail "repo failed"; fi
+if ci/scripts/scan/vuln-scan.sh >/dev/null 2>&1; then pass "repo passes"; else fail "repo failed"; fi
 for f in vuln-full.json vuln-full.txt vuln-full.html vuln-gate.txt; do
   [ -s "vuln-scan/${f}" ] || fail "report ${f} missing"
 done
@@ -34,7 +34,7 @@ cat > bad/packages.lock.json <<'EOF'
   }
 }
 EOF
-if ci/scripts/vuln-scan.sh >/dev/null 2>&1; then fail "HIGH CVE in a dependency passed"
+if ci/scripts/scan/vuln-scan.sh >/dev/null 2>&1; then fail "HIGH CVE in a dependency passed"
 else pass "HIGH CVE in a dependency fails the gate"; fi
 if grep -q "CVE-2024-21907" vuln-scan/vuln-gate.txt; then pass "gate report names the CVE"
 else fail "gate report content"; fi
@@ -46,7 +46,7 @@ vulnerabilities:
     expired_at: 2099-01-01
     statement: test-only acceptance
 EOF
-if TRIVY_IGNOREFILE=accept.yaml ci/scripts/vuln-scan.sh >/dev/null 2>&1; then
+if TRIVY_IGNOREFILE=accept.yaml ci/scripts/scan/vuln-scan.sh >/dev/null 2>&1; then
   pass "accepted CVE (ignore file) passes the gate"
 else fail "accepted CVE still failed"; fi
 if grep -q "CVE-2024-21907" vuln-scan/vuln-full.txt; then pass "accepted CVE still shown in full report"

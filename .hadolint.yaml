@@ -1,4 +1,4 @@
-# hadolint config, read by ci/scripts/lint-scan.sh (MCO-59).
+# hadolint config, read by ci/scripts/scan/lint-scan.sh (MCO-59).
 # Gate: warning and error fail the build; info and style are reported only.
 failure-threshold: warning
 ignored:

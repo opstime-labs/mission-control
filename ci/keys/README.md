@@ -12,7 +12,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | `sil_known_hosts` | SSH host key of the SIL node, for deploy, rollback and fail-safe (`ci/scripts/lib/sil-access.sh`, ssh and Ansible) | `/etc/ssh/ssh_host_ed25519_key` on the Pi, never leaves it |
 
 ## Setup
-Both keys are created inside Vault by `infra/vault/bootstrap.sh` and exported as public only with `ci/scripts/vault-export-pubkey.sh` (runbook step 4). Check a fingerprint: `openssl pkey -pubin -in <file> -outform DER | sha256sum | cut -c1-16`.
+Both keys are created inside Vault by `infra/vault/bootstrap.sh` and exported as public only with `ci/scripts/sign/vault-export-pubkey.sh` (runbook step 4). Check a fingerprint: `openssl pkey -pubin -in <file> -outform DER | sha256sum | cut -c1-16`.
 
 SIL host key (`sil_known_hosts`): one line, `sil-target.homelab.local,<Pi IP> ssh-ed25519 AAAA...`. List every name a pipeline may pass as `DEPLOY_TARGET_HOST`. Build it from `ssh-keyscan -t ed25519 sil-target.homelab.local`, then check out of band that `ssh-keygen -lf ci/keys/sil_known_hosts` matches `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` run on the Pi's console. If the Pi is reflashed, its key changes: deploys fail with "Host key verification failed" until this file is updated through a reviewed PR.
 

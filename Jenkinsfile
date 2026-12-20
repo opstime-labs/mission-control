@@ -152,25 +152,25 @@ pipeline {
                     // Needs a full clone: the script warns if the checkout is shallow.
                     withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {   // DooD: host path for docker -v
                         try {
-                            sh 'ci/scripts/secret-scan.sh'
+                            sh 'ci/scripts/scan/secret-scan.sh'
                         } finally {
                             archiveArtifacts artifacts: 'secret-scan/*.json', allowEmptyArchive: true
                         }
                         // IaC scan (Trivy config on Dockerfiles), also before the docs-only skip.
                         try {
-                            sh 'ci/scripts/iac-scan.sh'
+                            sh 'ci/scripts/scan/iac-scan.sh'
                         } finally {
                             archiveArtifacts artifacts: 'iac-scan/*', allowEmptyArchive: true
                         }
                         // Dependency vulnerability scan (Trivy fs on NuGet lock files).
                         try {
-                            sh 'ci/scripts/vuln-scan.sh'
+                            sh 'ci/scripts/scan/vuln-scan.sh'
                         } finally {
                             archiveArtifacts artifacts: 'vuln-scan/*', allowEmptyArchive: true
                         }
                         // Lint scan (hadolint on Dockerfiles, ShellCheck on scripts), MCO-59.
                         try {
-                            sh 'ci/scripts/lint-scan.sh'
+                            sh 'ci/scripts/scan/lint-scan.sh'
                         } finally {
                             archiveArtifacts artifacts: 'lint-scan/*', allowEmptyArchive: true
                         }
@@ -243,7 +243,7 @@ pipeline {
                         withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {
                             // BUILDER_VERIFY=skip: like deploy, Jenkins has no cosign verify (DooD temp-dir
                             // mounts). The builder is still pinned by digest; the other three tools verify it.
-                            sh 'BUILDER_VERIFY=skip DOCKER_NET_FLAGS="$HOMELAB_DNS_FLAGS" ci/scripts/build-and-test.sh   # all logic shared by every CI tool'
+                            sh 'BUILDER_VERIFY=skip DOCKER_NET_FLAGS="$HOMELAB_DNS_FLAGS" ci/scripts/build/build-and-test.sh   # all logic shared by every CI tool'
                         }
                     }
                 }
@@ -254,7 +254,7 @@ pipeline {
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'TestResults/*.trx'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'native-scan/*'
                 }
-                // RESULT_* feed ci/scripts/release-report.sh (Jira text from what really ran)
+                // RESULT_* feed ci/scripts/traceability/release-report.sh (Jira text from what really ran)
                 success { script { env.RESULT_BUILD_TEST = 'success' } }
                 failure { script { env.RESULT_BUILD_TEST = 'failure' } }
             }
@@ -272,7 +272,7 @@ pipeline {
                 withCredentials([usernamePassword(credentialsId: 'nexus-docker-creds', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
                     // DooD: the raw-release SBOM runs Trivy in docker, which needs the host path (MCO-55)
                     withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {
-                        sh 'CI_TOOL=jenkins ci/scripts/publish-raw.sh   # all logic shared by every CI tool'
+                        sh 'CI_TOOL=jenkins ci/scripts/release/publish-raw.sh   # all logic shared by every CI tool'
                     }
                 }
                 script { env.RAW_ARTIFACT_URL = sh(returnStdout: true, script: 'sed -n "s/^RAW_ARTIFACT_URL=//p" raw.env 2>/dev/null || true').trim() }
@@ -300,13 +300,13 @@ pipeline {
                         "PUBLISH=${env.CURRENT_BRANCH in ['main', 'master']}",
                         'BUILDER_NAME=jenkins-ci-builder'
                     ]) {
-                        sh 'ci/scripts/container-build-publish.sh   # all logic shared by every CI tool'
+                        sh 'ci/scripts/build/container-build-publish.sh   # all logic shared by every CI tool'
                         // No Jenkins signer yet: promote after the scan only, flagged in the log.
                         sh '''
                             set -euo pipefail
                             if [ "$PUBLISH" = "true" ]; then
                               . ./image.env
-                              ALLOW_UNSIGNED_PROMOTE=true ci/scripts/promote-image.sh "$IMAGE_REF"
+                              ALLOW_UNSIGNED_PROMOTE=true ci/scripts/release/promote-image.sh "$IMAGE_REF"
                             fi
                         '''
                     }
@@ -348,7 +348,7 @@ pipeline {
                     // Jira comment from the real gate results (Jenkins neither signs nor verifies: says NOT RUN)
                     withCredentials([usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')]) {
                         withEnv(releaseReportEnv()) {
-                            sh 'ci/scripts/release-report.sh rrr   # all logic shared by every CI tool'
+                            sh 'ci/scripts/traceability/release-report.sh rrr   # all logic shared by every CI tool'
                         }
                     }
 
@@ -391,7 +391,7 @@ pipeline {
                     string(credentialsId: 'homelab-dns-flags', variable: 'HOMELAB_DNS_FLAGS')
                 ]) {
                     withEnv(["HOST_WORKSPACE=${hostWorkspace}"]) {   // DooD: host path for docker -v
-                        sh 'DOCKER_NET_FLAGS="$HOMELAB_DNS_FLAGS" ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool'
+                        sh 'DOCKER_NET_FLAGS="$HOMELAB_DNS_FLAGS" ci/scripts/deploy/deploy-sil.sh ansible   # all logic shared by every CI tool'
                     }
                 }
             }
@@ -411,7 +411,7 @@ pipeline {
             }
             steps {
                 withCredentials([sshUserPrivateKey(credentialsId: 'sil-node-ssh-key', keyFileVariable: 'SSH_KEY_FILE')]) {
-                    sh 'ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool'
+                    sh 'ci/scripts/deploy/deploy-sil.sh ssh   # all logic shared by every CI tool'
                 }
             }
             post {
@@ -438,7 +438,7 @@ pipeline {
                     ]) {
                         withEnv(["HOST_WORKSPACE=${hostWorkspace}", "HEALTH_URL=${env.HEALTH_CHECK_URL}", "JIRA_ISSUE=${env.JIRA_ID}"]) {
                             // 0 healthy, 2 rolled back (degraded), 1 double fault (node locked in 503)
-                            int rc = sh(returnStatus: true, script: 'ci/scripts/verify-and-recover.sh   # all logic shared by every CI tool')
+                            int rc = sh(returnStatus: true, script: 'ci/scripts/deploy/verify-and-recover.sh   # all logic shared by every CI tool')
                             env.RESULT_HEALTH = (rc == 0) ? 'success' : ((rc == 2) ? 'degraded' : 'failure')
                             if (rc == 2) {
                                 unstable('Rolled back: SIL node is running DEGRADED on the previous baseline.')
@@ -464,7 +464,7 @@ pipeline {
                 if (env.CURRENT_BRANCH in ['main', 'master']) {
                     withCredentials([usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')]) {
                         withEnv(releaseReportEnv()) {
-                            sh 'ci/scripts/release-report.sh summary || true   # all logic shared by every CI tool'
+                            sh 'ci/scripts/traceability/release-report.sh summary || true   # all logic shared by every CI tool'
                         }
                     }
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'release-report/**'
@@ -483,7 +483,7 @@ pipeline {
     }
 }
 
-// Env for ci/scripts/release-report.sh. Jenkins has no signer and no verify-before-deploy, so
+// Env for ci/scripts/traceability/release-report.sh. Jenkins has no signer and no verify-before-deploy, so
 // RESULT_SIGN and RESULT_VERIFY are left unset and reported as NOT RUN (honest, not hidden).
 def releaseReportEnv() {
     return [

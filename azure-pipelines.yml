@@ -170,7 +170,7 @@ stages:
         steps:
           - checkout: self
             fetchDepth: 0        # full history; Azure's default checkout is shallow
-          - bash: ci/scripts/secret-scan.sh   # all logic shared by every CI tool
+          - bash: ci/scripts/scan/secret-scan.sh   # all logic shared by every CI tool
             displayName: 'gitleaks history scan (redacted, baseline ci/gitleaks-baseline.json)'
           - publish: secret-scan
             artifact: secret-scan-report
@@ -182,7 +182,7 @@ stages:
         displayName: 'IaC Scan (Trivy config)'
         steps:
           - checkout: self
-          - bash: ci/scripts/iac-scan.sh   # all logic shared by every CI tool
+          - bash: ci/scripts/scan/iac-scan.sh   # all logic shared by every CI tool
             displayName: 'Trivy config scan (Dockerfiles, HIGH/CRITICAL)'
           - publish: iac-scan
             artifact: iac-scan-report
@@ -194,7 +194,7 @@ stages:
         displayName: 'Dependency Vulnerability Scan (Trivy fs)'
         steps:
           - checkout: self
-          - bash: ci/scripts/vuln-scan.sh   # all logic shared by every CI tool
+          - bash: ci/scripts/scan/vuln-scan.sh   # all logic shared by every CI tool
             displayName: 'Trivy fs scan (NuGet lock files, HIGH/CRITICAL)'
           - publish: vuln-scan
             artifact: vuln-scan-report
@@ -206,7 +206,7 @@ stages:
         displayName: 'Lint Scan (hadolint + ShellCheck)'
         steps:
           - checkout: self
-          - bash: ci/scripts/lint-scan.sh   # all logic shared by every CI tool
+          - bash: ci/scripts/scan/lint-scan.sh   # all logic shared by every CI tool
             displayName: 'hadolint (Dockerfiles) + ShellCheck (scripts), warning and above'
           - publish: lint-scan
             artifact: lint-scan-report
@@ -231,7 +231,7 @@ stages:
                 echo "##vso[task.logissue type=error]NEXUS_USER or NEXUS_PASS is empty. Check Azure DevOps variable group / pipeline secrets."
                 exit 1
               fi
-              ci/scripts/build-and-test.sh   # all logic shared by every CI tool
+              ci/scripts/build/build-and-test.sh   # all logic shared by every CI tool
             displayName: 'Containerized .NET Build, Test & SAST'
             env:
               # CRITICAL: These must match your Azure DevOps Pipeline Variables / Variable Groups exactly
@@ -288,9 +288,9 @@ stages:
               set -euo pipefail
               # Vault trusts this pipeline definition on main only (master still publishes, unsigned)
               if [ "$(Build.SourceBranch)" = "refs/heads/main" ]; then
-                export SIGN_WITH_VAULT=true VAULT_ID_TOKEN="$(ci/scripts/azure-oidc-token.sh)"
+                export SIGN_WITH_VAULT=true VAULT_ID_TOKEN="$(ci/scripts/auth/azure-oidc-token.sh)"
               fi
-              ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+              ci/scripts/release/publish-raw.sh   # all logic shared by every CI tool
               . ./raw.env && echo "##vso[task.setvariable variable=RAW_ARTIFACT_URL;isOutput=true]${RAW_ARTIFACT_URL}"
             name: RawVars
             displayName: 'Publish .tar.gz and SHA-256 (signed in Vault on main)'
@@ -323,7 +323,7 @@ stages:
           - bash: |
               set -euo pipefail
               case "$(Build.SourceBranch)" in refs/heads/main|refs/heads/master) export PUBLISH=true ;; esac
-              ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
+              ci/scripts/build/container-build-publish.sh   # all logic shared by every CI tool
               echo "##vso[task.setvariable variable=PUSH_RESULT;isOutput=true]success"   # for release-report.sh
             name: PushVars
             displayName: 'Trivy Gate, Multi-Arch Push & Scan by Digest'
@@ -341,12 +341,12 @@ stages:
               set -euo pipefail
               . ./image.env   # IMAGE_REF=registry/repo@sha256:..., written only after the digest scan passed
               [ -n "${IMAGE_REF:-}" ] || { echo "No scanned digest from the previous step: refusing to sign" >&2; exit 1; }
-              TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" TRIVY_INSECURE=true ci/scripts/sbom-image.sh "$IMAGE_REF"   # CycloneDX per platform
-              VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/azure-oidc-token.sh)" ci/scripts/vault-login.sh)"
-              VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
-              VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/attest-sbom.sh "$IMAGE_REF" sbom/*.cdx.json   # SBOMs signed onto the digest
+              TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" TRIVY_INSECURE=true ci/scripts/sbom/sbom-image.sh "$IMAGE_REF"   # CycloneDX per platform
+              VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/auth/azure-oidc-token.sh)" ci/scripts/auth/vault-login.sh)"
+              VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign/sign-image.sh "$IMAGE_REF"
+              VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sbom/attest-sbom.sh "$IMAGE_REF" sbom/*.cdx.json   # SBOMs signed onto the digest
               unset VAULT_TOKEN
-              ci/scripts/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
+              ci/scripts/release/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
               echo "##vso[task.setvariable variable=IMAGE_REF;isOutput=true]${IMAGE_REF}"
               echo "##vso[task.setvariable variable=IMAGE_DIGEST;isOutput=true]${IMAGE_DIGEST}"
               echo "##vso[task.setvariable variable=SIGN_RESULT;isOutput=true]success"   # for release-report.sh
@@ -400,7 +400,7 @@ stages:
                 - checkout: self
 
                 # Step A: Jira comment built from the real gate results (not hardcoded "passed")
-                - bash: ci/scripts/release-report.sh rrr   # all logic shared by every CI tool
+                - bash: ci/scripts/traceability/release-report.sh rrr   # all logic shared by every CI tool
                   displayName: 'Post Release Readiness to Jira'
                   env:
                     JIRA_USER: $(JIRA_USER)
@@ -414,7 +414,7 @@ stages:
                     RESULT_VERIFY: pending   # Step B, right before deploy
 
                 # Step B: Verify signatures of what is in Nexus right now (fails closed)
-                - bash: ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
+                - bash: ci/scripts/verify/verify-before-deploy.sh   # all logic shared by every CI tool
                   displayName: 'Verify Image & Raw Release Signatures Before Deploy'
                   env:
                     IMAGE_REF: $(IMAGE_REF)
@@ -423,7 +423,7 @@ stages:
                     NEXUS_PASS: $(NEXUS_PASS)
 
                 # Step C: Execute Ansible Blue/Green Cutover (pinned to the verified digest)
-                - bash: ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
+                - bash: ci/scripts/deploy/deploy-sil.sh ansible   # all logic shared by every CI tool
                   displayName: 'Execute Ansible Deployment'
                   env:
                     SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
@@ -451,7 +451,7 @@ stages:
           - checkout: self
 
           - bash: |
-              rc=0; ci/scripts/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
+              rc=0; ci/scripts/deploy/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
               if [ "$rc" -eq 2 ]; then echo "##vso[task.logissue type=warning]Rolled back: SIL node is running DEGRADED on the previous baseline."; echo "##vso[task.complete result=SucceededWithIssues;]"; exit 0; fi
               exit "$rc"
             displayName: 'Execute Probe & Dynamic Recovery Ladder'
@@ -503,7 +503,7 @@ stages:
         steps:
           - checkout: self
 
-          - bash: ci/scripts/release-report.sh summary   # all logic shared by every CI tool
+          - bash: ci/scripts/traceability/release-report.sh summary   # all logic shared by every CI tool
             displayName: 'Post Audit Summary (from real results)'
             env:
               JIRA_USER: $(JIRA_USER)

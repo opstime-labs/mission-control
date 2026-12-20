@@ -102,7 +102,7 @@ jobs:
     steps:
       - name: PR title is the squash commit subject, so it needs a Jira key too
         # PR 89's title "MCO-52/MCO-53: ..." became main's commit subject and failed GitLab's
-        # traceability gate after merge (pipeline #94). Same regex as ci/scripts/traceability-gate.sh.
+        # traceability gate after merge (pipeline #94). Same regex as ci/scripts/traceability/traceability-gate.sh.
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
@@ -183,7 +183,7 @@ jobs:
           fetch-depth: 0
 
       - name: gitleaks history scan (redacted)
-        run: ci/scripts/secret-scan.sh   # all logic shared by every CI tool
+        run: ci/scripts/scan/secret-scan.sh   # all logic shared by every CI tool
 
       - name: Upload redacted secret-scan report
         if: always()
@@ -203,7 +203,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Trivy config scan
-        run: ci/scripts/iac-scan.sh   # all logic shared by every CI tool
+        run: ci/scripts/scan/iac-scan.sh   # all logic shared by every CI tool
 
       - name: Upload IaC scan reports
         if: always()
@@ -220,7 +220,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Trivy dependency vulnerability scan
-        run: ci/scripts/vuln-scan.sh   # all logic shared by every CI tool
+        run: ci/scripts/scan/vuln-scan.sh   # all logic shared by every CI tool
 
       - name: Upload vulnerability scan reports
         if: always()
@@ -240,7 +240,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: hadolint + ShellCheck
-        run: ci/scripts/lint-scan.sh   # all logic shared by every CI tool
+        run: ci/scripts/scan/lint-scan.sh   # all logic shared by every CI tool
 
       - name: Upload lint reports
         if: always()
@@ -277,7 +277,7 @@ jobs:
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
           NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
-        run: ci/scripts/build-and-test.sh   # all logic shared by every CI tool
+        run: ci/scripts/build/build-and-test.sh   # all logic shared by every CI tool
       - name: Archive Test Results (TRX)
         if: always()
         uses: actions/upload-artifact@v4
@@ -338,8 +338,8 @@ jobs:
           CI_TOOL: github
           SIGN_WITH_VAULT: ${{ github.event_name == 'push' }}   # Vault trusts push-to-main only
         run: |
-          if [ "$SIGN_WITH_VAULT" = "true" ]; then export VAULT_ID_TOKEN="$(ci/scripts/github-oidc-token.sh)"; fi
-          ci/scripts/publish-raw.sh   # all logic shared by every CI tool
+          if [ "$SIGN_WITH_VAULT" = "true" ]; then export VAULT_ID_TOKEN="$(ci/scripts/auth/github-oidc-token.sh)"; fi
+          ci/scripts/release/publish-raw.sh   # all logic shared by every CI tool
           . ./raw.env && echo "raw_artifact_url=${RAW_ARTIFACT_URL}" >> "$GITHUB_OUTPUT"
 
   # ================================================================================================
@@ -379,7 +379,7 @@ jobs:
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
           NUGET_SOURCE_URL: ${{ secrets.NUGET_SOURCE_URL }}
-        run: ci/scripts/container-build-publish.sh   # all logic shared by every CI tool
+        run: ci/scripts/build/container-build-publish.sh   # all logic shared by every CI tool
 
       - name: Sign Image Digest in Vault, Verify & Promote Tags
         id: sign
@@ -392,12 +392,12 @@ jobs:
           set -euo pipefail
           . ./image.env   # IMAGE_REF=registry/repo@sha256:..., written only after the digest scan passed
           [ -n "${IMAGE_REF:-}" ] || { echo "No scanned digest from the previous step: refusing to sign" >&2; exit 1; }
-          TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" TRIVY_INSECURE=true ci/scripts/sbom-image.sh "$IMAGE_REF"   # CycloneDX per platform
-          VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/github-oidc-token.sh)" ci/scripts/vault-login.sh)"
-          VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign-image.sh "$IMAGE_REF"
-          VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/attest-sbom.sh "$IMAGE_REF" sbom/*.cdx.json   # SBOMs signed onto the digest
+          TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" TRIVY_INSECURE=true ci/scripts/sbom/sbom-image.sh "$IMAGE_REF"   # CycloneDX per platform
+          VAULT_TOKEN="$(VAULT_ID_TOKEN="$(ci/scripts/auth/github-oidc-token.sh)" ci/scripts/auth/vault-login.sh)"
+          VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sign/sign-image.sh "$IMAGE_REF"
+          VAULT_TOKEN="$VAULT_TOKEN" ci/scripts/sbom/attest-sbom.sh "$IMAGE_REF" sbom/*.cdx.json   # SBOMs signed onto the digest
           unset VAULT_TOKEN
-          ci/scripts/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
+          ci/scripts/release/promote-image.sh "$IMAGE_REF"   # verify signature, then :release + :latest -> this digest
           printf 'image_ref=%s\nimage_digest=%s\n' "$IMAGE_REF" "$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Upload SBOM
@@ -444,7 +444,7 @@ jobs:
           RESULT_IMAGE: ${{ needs.container-security-and-publish.outputs.push_outcome }}
           RESULT_SIGN: ${{ needs.container-security-and-publish.outputs.sign_outcome }}
           RESULT_VERIFY: pending   # verify-before-deploy runs inside deploy-to-sil
-        run: ci/scripts/release-report.sh rrr   # all logic shared by every CI tool
+        run: ci/scripts/traceability/release-report.sh rrr   # all logic shared by every CI tool
 
   # =========================================================================
   # STAGE 6: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
@@ -470,7 +470,7 @@ jobs:
           RAW_ARTIFACT_URL: ${{ needs.publish-raw-release.outputs.raw_artifact_url }}
           NEXUS_USER: ${{ secrets.NEXUS_USER }}
           NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
-        run: ci/scripts/verify-before-deploy.sh   # all logic shared by every CI tool
+        run: ci/scripts/verify/verify-before-deploy.sh   # all logic shared by every CI tool
 
       - name: Execute Containerized Ansible Deployment
         if: ${{ github.event.inputs.DEPLOY_STRATEGY == 'ANSIBLE' || github.event.inputs.DEPLOY_STRATEGY == null }}
@@ -479,14 +479,14 @@ jobs:
           ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
           IMAGE_DIGEST: ${{ needs.container-security-and-publish.outputs.image_digest }}   # deploy the verified digest
-        run: ci/scripts/deploy-sil.sh ansible   # all logic shared by every CI tool
+        run: ci/scripts/deploy/deploy-sil.sh ansible   # all logic shared by every CI tool
 
       - name: Standalone SSH Cutover (Fallback Strategy)
         if: ${{ github.event.inputs.DEPLOY_STRATEGY == 'STANDALONE_SSH' }}
         env:
           SIL_NODE_SSH_KEY: ${{ secrets.SIL_NODE_SSH_KEY }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
-        run: ci/scripts/deploy-sil.sh ssh   # all logic shared by every CI tool
+        run: ci/scripts/deploy/deploy-sil.sh ssh   # all logic shared by every CI tool
 
   # =========================================================================
   # STAGE 7: INGRESS VERIFICATION & AUTOMATED TWO-PHASE RECOVERY LADDER
@@ -515,7 +515,7 @@ jobs:
           JIRA_ISSUE: ${{ needs.audit-gate.outputs.jira_id }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
         run: |
-          rc=0; ci/scripts/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
+          rc=0; ci/scripts/deploy/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
           case "$rc" in 0) echo "health=success" ;; 2) echo "health=degraded" ;; *) echo "health=failed" ;; esac >> "$GITHUB_OUTPUT"
           if [ "$rc" -eq 2 ]; then echo "::warning::Rolled back: SIL node is running DEGRADED on the previous baseline."; exit 0; fi
           exit "$rc"
@@ -560,7 +560,7 @@ jobs:
           RESULT_VERIFY: ${{ needs.deploy-to-sil.outputs.verify_outcome }}
           RESULT_DEPLOY: ${{ needs.deploy-to-sil.result }}
           RESULT_HEALTH: ${{ needs.verify-and-recover.outputs.health || needs.verify-and-recover.result }}
-        run: ci/scripts/release-report.sh summary   # all logic shared by every CI tool
+        run: ci/scripts/traceability/release-report.sh summary   # all logic shared by every CI tool
 
       - name: Publish Audit Evidence
         if: always()
