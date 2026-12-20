@@ -14,7 +14,7 @@ a first answer within 7 days. If the report is valid, the fix lands on `main` wi
 (`MCO-<n>`), and you are credited in the advisory unless you ask not to be.
 
 **Accidentally committed secrets:** report them the same way. Push protection and the gitleaks
-gate (`ci/scripts/secret-scan.sh`) should stop them, but a leaked credential is rotated first,
+gate (`ci/scripts/scan/secret-scan.sh`) should stop them, but a leaked credential is rotated first,
 then removed.
 
 ## Supported versions

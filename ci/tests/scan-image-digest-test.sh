@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Local test for ci/scripts/scan-image-digest.sh against a throwaway, authenticated, plain-HTTP
+# Local test for ci/scripts/scan/scan-image-digest.sh against a throwaway, authenticated, plain-HTTP
 # registry (mimics homelab Nexus :8082). Needs docker + network to Docker Hub, gcr.io and the Trivy DB.
 #   ci/tests/scan-image-digest-test.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-SCAN="${ROOT}/ci/scripts/scan-image-digest.sh"
+SCAN="${ROOT}/ci/scripts/scan/scan-image-digest.sh"
 WORK="$(mktemp -d)"; REG=reg-scan-test; PORT=5055; HOST="registry.scan-test.invalid"
 pass() { echo "PASS: $*"; }; fail() { echo "FAIL: $*" >&2; exit 1; }
 cleanup() { docker rm -f "${REG}" >/dev/null 2>&1 || true; rm -rf "${WORK}"; }

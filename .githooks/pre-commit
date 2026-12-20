@@ -3,7 +3,7 @@
 # Pre-commit secret scan: gitleaks on the STAGED changes only (fast, runs on every commit).
 # Activate once per clone (same as commit-msg):  git config core.hooksPath .githooks
 # Uses a local gitleaks if installed, else the pinned image from ci/tool-images.conf.
-# Output is redacted. CI scans the full history again (ci/scripts/secret-scan.sh), so a
+# Output is redacted. CI scans the full history again (ci/scripts/scan/secret-scan.sh), so a
 # `git commit --no-verify` is still caught before anything is built.
 # ==============================================================================
 set -euo pipefail

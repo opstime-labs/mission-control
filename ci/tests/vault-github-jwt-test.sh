@@ -45,7 +45,7 @@ claims() {
 }
 GOOD_WF="${REPO}/${WF}@refs/heads/main"
 ok() { claims ${REPO_ID} refs/heads/main push "$GOOD_WF" self-hosted "$AUD" 300; }
-login() { VAULT_AUTH_PATH=jwt-github VAULT_ID_TOKEN="$1" "${S}/vault-login.sh" 2>/dev/null; }
+login() { VAULT_AUTH_PATH=jwt-github VAULT_ID_TOKEN="$1" "${S}/auth/vault-login.sh" 2>/dev/null; }
 refused() { if login "$2" >/dev/null; then fail "login allowed: $1"; else pass "login refused: $1"; fi; }
 
 echo "--- who can log in"
@@ -62,16 +62,16 @@ refused "token meant for another service" "$(mint "$(claims ${REPO_ID} refs/head
 refused "expired token"               "$(mint "$(claims ${REPO_ID} refs/heads/main push "$GOOD_WF" self-hosted "$AUD" -60)")"
 refused "GitLab issuer at the GitHub mount" "$(mint "$(claims ${REPO_ID} refs/heads/main push "$GOOD_WF" self-hosted "$AUD" 300 https://gitlab.com)")"
 refused "token signed by another key" "$(mint "$(ok)" "${WORK}/gl.key")"
-if VAULT_AUTH_PATH=jwt-gitlab VAULT_ID_TOKEN="$(mint "$(ok)")" "${S}/vault-login.sh" >/dev/null 2>&1; then
+if VAULT_AUTH_PATH=jwt-gitlab VAULT_ID_TOKEN="$(mint "$(ok)")" "${S}/auth/vault-login.sh" >/dev/null 2>&1; then
   fail "GitHub token accepted at the GitLab mount"; else pass "GitHub token refused at the GitLab mount"; fi
 
 echo "--- what the CI token can do"
 TTL=$(VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} write -field=ttl auth/token/lookup token="${TOKEN}")
 [ "${TTL}" -le 300 ] && pass "token lives ${TTL}s (max 5 min)" || fail "token ttl ${TTL}"
 head -c 50000 /dev/urandom > "${WORK}/app.tar.gz"
-VAULT_TOKEN="${TOKEN}" "${S}/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
-VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
-"${S}/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null || fail "verify"
+VAULT_TOKEN="${TOKEN}" "${S}/sign/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
+VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/sign/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
+"${S}/verify/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null || fail "verify"
 pass "signature verifies with the SAME public key GitLab's signatures use"
 CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")
 code() { curl -sS "${CA_ARGS[@]}" -o /dev/null -w '%{http_code}' -H "X-Vault-Token: ${TOKEN}" "$@"; }

@@ -34,6 +34,19 @@ The design borrows ideas from regulated delivery (configuration control in the s
 * **Why self-hosted runners.** All four CI tools run jobs on agents inside the home network, because builds must reach Nexus, Vault, SonarQube and the SIL node. SaaS-hosted runners could only do that if those services were exposed to the internet. The CI control planes (gitlab.com, GitHub, Azure DevOps) are cloud-hosted; execution and secrets stay local.
 * **No compliance claim.** Nothing here is certified or assessed against the Controlled Goods Program, IEEE 828 or any other standard.
 
+### Repository layout
+
+| Path | What is there |
+| :--- | :--- |
+| `.gitlab-ci.yml`, `.github/workflows/`, `azure-pipelines.yml`, `Jenkinsfile` | The four orchestrators (thin adapters, see [section 5.1](#51-multi-orchestrator-ports)) |
+| [`ci/scripts/`](ci/scripts/) | One shared script per pipeline stage, grouped by stage: `scan/`, `build/`, `sbom/`, `sign/`, `verify/`, `release/`, `deploy/`, ... (index in its README) |
+| `ci/tests/` | Local tests for those scripts (scanners, signing, SBOM, provenance) |
+| `ci/keys/`, `ci/tool-images.conf` | Pinned public keys and SSH host key; third-party tool images pinned by digest |
+| `src/`, `tests/` | The .NET sensor gateway, its native C layer, unit tests and the planted-bug C benchmark |
+| `ansible/` | SIL target (Raspberry Pi): provisioning, blue/green deploy, rollback, fail-safe |
+| `infra/` | Homelab platform: [`ansible/`](infra/ansible/) (CI runners), `builder/` (pinned build image), `control-plane/` (Nexus, SonarQube, Jenkins), `vault/`, `scripts/` (SIL host scripts) |
+| `docs/` | Design notes and evidence: signing, SBOM, scanning, SIL runbook |
+
 ---
 
 ## 1. Executive Summary & Architecture Highlights
@@ -219,7 +232,7 @@ flowchart TB
 | **Container CVE & Secret Scan** | **Aquasec Trivy** | 0.77.0 (pinned) | Automated vulnerability gate scanning candidate images for `HIGH` and `CRITICAL` CVEs before registry ingress. |
 | **Source Secret Scanning** | **gitleaks** | 8.30.1 (pinned by digest) | Pre-commit hook on staged changes plus a full-history CI gate on all four pipelines (`--redact`, reviewed baseline of 17 false positives). See [`docs/secret-scanning-findings.md`](docs/secret-scanning-findings.md). |
 | **IaC Misconfiguration Scan** | **Aquasec Trivy (`config`)** | 0.77.0 (pinned) | Blocking gate on HIGH/CRITICAL Dockerfile misconfigurations on all four pipelines; accepted exceptions need a statement and expiry. Compose and Ansible are not covered. See [`docs/iac-scanning.md`](docs/iac-scanning.md). |
-| **Lint (Dockerfile + shell)** | **hadolint + ShellCheck** | 2.17.0 / 0.12.0 (pinned by digest) | `ci/scripts/lint-scan.sh` in the audit stage on all four pipelines: blocking on warning and above, full reports (all severities) as the `lint-scan` artifact. One hadolint rule accepted with a reason in `.hadolint.yaml` (DL3008, apt pins). See [`docs/linting.md`](docs/linting.md). |
+| **Lint (Dockerfile + shell)** | **hadolint + ShellCheck** | 2.17.0 / 0.12.0 (pinned by digest) | `ci/scripts/scan/lint-scan.sh` in the audit stage on all four pipelines: blocking on warning and above, full reports (all severities) as the `lint-scan` artifact. One hadolint rule accepted with a reason in `.hadolint.yaml` (DL3008, apt pins). See [`docs/linting.md`](docs/linting.md). |
 | **Dependency Vulnerability Scan (SCA)** | **Aquasec Trivy (`fs`)** | 0.77.0 (pinned) | Blocking gate on HIGH/CRITICAL CVEs in NuGet packages (direct and transitive, from `packages.lock.json`) on all four pipelines, before the build. The pushed image is scanned again by digest. See [`docs/vulnerability-scanning.md`](docs/vulnerability-scanning.md). |
 | **SBOM (signed)** | **Trivy (CycloneDX) + Sigstore Cosign** | 0.77.0 / v3.1.6 (pinned) | CycloneDX SBOM per platform of the pushed image digest, including the first-party native `libsensor_hal.so` with its hash, signed onto the digest with the Vault key (`cosign attest`) and verified before deploy (fails closed). GitLab, GitHub, Azure; not Jenkins (no signer). See [`docs/sbom.md`](docs/sbom.md). |
 | **C Static Analysis** | **cppcheck 2.13, clang-tidy 18, gcc 13 `-fanalyzer`** | builder image r5 | Gate script for `src/native`, next to ASan/UBSan and Valgrind; a 12-bug planted set measures what each tool catches (static tools together: 10/12). Runs in the build stage; reports in the `native-scan` artifact. See [`docs/c-static-analysis.md`](docs/c-static-analysis.md). |

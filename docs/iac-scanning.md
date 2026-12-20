@@ -30,7 +30,7 @@ The deployed image (`./Dockerfile`) passes all HIGH/CRITICAL checks: it runs as 
 
 ## 3. The gate
 
-`ci/scripts/iac-scan.sh`, called by all four pipelines before the build, next to the secret scan:
+`ci/scripts/scan/iac-scan.sh`, called by all four pipelines before the build, next to the secret scan:
 
 - GitLab: job `iac_scan` (stage `audit`); `build_and_test` needs it.
 - GitHub Actions: job `iac-scan`; `build-and-test` requires it to succeed.

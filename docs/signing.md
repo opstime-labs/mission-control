@@ -5,9 +5,9 @@ Key custody, rotation and compromise response: [signing-and-keys.md](signing-and
 Status: Level 3. Both the release tarball (manifest) and the container image are signed by keys that live in Vault; CI logs in with its GitLab ID token and holds no signing key.
 
 ## Level 3: tarball signing in Vault
-- `ci/scripts/vault-sign-blob.sh`: sends a small file to Vault `transit/sign/release-blob`, writes a raw Ed25519 `.sig`.
+- `ci/scripts/sign/vault-sign-blob.sh`: sends a small file to Vault `transit/sign/release-blob`, writes a raw Ed25519 `.sig`.
 - What gets signed is the checksum manifest (`<tarball>.sha256`), not the tarball: the SHA256SUMS pattern. Vault rejects JSON strings over 1 MiB, and the first real pipeline hit that limit. `verify-release.sh` checks the manifest signature, the file name in it, then the tarball hash. `tamper-test-release.sh` proves a modified tarball, a rewritten manifest, and a manifest for another file are all refused.
-- `ci/scripts/vault-export-pubkey.sh`: one-time export of the public key to PEM for `ci/keys/`.
+- `ci/scripts/sign/vault-export-pubkey.sh`: one-time export of the public key to PEM for `ci/keys/`.
 - `infra/vault/policies/ci-sign-release-blob.hcl`: the CI token may sign with that one key, nothing else.
 - `ci/tests/vault-transit-blob-test.sh`: against a throwaway dev Vault, proves sign, verify, tamper refusal, seven denied actions for the CI token, and that rotation needs a reviewed `ci/keys/` update.
 
@@ -37,7 +37,7 @@ The Level 2 path was removed, not left behind a flag: a switch back to the CI-va
 1. `publish_artifacts`: the job gets a GitLab ID token, exchanges it for a 5-minute Vault token (`vault-login.sh`), Vault signs the tarball's `.sha256` manifest (`vault-sign-blob.sh`), the job checks it against the pinned key (`verify-release.sh`), then uploads tarball + `.sha256` + `.sha256.sig` to Nexus.
 2. `build_and_push_image`: multi-arch push, then `scan-image-digest.sh` runs Trivy on the **pushed digest** once per architecture (`linux/amd64`, `linux/arm64`, pulled from Nexus with `--image-src remote`). Only if every platform passes is the digest exported as `IMAGE_REF` (`image@sha256:...`), so stage 4.1 has nothing to sign otherwise: signed implies scanned, for both architectures.
 3. `sign_image`: logs in to Vault, then `cosign sign --key hashivault://cosign` on the digest. cosign sends only the payload's SHA-256 to Vault `transit/sign/cosign/sha2-256`; empty signing config (no public Rekor upload).
-4. `verify_release` (`ci/scripts/verify-before-deploy.sh`; run again at the start of the deploy job after the approval wait, and right before deploy on GitHub and Azure): pulls from the registry/Nexus and verifies against `ci/keys/*.pub`. Fails closed if anything is missing. Runs a tamper test (one flipped byte must be refused).
+4. `verify_release` (`ci/scripts/verify/verify-before-deploy.sh`; run again at the start of the deploy job after the approval wait, and right before deploy on GitHub and Azure): pulls from the registry/Nexus and verifies against `ci/keys/*.pub`. Fails closed if anything is missing. Runs a tamper test (one flipped byte must be refused).
 5. `rrr_gate`: manual release approval, offered only after verification passed, so the approver signs off on a verified artifact.
 6. `deploy_sil`: Ansible deploys `image@digest`, so the Pi runs exactly the verified image.
 

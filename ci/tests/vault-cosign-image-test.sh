@@ -11,14 +11,14 @@ REF="${2:?image@sha256:digest}"; PUB="${3:?public key output path}"
 S="$(cd "$(dirname "$0")/../scripts" && pwd)"
 pass() { echo "PASS: $*"; }; fail() { echo "FAIL: $*" >&2; exit 1; }
 
-TRANSIT_KEY=cosign "${S}/vault-export-pubkey.sh" "${PUB}"
-VAULT_TOKEN="${CI_VAULT_TOKEN}" "${S}/sign-image.sh" "${REF}" >/dev/null || fail "sign-only token could not sign"
+TRANSIT_KEY=cosign "${S}/sign/vault-export-pubkey.sh" "${PUB}"
+VAULT_TOKEN="${CI_VAULT_TOKEN}" "${S}/sign/sign-image.sh" "${REF}" >/dev/null || fail "sign-only token could not sign"
 pass "image signed by digest via hashivault://cosign"
-"${S}/verify-image.sh" "${REF}" "${PUB}" >/dev/null 2>&1 || fail "pinned key did not verify"
+"${S}/verify/verify-image.sh" "${REF}" "${PUB}" >/dev/null 2>&1 || fail "pinned key did not verify"
 pass "pinned Vault public key verifies the image"
 OTHER="$(mktemp)"; trap 'rm -f "${OTHER}"' EXIT
 openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl ec -pubout -out "${OTHER}" 2>/dev/null
-if "${S}/verify-image.sh" "${REF}" "${OTHER}" >/dev/null 2>&1; then fail "another key verified"; fi
+if "${S}/verify/verify-image.sh" "${REF}" "${OTHER}" >/dev/null 2>&1; then fail "another key verified"; fi
 pass "a different public key is refused"
 CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")
 code() { curl -sS "${CA_ARGS[@]}" -o /dev/null -w '%{http_code}' -H "X-Vault-Token: ${CI_VAULT_TOKEN}" "$@"; }

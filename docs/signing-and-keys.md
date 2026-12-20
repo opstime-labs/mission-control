@@ -28,7 +28,7 @@ GitLab issues a job ID token (`aud=https://vault.homelab.local:8200`). Vault's `
 - GitHub tokens carry **no `ref_protected` claim**. The control that makes "`ref=main`" mean "reviewed and tested" is the `main` ruleset (PR required, required checks `audit-gate` + `build-and-test`, no bypass). If that ruleset is disabled, this signer must be disabled too.
 - Verifiers don't change: one `cosign.pub`, one `release-blob.pub`. The audit log shows which mount (`jwt-gitlab`, `jwt-github` or `jwt-azure`) made each sign call.
 
-**Third signer: Azure DevOps (same keys).** The job requests an OIDC token from `System.OidcRequestUri` (`ci/scripts/azure-oidc-token.sh`) and logs in at `jwt-azure`, which trusts only the issuer `https://vstoken.dev.azure.com/<org id>`. The role accepts it only if **all** of these hold: `org_id` and `prj_id` (GUIDs, not names), `def_id=2` (the main pipeline definition), `rpo_id=opstime-labs/mission-control` and `rpo_ref=refs/heads/main`. Claim names come from a real token (`ci/azure/oidc-claims-probe.yml`). Tested in `ci/tests/vault-azure-jwt-test.sh` (another pipeline definition, feature branch, PR ref, another project, another org, foreign issuer, another repo, wrong audience, expired, wrong key, and the token at the GitHub or GitLab mount are all refused). It is weaker than the GitHub signer, and these gaps are real:
+**Third signer: Azure DevOps (same keys).** The job requests an OIDC token from `System.OidcRequestUri` (`ci/scripts/auth/azure-oidc-token.sh`) and logs in at `jwt-azure`, which trusts only the issuer `https://vstoken.dev.azure.com/<org id>`. The role accepts it only if **all** of these hold: `org_id` and `prj_id` (GUIDs, not names), `def_id=2` (the main pipeline definition), `rpo_id=opstime-labs/mission-control` and `rpo_ref=refs/heads/main`. Claim names come from a real token (`ci/azure/oidc-claims-probe.yml`). Tested in `ci/tests/vault-azure-jwt-test.sh` (another pipeline definition, feature branch, PR ref, another project, another org, foreign issuer, another repo, wrong audience, expired, wrong key, and the token at the GitHub or GitLab mount are all refused). It is weaker than the GitHub signer, and these gaps are real:
 
 - **No pipeline-file claim.** `def_id` pins the pipeline *definition*, not its YAML. A project admin could point definition 2 at another file. The control is who is admin on the project (today only the maintainer).
 - **No trigger claim.** A manual run on `main` can sign. It still builds reviewed `main`, but not only automatic runs.
@@ -39,7 +39,7 @@ GitLab issues a job ID token (`aud=https://vault.homelab.local:8200`). Vault's `
 
 1. Break-glass root (runbook section "Break-glass root"; needs 2 unseal shares).
 2. `vault write -f transit/keys/<key>/rotate`, which creates version N+1.
-3. Export the new public key: `TRANSIT_KEY=<key> ci/scripts/vault-export-pubkey.sh` (latest version).
+3. Export the new public key: `TRANSIT_KEY=<key> ci/scripts/sign/vault-export-pubkey.sh` (latest version).
 4. In a PR, rename the old `ci/keys/<key>.pub` to `<key>-vN-retired.pub` and add the new one. Until this merges, verification **fails closed**, because the old pinned key refuses new signatures (tested).
 5. After the merge: `vault write transit/keys/<key>/config min_encryption_version=N+1`, so a CI token can't ask Vault to sign with the old version.
 6. Revoke the root token.

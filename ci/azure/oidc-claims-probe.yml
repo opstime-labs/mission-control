@@ -10,7 +10,7 @@ pool:
 
 steps:
   - checkout: self
-  - bash: ci/scripts/azure-oidc-claims.sh
+  - bash: ci/scripts/auth/azure-oidc-claims.sh
     displayName: 'Decode Azure OIDC token claims (token never printed)'
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)

@@ -1,0 +1,21 @@
+# ci/scripts
+
+Every pipeline stage is one shared shell script here. All four orchestrators (GitLab CI, GitHub Actions,
+Azure DevOps, Jenkins) call the same scripts, so a fix lands once. Run them from the repo root.
+
+| Folder | Pipeline stage | Scripts |
+| :--- | :--- | :--- |
+| `traceability/` | 1. Traceability gate, and the Jira report at the end | `traceability-gate.sh`, `release-report.sh` |
+| `scan/` | Audit stage (lint, secrets, IaC, dependencies) and the container gate | `lint-scan.sh`, `secret-scan.sh`, `iac-scan.sh`, `vuln-scan.sh`, `scan-image-digest.sh` |
+| `build/` | 2. Build, test & SAST; 4. container build; builder image | `build-and-test.sh`, `container-build-publish.sh`, `builder-image-publish.sh` |
+| `in-container/` | Runs inside the pinned builder image (called by `build/build-and-test.sh`) | `dotnet-build-test.sh`, `native-static-analysis.sh` |
+| `sbom/` | CycloneDX SBOMs and SBOM attestation | `sbom-image.sh`, `sbom-raw.sh`, `attest-sbom.sh` |
+| `auth/` | OIDC token from the CI tool, exchanged for a short-lived Vault token | `github-oidc-token.sh`, `azure-oidc-token.sh`, `azure-oidc-claims.sh`, `vault-login.sh` |
+| `sign/` | 4.1 Signing with Vault transit keys | `sign-image.sh`, `vault-sign-blob.sh`, `vault-export-pubkey.sh` |
+| `verify/` | 4.2 Verify signatures, SBOMs and provenance; tamper (negative) tests | `verify-before-deploy.sh`, `verify-image.sh`, `verify-sbom.sh`, `verify-blob.sh`, `verify-release.sh`, `verify-release-provenance.sh`, `tamper-test-*.sh` |
+| `release/` | 3. Raw release and 4.2 tag promotion | `publish-raw.sh`, `promote-image.sh` |
+| `deploy/` | 5. SIL cutover and 6. verify & recover | `deploy-sil.sh`, `verify-and-recover.sh` |
+| `lib/` | Shared helpers, sourced by the scripts above (not run directly) | `tool-images.sh`, `nexus-docker-login.sh`, `sil-access.sh`, `jira-comment.sh`, `*.py` |
+
+Local tests for these scripts are in [`ci/tests/`](../tests/). Third-party tool images are pinned by
+digest in [`ci/tool-images.conf`](../tool-images.conf).

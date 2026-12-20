@@ -38,7 +38,7 @@ claims() {  # claims <project_id> <ref> <ref_protected> <aud> <exp_offset>
   printf '{"iss":"%s","aud":"%s","sub":"project_path:opstime-labs/mission-control:ref_type:branch:ref:%s","project_id":"%s","project_path":"opstime-labs/mission-control","ref":"%s","ref_type":"branch","ref_protected":%s,"iat":%d,"nbf":%d,"exp":%d}' \
     "$ISS" "$4" "$2" "$1" "$2" "$3" "$NOW" "$((NOW-5))" "$((NOW+$5))"
 }
-login() { VAULT_ID_TOKEN="$1" "${S}/vault-login.sh" 2>/dev/null; }
+login() { VAULT_ID_TOKEN="$1" "${S}/auth/vault-login.sh" 2>/dev/null; }
 refused() {  # refused <description> <jwt>
   if login "$2" >/dev/null; then fail "login allowed: $1"; else pass "login refused: $1"; fi
 }
@@ -61,9 +61,9 @@ echo "--- what the CI token can do"
 TTL=$(VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} write -field=ttl auth/token/lookup token="${TOKEN}")
 [ "${TTL}" -le 300 ] && pass "token lives ${TTL}s (max 5 min)" || fail "token ttl ${TTL}"
 head -c 50000 /dev/urandom > "${WORK}/app.tar.gz"
-VAULT_TOKEN="${TOKEN}" "${S}/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
-VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
-"${S}/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null || fail "verify"; pass "signature verifies with exported public key"
+VAULT_TOKEN="${TOKEN}" "${S}/sign/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
+VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/sign/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
+"${S}/verify/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null || fail "verify"; pass "signature verifies with exported public key"
 CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")
 code() { curl -sS "${CA_ARGS[@]}" -o /dev/null -w '%{http_code}' -H "X-Vault-Token: ${TOKEN}" "$@"; }
 [ "$(code "${VAULT_ADDR}/v1/transit/keys/release-blob")" = 403 ] && pass "CI token cannot read the key" || fail "CI token cannot read the key"

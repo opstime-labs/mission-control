@@ -1,17 +1,10 @@
-# sil-watchdog.sh Installation & Systemd Verification
+# infra/scripts
 
-Copy to SIL Node (RPI 400)
-```bash
-scp ./sil-watchdog.sh deployer@rpi-400:/opt/mission-control/bin/
-```
-On Raspberry Pi 400:
-```
-# 1. Update the script and apply execute permissions
-sudo tee /opt/mission-control/bin/sil-watchdog.sh > /dev/null < sil-watchdog.sh
-sudo chmod 750 /opt/mission-control/bin/sil-watchdog.sh
-sudo chown deployer:deployer /opt/mission-control/bin/sil-watchdog.sh
+Host-side scripts that run **on the SIL target** (Raspberry Pi 400), not in CI.
 
-# 2. Restart and check systemd status
-sudo systemctl restart sil-watchdog.service
-sudo journalctl -u sil-watchdog.service -n 20 --no-pager
-```
+| Script | What it does | Who runs it |
+| :--- | :--- | :--- |
+| `deploy.sh` | Standalone SSH fallback deploy: blue/green without Ansible. Starts the new image on the standby slot, health-checks it, then switches NGINX | `ci/scripts/deploy/deploy-sil.sh ssh` copies it to the node and runs it |
+| `teardown-sil.sh` | Resets the node to a clean baseline: stops services, purges containers, removes stale CNI bridges | By hand, see [`docs/sil-runbook.md`](../../docs/sil-runbook.md) |
+
+The watchdog install notes moved to [`ansible/roles/sil_node_baseline/README.md`](../../ansible/roles/sil_node_baseline/README.md), next to the script they describe.

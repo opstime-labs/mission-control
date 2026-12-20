@@ -24,7 +24,7 @@ printf 'not really an ELF, just bytes to hash\n' > publish_raw/libsensor_hal.so
 NAME="mission-control-api-1-abc.tar.gz"
 tar -czf "${NAME}" -C publish_raw .
 
-SBOM_RUNNER=local GIT_COMMIT=abc123 "${S}/sbom-raw.sh" publish_raw "${NAME}.cdx.json" >/dev/null
+SBOM_RUNNER=local GIT_COMMIT=abc123 "${S}/sbom/sbom-raw.sh" publish_raw "${NAME}.cdx.json" >/dev/null
 python3 -I - "${NAME}.cdx.json" "$(sha256sum publish_raw/libsensor_hal.so | cut -d' ' -f1)" <<'PY' || fail "SBOM content"
 import json, sys
 b = json.load(open(sys.argv[1]))
@@ -48,12 +48,12 @@ python3 -I "${S}/lib/make_provenance.py" "${NAME}" "${NAME}.cdx.json" "${NAME}.p
 openssl genpkey -algorithm ed25519 -out k.pem 2>/dev/null
 openssl pkey -in k.pem -pubout -out k.pub
 openssl pkeyutl -sign -inkey k.pem -rawin -in "${NAME}.provenance.json" -out "${NAME}.provenance.json.sig"
-OUT=$("${S}/verify-release-provenance.sh" "${NAME}" "${NAME}.cdx.json" "${NAME}.provenance.json" "${NAME}.provenance.json.sig" k.pub) \
+OUT=$("${S}/verify/verify-release-provenance.sh" "${NAME}" "${NAME}.cdx.json" "${NAME}.provenance.json" "${NAME}.provenance.json.sig" k.pub) \
   || fail "valid provenance refused"
 grep -q "builder sha256:bbbbbbbbbbbb" <<<"${OUT}" || fail "builder digest not reported"
 pass "signed provenance verifies: ${OUT#PROVENANCE VERIFIED: }"
 
-"${S}/tamper-test-provenance.sh" "${NAME}" "${NAME}.cdx.json" "${NAME}.provenance.json" "${NAME}.provenance.json.sig" k.pub \
+"${S}/verify/tamper-test-provenance.sh" "${NAME}" "${NAME}.cdx.json" "${NAME}.provenance.json" "${NAME}.provenance.json.sig" k.pub \
   || fail "a tampered input was accepted"
 pass "tarball, SBOM and provenance tampering and a wrong file name are all refused"
 echo "ALL CHECKS PASSED"

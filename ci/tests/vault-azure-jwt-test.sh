@@ -46,7 +46,7 @@ claims() {
     "${8:-https://vstoken.dev.azure.com/$1}" "$6" "$4" "$1" "$2" "$3" "$4" "$5" "$NOW" "$((NOW-5))" "$((NOW+$7))"
 }
 ok() { claims $ORG $PRJ $DEF $REPO refs/heads/main "$AUD" 300; }
-login() { VAULT_AUTH_PATH=jwt-azure VAULT_ID_TOKEN="$1" "${S}/vault-login.sh" 2>/dev/null; }
+login() { VAULT_AUTH_PATH=jwt-azure VAULT_ID_TOKEN="$1" "${S}/auth/vault-login.sh" 2>/dev/null; }
 refused() { if login "$2" >/dev/null; then fail "login allowed: $1"; else pass "login refused: $1"; fi; }
 
 echo "--- who can log in"
@@ -63,7 +63,7 @@ refused "token meant for another service" "$(mint "$(claims $ORG $PRJ $DEF $REPO
 refused "expired token"               "$(mint "$(claims $ORG $PRJ $DEF $REPO refs/heads/main "$AUD" -60)")"
 refused "token signed by another key" "$(mint "$(ok)" "${WORK}/gh.key")"
 for m in jwt-github jwt-gitlab; do
-  if VAULT_AUTH_PATH=$m VAULT_ID_TOKEN="$(mint "$(ok)")" "${S}/vault-login.sh" >/dev/null 2>&1; then
+  if VAULT_AUTH_PATH=$m VAULT_ID_TOKEN="$(mint "$(ok)")" "${S}/auth/vault-login.sh" >/dev/null 2>&1; then
     fail "Azure token accepted at ${m}"; else pass "Azure token refused at ${m}"; fi
 done
 
@@ -71,9 +71,9 @@ echo "--- what the CI token can do"
 TTL=$(VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} write -field=ttl auth/token/lookup token="${TOKEN}")
 [ "${TTL}" -le 300 ] && pass "token lives ${TTL}s (max 5 min)" || fail "token ttl ${TTL}"
 head -c 50000 /dev/urandom > "${WORK}/app.tar.gz"
-VAULT_TOKEN="${TOKEN}" "${S}/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
-VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
-"${S}/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null || fail "verify"
+VAULT_TOKEN="${TOKEN}" "${S}/sign/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
+VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/sign/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
+"${S}/verify/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null || fail "verify"
 pass "signature verifies with the SAME public key GitLab and GitHub signatures use"
 CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")
 code() { curl -sS "${CA_ARGS[@]}" -o /dev/null -w '%{http_code}' -H "X-Vault-Token: ${TOKEN}" "$@"; }
