@@ -33,6 +33,16 @@ a report; pass or fail comes from the pipeline gate rows and each report's own g
 covers one release only: no history or trends (that would need a findings server such as DefectDojo).
 Verify the bundle first: the page is listed in `SHA256SUMS` like every other file.
 
+### Viewing it in GitLab and GitHub
+
+The audit job also keeps two viewing copies in the `release-report` artifact. They are not signed:
+the zip in Nexus is the record.
+
+| Tool | What you see | Limit |
+| :--- | :--- | :--- |
+| GitLab | The job log prints `EVIDENCE_PAGE_URL=<job>/artifacts/file/release-report/evidence/index.html` (the bundle unzipped, with working links to every report) | Opens in the browser only if GitLab Pages is enabled on the instance (and Pages access control for a private project); otherwise it downloads. `artifacts:expose_as` is not used: it only shows on merge requests, and this job runs on main |
+| GitHub | `evidence-summary.md` on the run page (job summary): run, gates, every report present or missing, the Nexus URL | Markdown only, no links into the bundle: GitHub artifacts download as a zip and never open in the browser |
+
 ## Signing and storage
 
 Next to the zip: `<zip>.sha256` (one line) and `<zip>.sha256.sig`. Vault signs the small checksum

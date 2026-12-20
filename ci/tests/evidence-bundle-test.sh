@@ -114,6 +114,17 @@ assert '<td>lint-scan</td><td class="none">missing</td>' in page, "missing repor
 assert '<td class="pass">PASSED</td>' in page and '<td class="none">NOT RUN</td>' in page, "gate colours"
 PY
 pass "index.html: run details, gates, report and gate-file links, missing rows, hostile file name escaped, CSP"
+[ -s release-report/evidence/index.html ] && [ -s release-report/evidence/reports/secret-scan/gitleaks-report.json ] \
+  || fail "unzipped viewing copy missing"
+S_MD=release-report/evidence-summary.md
+grep -q '^| Build, unit tests, SonarQube SAST | PASSED |$' "$S_MD" && grep -q '^| lint-scan | missing: ' "$S_MD" \
+  && grep -q "^Bundle in Nexus: ${BASE}/sensor-gateway/gitlab-7/" "$S_MD" && ! grep -q '<' "$S_MD" || { cat "$S_MD"; fail "evidence-summary.md"; }
+python3 -I - "${S}/lib/evidence_index.py" <<'PY' || fail "Markdown escaping"
+import runpy, sys
+md = runpy.run_path(sys.argv[1])["md"]
+assert md("a|b") == "a\\|b" and md("<img src=x>") == "&lt;img src=x&gt;" and md("x`y\nz") == "x'y z", md("a|b")
+PY
+pass "viewing copies: evidence/ unzipped for the artifact browser, evidence-summary.md for run pages (escaped)"
 for f in "$(basename "$ZIP")" "$(basename "$ZIP").sha256"; do
   cmp -s "release-report/$f" "nexus/sensor-gateway/gitlab-7/$f" || fail "upload of $f"
 done
