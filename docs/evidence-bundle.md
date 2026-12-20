@@ -63,7 +63,7 @@ Local test, no Vault or Nexus needed (throwaway key, fake Nexus and Vault on loc
 ## Limits
 
 * The bundle proves what the pipeline recorded and stored. It does not re-run any scan.
-* Report folder names for MCO-63 (`licence-scan`) and MCO-64 (`image-scan`) are picked up when those
-  jobs produce them; until then they show as "not present".
+* `licence-scan` (MCO-63) and `image-scan` (MCO-64) are included whenever those jobs ran; a run where
+  they were switched off or skipped shows them as "not present".
 * The Jira audit comment is posted before the bundle exists, so it does not carry the bundle URL;
   the URL is in the job log and in `release-report/bundle.env`.
