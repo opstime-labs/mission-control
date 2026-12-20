@@ -1,0 +1,9 @@
+# hadolint config, read by ci/scripts/lint-scan.sh (MCO-59).
+# Gate: warning and error fail the build; info and style are reported only.
+failure-threshold: warning
+ignored:
+  # DL3008 "pin versions in apt-get install": accepted. Ubuntu drops old package versions from its
+  # archive, so exact pins break rebuilds within weeks. Instead, the base image is a fixed release
+  # (noble), the builder image is pinned by digest and scanned, and the release image is chiseled
+  # (no apt). Re-decide if the build moves to a snapshot archive.
+  - DL3008

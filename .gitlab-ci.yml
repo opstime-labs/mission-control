@@ -178,6 +178,21 @@ vuln_scan:
       - vuln-scan/            # vuln-full.json/.txt/.html (all CVEs) + vuln-gate.txt
     expire_in: 30 days
 
+# ------------------------------------------------------------------------------
+# 1e. LINT SCAN: hadolint on Dockerfiles, ShellCheck on shell scripts (blocking on warning and
+# above). Accepted hadolint rules live in .hadolint.yaml with a reason (MCO-59).
+# ------------------------------------------------------------------------------
+lint_scan:
+  stage: audit
+  needs: []
+  script:
+    - ci/scripts/lint-scan.sh   # all logic shared by every CI tool
+  artifacts:
+    when: always
+    paths:
+      - lint-scan/            # hadolint/shellcheck full reports (all severities) + lint-gate.txt
+    expire_in: 30 days
+
 # GitLab's own analyzer from the template above. Its default stage is "test", which this
 # pipeline does not have, so the stage is set here. It runs on the separate docker-executor
 # scanner runner (ansible/setup_gitlab_runner.yml: no Docker socket, not privileged). On by
@@ -196,7 +211,7 @@ secret_detection:
     - if: $CI_COMMIT_BRANCH
 
 # ------------------------------------------------------------------------------
-# 1e. BUILDER IMAGE (MCO-53, MCO-54): its own CHILD pipeline, ci/builder.gitlab-ci.yml.
+# 1f. BUILDER IMAGE (MCO-53, MCO-54): its own CHILD pipeline, ci/builder.gitlab-ci.yml.
 # The builder has a different lifecycle from the app (rare, tag-per-change), so its jobs live in
 # their own file and never appear in app pipelines. This bridge only starts it: on main when
 # infra/builder/** changes, or by hand. Same gates first: no signing for a commit that failed
@@ -205,7 +220,7 @@ secret_detection:
 # ------------------------------------------------------------------------------
 builder_image:
   stage: builder_image
-  needs: [audit_gate, secret_scan, iac_scan, vuln_scan]
+  needs: [audit_gate, secret_scan, iac_scan, vuln_scan, lint_scan]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes: [infra/builder/**]
@@ -221,7 +236,7 @@ builder_image:
 # ==============================================================================
 build_and_test:
   stage: build_and_test
-  needs: [audit_gate, secret_scan, iac_scan, vuln_scan]
+  needs: [audit_gate, secret_scan, iac_scan, vuln_scan, lint_scan]
   rules:
     - if: '"$[[ inputs.ENABLE_BUILD_AND_TEST ]]" == "true"'
   script:

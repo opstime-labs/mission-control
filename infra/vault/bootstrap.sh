@@ -32,7 +32,7 @@ JWT_PATH="jwt-gitlab"
 ROLE="mission-control-release"
 
 echo "--> transit engine and signing key"
-V secrets list -format=json | grep -q '"transit/"' || V secrets enable transit
+V secrets list -format=json | grep '"transit/"' >/dev/null || V secrets enable transit
 V read transit/keys/release-blob >/dev/null 2>&1 || V write -f transit/keys/release-blob type=ed25519
 V write transit/keys/release-blob/config deletion_allowed=false >/dev/null   # nobody can delete it by accident
 # ECDSA P-256: the key type tested with cosign v3.1.6 hashivault:// (ci/tests/vault-cosign-image-test.sh)
@@ -44,10 +44,10 @@ V policy write ci-sign-release-blob - < "${HERE}/policies/ci-sign-release-blob.h
 V policy write ci-sign-image - < "${HERE}/policies/ci-sign-image.hcl"
 
 echo "--> audit log"
-V audit list 2>/dev/null | grep -q '^file/' || V audit enable file file_path=/vault/logs/audit.log
+V audit list 2>/dev/null | grep '^file/' >/dev/null || V audit enable file file_path=/vault/logs/audit.log
 
 echo "--> GitLab JWT auth at ${JWT_PATH}/"
-V auth list -format=json | grep -q "\"${JWT_PATH}/\"" || V auth enable -path="${JWT_PATH}" jwt
+V auth list -format=json | grep "\"${JWT_PATH}/\"" >/dev/null || V auth enable -path="${JWT_PATH}" jwt
 if [ -n "${JWT_VALIDATION_PUBKEY_FILE:-}" ]; then
   V write "auth/${JWT_PATH}/config" bound_issuer="${GITLAB_URL}" \
     jwt_validation_pubkeys="$(cat "${JWT_VALIDATION_PUBKEY_FILE}")"
@@ -83,7 +83,7 @@ if [ -n "${GITHUB_REPOSITORY_ID:-}" ]; then
   GH_REPO="${GITHUB_REPOSITORY:-opstime-labs/mission-control}"
   GH_WF="${GITHUB_WORKFLOW_FILE:-.github/workflows/mission-control-ci-cd.yml}"
   echo "--> GitHub Actions JWT auth at ${GH_PATH}/"
-  V auth list -format=json | grep -q "\"${GH_PATH}/\"" || V auth enable -path="${GH_PATH}" jwt
+  V auth list -format=json | grep "\"${GH_PATH}/\"" >/dev/null || V auth enable -path="${GH_PATH}" jwt
   if [ -n "${GITHUB_JWT_VALIDATION_PUBKEY_FILE:-}" ]; then
     V write "auth/${GH_PATH}/config" bound_issuer="${GH_ISS}" \
       jwt_validation_pubkeys="$(cat "${GITHUB_JWT_VALIDATION_PUBKEY_FILE}")"
@@ -122,7 +122,7 @@ if [ -n "${AZURE_ORG_ID:-}" ]; then
   AZ_PATH="jwt-azure"
   AZ_ISS="https://vstoken.dev.azure.com/${AZURE_ORG_ID}"
   echo "--> Azure Pipelines JWT auth at ${AZ_PATH}/"
-  V auth list -format=json | grep -q "\"${AZ_PATH}/\"" || V auth enable -path="${AZ_PATH}" jwt
+  V auth list -format=json | grep "\"${AZ_PATH}/\"" >/dev/null || V auth enable -path="${AZ_PATH}" jwt
   if [ -n "${AZURE_JWT_VALIDATION_PUBKEY_FILE:-}" ]; then
     V write "auth/${AZ_PATH}/config" bound_issuer="${AZ_ISS}" \
       jwt_validation_pubkeys="$(cat "${AZURE_JWT_VALIDATION_PUBKEY_FILE}")"

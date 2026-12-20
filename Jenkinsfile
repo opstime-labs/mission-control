@@ -168,6 +168,12 @@ pipeline {
                         } finally {
                             archiveArtifacts artifacts: 'vuln-scan/*', allowEmptyArchive: true
                         }
+                        // Lint scan (hadolint on Dockerfiles, ShellCheck on scripts), MCO-59.
+                        try {
+                            sh 'ci/scripts/lint-scan.sh'
+                        } finally {
+                            archiveArtifacts artifacts: 'lint-scan/*', allowEmptyArchive: true
+                        }
                     }
 
                     // 2. Path-Filtering: Check if changes strictly affect documentation

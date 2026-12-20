@@ -15,7 +15,6 @@ PRJ=66666666-7777-8888-9999-000000000000
 DEF=2
 REPO="opstime-labs/mission-control"
 AUD="api://AzureADTokenExchange"
-ISS="https://vstoken.dev.azure.com/${ORG}"
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
