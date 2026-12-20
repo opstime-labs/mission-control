@@ -71,5 +71,5 @@ code() { curl -sS "${CA_ARGS[@]}" -o /dev/null -w '%{http_code}' -H "X-Vault-Tok
 [ "$(code -X POST "${VAULT_ADDR}/v1/transit/keys/release-blob/rotate")" = 403 ] && pass "CI token cannot rotate" || fail "CI token cannot rotate"
 
 echo "--- audit trail"
-VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} audit list | grep -q "^file/" || fail "no audit device"; pass "file audit device enabled"
+VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} audit list | grep "^file/" >/dev/null || fail "no audit device"; pass "file audit device enabled"
 echo "ALL CHECKS PASSED"

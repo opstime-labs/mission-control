@@ -37,7 +37,7 @@ docker run -d --name "mc-${TARGET}" --restart unless-stopped -p "${TARGET_PORT}:
 # Health Probe Verification
 echo "--> Verifying health on port ${TARGET_PORT}: http://127.0.0.1:${TARGET_PORT}/health"
 HEALTH_PASSED=false
-for i in {1..10}; do
+for _ in {1..10}; do
     STATUS=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${TARGET_PORT}/health" || echo "000")
     if [ "$STATUS" == "200" ]; then
         HEALTH_PASSED=true

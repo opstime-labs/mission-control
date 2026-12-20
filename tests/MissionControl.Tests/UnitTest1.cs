@@ -11,7 +11,7 @@ public class MissionControlApiTests : IClassFixture<WebApplicationFactory<Progra
 
     public MissionControlApiTests(WebApplicationFactory<Program> factory)
     {
-         ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(factory);
         _client = factory.CreateClient();
     }
 

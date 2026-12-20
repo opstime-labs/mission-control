@@ -201,6 +201,18 @@ stages:
             displayName: 'Publish vulnerability scan reports'
             condition: always()
 
+      # Lint scan in the same stage: a hadolint or ShellCheck warning stops the build (MCO-59).
+      - job: LintScan
+        displayName: 'Lint Scan (hadolint + ShellCheck)'
+        steps:
+          - checkout: self
+          - bash: ci/scripts/lint-scan.sh   # all logic shared by every CI tool
+            displayName: 'hadolint (Dockerfiles) + ShellCheck (scripts), warning and above'
+          - publish: lint-scan
+            artifact: lint-scan-report
+            displayName: 'Publish lint reports'
+            condition: always()
+
   # =========================================================================
   # STAGE 2: .NET 10 RESTORE, BUILD, TEST & SONARQUBE SAST
   # =========================================================================

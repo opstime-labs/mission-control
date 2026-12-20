@@ -1,0 +1,50 @@
+# Linting (MCO-59)
+
+Two linters run in the audit stage, before anything is built, on all four pipelines.
+`dotnet format` runs in the build stage, inside the builder image.
+
+| Check | Tool (pinned) | Where | Fails on | Reports |
+|---|---|---|---|---|
+| Dockerfiles | hadolint 2.17.0 | `ci/scripts/lint-scan.sh`, audit stage | warning and error (`.hadolint.yaml`) | `lint-scan/hadolint-full.{txt,json}` |
+| Shell scripts (`*.sh`, `.githooks/*`) | ShellCheck 0.12.0 | `ci/scripts/lint-scan.sh`, audit stage | warning and error (`--severity=warning`) | `lint-scan/shellcheck-full.{txt,json}` |
+| C# formatting and code style | `dotnet format` (.NET 10 SDK in the builder) | `ci/scripts/in-container/dotnet-build-test.sh`, after restore | any change it would make | job log |
+
+`lint-scan/lint-gate.txt` holds the gate result for both linters, with a `RESULT: PASS` or
+`RESULT: FAIL` line each. The full reports show every severity, including the accepted rule,
+so the gate threshold hides nothing.
+
+## Accepted rule
+
+**DL3008** (pin versions in `apt-get install`). Ubuntu removes old package versions from its
+archive, so exact pins break rebuilds within weeks. Instead the base image is a fixed release
+(noble), the builder image is pinned by digest and scanned, and the release image is chiseled
+(no apt). Accepted in `.hadolint.yaml`; re-decide if the build moves to a snapshot archive.
+hadolint has no expiry field, so this accept does not expire on its own (unlike the Trivy accepts).
+
+## What the first run found (2026-12-20)
+
+* `infra/scripts/sil-watchdog.sh` did not parse (ShellCheck SC1046/SC1072): the file was cut off
+  mid-line. Nothing referenced it; the deployed watchdog is
+  `ansible/roles/sil_node_baseline/files/sil-watchdog.sh`. Removed.
+* 11 x SC2337: `cmd | grep -q` under `set -o pipefail`. `grep -q` exits at the first match, the
+  writer can get SIGPIPE, and the pipeline then fails although the match was found. In
+  `infra/vault/bootstrap.sh` that would make an idempotent check (for example "is transit enabled?")
+  report "no" and try to enable it again. Fixed with `grep ... >/dev/null` (reads all input) or `<<<`.
+* 3 unused variables, 1 masked return value (SC2155, also in the root `Dockerfile`), 1 comma in an
+  array element that is one argument (annotated).
+* `dotnet format`: one wrong indent in `tests/MissionControl.Tests/UnitTest1.cs`.
+
+## Why `dotnet format analyzers` is not run
+
+The build already fails on every analyzer warning (`TreatWarningsAsErrors`,
+`AnalysisMode=AllEnabledByDefault`). `dotnet format analyzers` also disagrees with the build: it
+reports CA1515 ("make type internal") on the public xUnit test class, which must stay public for
+test discovery, while `dotnet build` does not. So the format check covers whitespace and code style
+only, and analyzers stay with the build.
+
+## Run locally
+
+    ci/scripts/lint-scan.sh                       # Docker, pinned images
+    LINT_SCAN_RUNNER=local ci/scripts/lint-scan.sh   # hadolint + shellcheck on PATH
+    ci/tests/lint-scan-test.sh                    # planted failures for both gates
+    dotnet format MissionControl.sln              # fix formatting (after dotnet restore)

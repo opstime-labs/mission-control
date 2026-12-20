@@ -63,7 +63,7 @@ CONTAINERS_TO_REMOVE=(
 )
 
 for container in "${CONTAINERS_TO_REMOVE[@]}"; do
-    if docker ps -a --format '{{.Names}}' | grep -Eq "^${container}\$"; then
+    if docker ps -a --format '{{.Names}}' | grep -E "^${container}\$" >/dev/null; then
         docker rm -f "${container}" >/dev/null 2>&1 || true
         log_warn "Force-removed container instance: ${container}"
     fi
@@ -167,7 +167,7 @@ for dev in "/dev/i2c-1" "/dev/gpiomem"; do
 done
 
 # Verify unprivileged ingress port 8085 is completely free
-if ss -tlpn | grep -q ':8085 '; then
+if ss -tlpn | grep ':8085 ' >/dev/null; then
     log_fatal "Port 8085 is still bound by another process! Check with: ss -tlpn | grep :8085"
 else
     log_success "Ingress port 8085 is clean and unallocated."

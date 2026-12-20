@@ -38,6 +38,7 @@ cleanup() { docker rmi "$LOCAL_SCAN_TAG" >/dev/null 2>&1 || true; rm -rf "$WORK"
 trap cleanup EXIT
 : > "$IMAGE_ENV_FILE"                     # always exists (GitLab dotenv), empty unless published
 
+# shellcheck disable=SC2054  # the comma is inside one --secret argument
 BUILD_ARGS=(--allow network.host
   --build-arg "BUILD_NUMBER=${BUILD_NUMBER}" --build-arg "GIT_COMMIT=${GIT_COMMIT}"
   --secret id=nuget_source_url,env=NUGET_SOURCE_URL -f Dockerfile)

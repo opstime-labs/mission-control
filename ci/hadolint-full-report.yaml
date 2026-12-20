@@ -1,0 +1,4 @@
+# Used only for lint-scan.sh's full report: no accepted rules, never fails, so the report shows
+# everything, including rules accepted in /.hadolint.yaml. The gate uses /.hadolint.yaml.
+failure-threshold: none
+ignored: []

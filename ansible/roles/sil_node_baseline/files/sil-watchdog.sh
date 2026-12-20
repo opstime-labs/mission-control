@@ -91,7 +91,7 @@ trigger_local_rollback() {
 
     # 2. Probe fallback readiness internally
     local ready=0
-    for attempt in {1..10}; do
+    for _ in {1..10}; do
         if curl -s -f --connect-timeout 2 --max-time 3 "http://127.0.0.1:${fallback_port}/health" >/dev/null 2>&1; then
             ready=1
             break

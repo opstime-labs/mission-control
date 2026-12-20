@@ -42,14 +42,15 @@ if DOTNET_BUILDER_IMAGE=nexus:8082/x/builder:r4 python3 -I "${S}/lib/make_proven
   fail "tag-only builder accepted"; fi
 pass "provenance refuses a builder image pinned by tag only"
 
-export DOTNET_BUILDER_IMAGE="nexus.homelab.local:8082/infrastructure/dotnet-builder:r4@sha256:$(printf 'b%.0s' {1..64})"
+DOTNET_BUILDER_IMAGE="nexus.homelab.local:8082/infrastructure/dotnet-builder:r4@sha256:$(printf 'b%.0s' {1..64})"
+export DOTNET_BUILDER_IMAGE
 python3 -I "${S}/lib/make_provenance.py" "${NAME}" "${NAME}.cdx.json" "${NAME}.provenance.json"
 openssl genpkey -algorithm ed25519 -out k.pem 2>/dev/null
 openssl pkey -in k.pem -pubout -out k.pub
 openssl pkeyutl -sign -inkey k.pem -rawin -in "${NAME}.provenance.json" -out "${NAME}.provenance.json.sig"
 OUT=$("${S}/verify-release-provenance.sh" "${NAME}" "${NAME}.cdx.json" "${NAME}.provenance.json" "${NAME}.provenance.json.sig" k.pub) \
   || fail "valid provenance refused"
-echo "${OUT}" | grep -q "builder sha256:bbbbbbbbbbbb" || fail "builder digest not reported"
+grep -q "builder sha256:bbbbbbbbbbbb" <<<"${OUT}" || fail "builder digest not reported"
 pass "signed provenance verifies: ${OUT#PROVENANCE VERIFIED: }"
 
 "${S}/tamper-test-provenance.sh" "${NAME}" "${NAME}.cdx.json" "${NAME}.provenance.json" "${NAME}.provenance.json.sig" k.pub \

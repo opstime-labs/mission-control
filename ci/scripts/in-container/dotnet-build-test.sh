@@ -23,6 +23,13 @@ valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all --e
 echo "--> Restore (locked mode, private feed)"
 dotnet restore MissionControl.sln --locked-mode --configfile nuget.config
 
+echo "--> Format check: dotnet format whitespace + style must make no changes (fix locally: dotnet format)"
+# Analyzer rules are not checked here: the build below already fails on every analyzer warning
+# (TreatWarningsAsErrors, AnalysisMode=All). 'dotnet format analyzers' also disagrees with the build
+# (it reports CA1515 on the public xUnit test class, which must stay public), so it is left out.
+dotnet format whitespace MissionControl.sln --verify-no-changes --no-restore -v minimal
+dotnet format style MissionControl.sln --verify-no-changes --no-restore -v minimal
+
 echo "--> SonarQube begin (quality gate is waited on at 'end')"
 dotnet-sonarscanner begin /k:"$SONAR_PROJECT_KEY" \
   /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN" \
