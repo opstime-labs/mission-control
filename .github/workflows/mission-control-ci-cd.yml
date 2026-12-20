@@ -558,9 +558,18 @@ jobs:
     needs: [audit-gate, build-and-test, publish-raw-release, container-security-and-publish, deploy-to-sil, verify-and-recover]
     if: always() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     runs-on: [self-hosted, linux]
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Vault (signing the evidence bundle, MCO-65)
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
+
+      # Every artifact of this run, each in ci-artifacts/<artifact name>/ (input for the evidence bundle)
+      - name: Download This Run's Reports
+        uses: actions/download-artifact@v4
+        with:
+          path: ci-artifacts
 
       - name: Post Audit Summary to Jira & Write Evidence (from real results)
         env:
@@ -583,7 +592,28 @@ jobs:
           RESULT_VERIFY: ${{ needs.deploy-to-sil.outputs.verify_outcome }}
           RESULT_DEPLOY: ${{ needs.deploy-to-sil.result }}
           RESULT_HEALTH: ${{ needs.verify-and-recover.outputs.health || needs.verify-and-recover.result }}
+          GIT_COMMIT_FULL: ${{ github.sha }}
         run: ci/scripts/traceability/release-report.sh summary   # all logic shared by every CI tool
+
+      # MCO-65: reports + evidence.json + raw release SBOM/provenance in one zip, signed in Vault
+      # (push to main only: that is all Vault trusts), uploaded to Nexus next to the raw release.
+      - name: Build, Sign & Upload Evidence Bundle
+        env:
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASS: ${{ secrets.NEXUS_PASS }}
+          TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
+          CI_TOOL: GitHub
+          RUN_ID: ${{ github.run_number }}
+          RAW_ARTIFACT_URL: ${{ needs.publish-raw-release.outputs.raw_artifact_url }}
+          SIGN_WITH_VAULT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          if [ "$SIGN_WITH_VAULT" = "true" ]; then export VAULT_ID_TOKEN="$(ci/scripts/auth/github-oidc-token.sh)"; fi
+          A=ci-artifacts
+          ci/scripts/traceability/evidence-bundle.sh \
+            secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
+            lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
+            native-scan=$A/native-scan-report TestResults=$A/test-results-trx sbom=$A/sbom dast-reports=$A/dast-reports
 
       - name: Publish Audit Evidence
         if: always()

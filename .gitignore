@@ -51,4 +51,6 @@ lint-scan/
 vuln-scan/
 /sbom/
 native-scan/
+release-report/
+ci-artifacts/
 builder.env

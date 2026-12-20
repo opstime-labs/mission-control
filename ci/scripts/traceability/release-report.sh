@@ -21,6 +21,7 @@
 #   IMAGE_REF           registry/repo@sha256:... (signed, deployed digest), optional
 #   RAW_ARTIFACT_URL    Nexus URL of the raw tarball, optional
 #   DEPLOY_SIL_AGENT_NAME DEPLOY_HOST_IP                            optional
+#   GIT_COMMIT_FULL     40-char commit SHA for evidence.json (default: git rev-parse HEAD)
 #   JIRA_API_URL JIRA_ISSUE JIRA_USER JIRA_TOKEN                    comment skipped if missing
 #   REPORT_DIR          default release-report (repo root); upload it as a CI artifact
 # Never fails the pipeline because of Jira: exits non-zero only on bad usage.
@@ -98,6 +99,9 @@ printf '%s\n' "$TEXT" | tee "$REPORT_DIR/${KIND}.txt"
 if [ "$KIND" = "summary" ]; then
   # Machine-readable evidence for auditors: one file per run, kept as a CI artifact.
   esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  # Full 40-char SHA (MCO-65): a short SHA can become ambiguous; the audit record must not.
+  FULL_SHA="${GIT_COMMIT_FULL:-$(git rev-parse HEAD 2>/dev/null || true)}"
+  IMAGE_DIGEST=""; case "${IMAGE_REF:-}" in *@sha256:*) IMAGE_DIGEST="${IMAGE_REF##*@}" ;; esac
   cat > "$REPORT_DIR/evidence.json" <<EOF
 {
   "ci_tool": "$(esc "${CI_TOOL:-}")",
@@ -105,9 +109,11 @@ if [ "$KIND" = "summary" ]; then
   "run_url": "$(esc "${RUN_URL:-}")",
   "branch": "$(esc "${BRANCH:-}")",
   "commit": "$(esc "${SHORT_SHA:-}")",
+  "commit_full": "$(esc "$FULL_SHA")",
   "jira_issue": "$(esc "${JIRA_ISSUE:-}")",
   "release_tag": "$(esc "${TARGET_RELEASE_TAG:-}")",
   "image_ref": "$(esc "${IMAGE_REF:-}")",
+  "image_digest": "$(esc "$IMAGE_DIGEST")",
   "raw_artifact_url": "$(esc "${RAW_ARTIFACT_URL:-}")",
   "outcome": "$(esc "$OUTCOME")",
   "gates": {

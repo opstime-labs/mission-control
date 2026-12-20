@@ -485,14 +485,21 @@ verify_and_recover:
     expire_in: 30 days
 
 # ==============================================================================
-# 8. AUDIT SUMMARY: JIRA RECORD + EVIDENCE FILE FROM WHAT REALLY RAN
+# 8. AUDIT SUMMARY: JIRA RECORD + SIGNED EVIDENCE BUNDLE FROM WHAT REALLY RAN
 # Runs even when an earlier job failed. Each job's RESULT_* marker arrives through its dotenv;
 # a job that never ran has none and is reported as NOT RUN.
+# MCO-65: the reports of every job (needs: downloads their artifacts) + evidence.json + the raw
+# release SBOM/provenance go into ONE zip, signed in Vault on main and stored in Nexus next to the
+# raw release. A report that is missing is listed as such in the zip's MANIFEST.txt.
 # ==============================================================================
 audit_summary:
   stage: audit_summary
   needs:
     - job: audit_gate
+    - job: secret_scan        # artifacts for the evidence bundle
+    - job: iac_scan
+    - job: vuln_scan
+    - job: lint_scan
     - job: build_and_test
       optional: true
     - job: publish_artifacts
@@ -512,14 +519,21 @@ audit_summary:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
       when: always
+  # Vault signs the bundle's checksum manifest; it accepts this token only from protected main.
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.homelab.local:8200
   variables:
     CI_TOOL: GitLab
     TRIVY_SCAN: "$[[ inputs.ENABLE_TRIVY_SCAN ]]"
   script:
-    - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" JIRA_ISSUE="${JIRA_KEY:-}"
+    - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" JIRA_ISSUE="${JIRA_KEY:-}" GIT_COMMIT_FULL="$CI_COMMIT_SHA"
     - ci/scripts/traceability/release-report.sh summary   # all logic shared by every CI tool
+    - export VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH" RELEASE_BLOB_PUBLIC_KEY="$CI_PROJECT_DIR/$RELEASE_BLOB_PUBLIC_KEY_PATH"
+    - if [ "$CI_COMMIT_BRANCH" = "main" ]; then export SIGN_WITH_VAULT=true; fi   # Vault trusts main only
+    - ci/scripts/traceability/evidence-bundle.sh   # one signed zip per release (MCO-65)
   artifacts:
     when: always
     paths:
-      - release-report/
+      - release-report/       # evidence.json, summary.txt, mission-control-evidence-<release>.zip (+ .sha256, .sig)
     expire_in: 90 days
