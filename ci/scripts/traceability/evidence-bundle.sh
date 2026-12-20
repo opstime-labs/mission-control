@@ -18,6 +18,8 @@
 #                                                    downloaded from Nexus (what was really published)
 #   evidence/reports/<name>/...                      scan reports, test results, image SBOMs, DAST
 #   evidence/MANIFEST.txt                            what is in, what is missing, signing status
+#   evidence/index.html                              the same as one page: run, gates, reports linked
+#                                                    (open after unzipping; loads nothing external)
 #   evidence/SHA256SUMS                              SHA-256 of every file above
 # Next to the zip: <zip>.sha256 (one line) and, when signed, <zip>.sha256.sig. Vault signs the
 # small manifest, not the zip (same SHA256SUMS pattern as the raw release; Vault caps input at 1 MiB).
@@ -102,6 +104,7 @@ else SIGNING="NONE: this run does not sign (SIGN_WITH_VAULT=${SIGN}); the checks
   echo
   echo "Included:"
   echo "  evidence.json (run, Jira key, full commit SHA, image digest, pipeline URL, gate results)"
+  echo "  index.html (open after unzipping: run, gates and every report on one page)"
   [ -s "$STAGE/summary.txt" ] && echo "  summary.txt (the Jira audit comment)"
   for i in "${INCLUDED[@]}"; do echo "  $i"; done
   echo
@@ -110,6 +113,11 @@ else SIGNING="NONE: this run does not sign (SIGN_WITH_VAULT=${SIGN}); the checks
   echo
   echo "Check: verify-evidence-bundle.sh <zip> <zip>.sha256 <zip>.sha256.sig ci/keys/release-blob.pub"
 } > "$STAGE/MANIFEST.txt"
+
+# index.html: one page per release (run, gates, every report linked or listed as missing).
+: > "$WORK/missing.tsv"
+for m in ${MISSING[@]+"${MISSING[@]}"}; do printf '%s\t%s\n' "${m%%: *}" "${m#*: }" >> "$WORK/missing.tsv"; done
+python3 -I "$SCRIPTS/lib/evidence_index.py" "$STAGE" "$WORK/missing.tsv" "$SIGNING"
 
 ( cd "$STAGE" && find . -type f -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum > "$WORK/SHA256SUMS" ) && mv "$WORK/SHA256SUMS" "$STAGE/SHA256SUMS"
 
