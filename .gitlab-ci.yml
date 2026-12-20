@@ -303,8 +303,11 @@ build_and_push_image:
     - echo "RESULT_IMAGE=${CI_JOB_STATUS}" >> image.env   # IMAGE_REF is written only after the scan passes
   artifacts:
     when: always
+    paths:
+      - image-scan/           # MCO-64: candidate-* and digest-<platform>.json/.txt/.html/.sarif + -gate.txt
     reports:
       dotenv: image.env
+    expire_in: 30 days
 
 # ==============================================================================
 # 5. RELEASE GATE (a): SBOM + SIGN THE PUSHED IMAGE BY DIGEST (cosign, key in Vault), THEN PROMOTE ITS TAGS
