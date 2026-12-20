@@ -105,7 +105,7 @@ pass "wrong API key: HTTP 401 reported"
 run "${WORK}/sbom/sbom-spdx.json" && fail "non-CycloneDX must be refused"
 grep -q "not a CycloneDX JSON BOM" "${WORK}/out.txt" || fail "format message"
 DTRACK_API_KEY='abc" -o /tmp/x' run "${AMD}" && fail "key with quotes must be refused"
-DTRACK_API_KEY= run "${AMD}" && fail "missing key must be refused"
+DTRACK_API_KEY='' run "${AMD}" && fail "missing key must be refused"
 "${S}/sbom/dtrack-upload.sh" 'bad name' v1 "${AMD}" >/dev/null 2>&1 && fail "project name with a space must be refused"
 pass "refused: SPDX input, key that could break the curl config, missing key, bad project name"
 
