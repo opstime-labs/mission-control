@@ -67,6 +67,8 @@ echo '{"Results":[]}' > "${A}/vuln-scan-report/vuln-full.json"
 echo '[]' > "${A}/lint-scan-report/hadolint-full.json"
 echo '{"comments":[{"file":"a.sh","line":3,"level":"style","code":2086,"message":"Double quote"}]}' > "${A}/lint-scan-report/shellcheck-full.json"
 for f in digest-linux-amd64 digest-linux-arm64 candidate-linux-amd64; do echo '{"Results":[]}' > "${A}/image-scan-report/${f}.json"; done
+D="sha256:$(printf 'a%.0s' $(seq 1 64))"
+printf '{"ArtifactName":"nexus.homelab.local:8082/mc/gw@%s","Results":[{"Target":"nexus.homelab.local:8082/mc/gw:12-abc@%s (ubuntu 24.04)"}]}' "$D" "$D" > "${A}/image-scan-report/digest-linux-amd64.json"
 echo 'RESULT: PASS' > "${A}/image-scan-report/digest-linux-amd64-gate.txt"
 echo '<OWASPZAPReport/>' > "${A}/dast-reports/zap-baseline-report.xml"
 echo '{}' > "${A}/dast-reports/zap-baseline-report.json"
@@ -102,6 +104,10 @@ pass "engagement 'CI GitHub main', version/build/commit/branch, auto-create, clo
 # 3. ShellCheck json1 sent as the plain list DefectDojo reads.
 calls '[x["file_body"] for x in c if x["scan_type"]=="ShellCheck Scan"][0]' | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list) and d[0]["code"]==2086' || fail "shellcheck conversion"
 pass "ShellCheck json1 {comments:[...]} -> list"
+
+# 3b. Image targets sent without tag or digest (else every new build re-opens every CVE).
+[ "$(calls '[x["file_body"] for x in c if x["test_title"]=="Trivy image linux/amd64"][0]')" = '{"ArtifactName": "nexus.homelab.local:8082/mc/gw", "Results": [{"Target": "nexus.homelab.local:8082/mc/gw (ubuntu 24.04)"}]}' ] || fail "image target not normalised"
+pass "image target: registry port kept, tag and digest stripped"
 
 # 4. Summary file and log: stats, missing licence report, link; key never written.
 grep -q "test 101: 1 active (new test)" "${WORK}/out.txt" || fail "new-test stats line"

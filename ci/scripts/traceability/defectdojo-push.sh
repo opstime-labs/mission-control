@@ -134,6 +134,24 @@ for item in "${QUEUE[@]}"; do
     python3 -I -c 'import json,sys
 d=json.load(open(sys.argv[1])); json.dump(d.get("comments", []) if isinstance(d, dict) else d, open(sys.argv[2], "w"))' "$file" "$upload"
   fi
+  if [[ "$title" == "Trivy image "* ]]; then
+    # Each build pushes a new digest, and DefectDojo hashes the Trivy target (image@sha256:...) into
+    # every finding: the same CVE would be closed and re-opened on every run. Send the target as
+    # repository only; the digest of this run stays in the evidence bundle and the test's version.
+    upload="${WORK}/image.json"
+    python3 -I -c 'import json,re,sys
+def repo(t):
+    if not isinstance(t, str): return t
+    head, sep, rest = t.partition(" ")
+    head = head.split("@", 1)[0]
+    slash = head.rfind("/")
+    if ":" in head[slash + 1:]: head = head[:slash + 1] + head[slash + 1:].split(":", 1)[0]
+    return head + sep + rest
+d = json.load(open(sys.argv[1]))
+d["ArtifactName"] = repo(d.get("ArtifactName"))
+for r in d.get("Results") or []: r["Target"] = repo(r.get("Target"))
+json.dump(d, open(sys.argv[2], "w"))' "$file" "$upload"
+  fi
   echo "--> ${title} (${scan_type}) <- ${file#"${ROOT}"/}"
   args=(--form-string "scan_type=${scan_type}" --form-string "test_title=${title}"
         --form-string "product_type_name=${PTYPE}" --form-string "product_name=${PRODUCT}"

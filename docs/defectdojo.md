@@ -32,6 +32,10 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 | `sonarqube/sonarqube-api.json` (from the SonarQube API, section 5.1) | SonarQube Scan | SonarQube (open issues + hotspots) |
 
 * Image scans: only the **pushed digest** per platform (what ships), not the local candidate scan.
+  The image reference is sent **without tag and digest** (`nexus.../sensor-gateway (ubuntu 24.04)`):
+  DefectDojo hashes the Trivy target into each finding, so with the digest in it every new build
+  closed and re-opened every CVE (seen on the homelab: 25 mitigated + 25 new per run; reproduced:
+  630 closed + 630 new between two digests, 0 after the fix). The digest of each run is in the evidence bundle.
 * ShellCheck: our report is `json1`; the script sends its `comments` list, which is what the parser reads.
 * ZAP: DefectDojo reads ZAP's XML report, so `verify-and-recover.sh` now also writes
   `zap-baseline-report.xml` next to the HTML and JSON ones (the only change to an existing step).
