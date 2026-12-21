@@ -267,3 +267,44 @@ Not tested yet:
   is counted once per tool (seen on the homelab: 3 tools x 191 = about 580 open). Deduplication is off
   in a new DefectDojo: turn it on (section 2, last step). Checked: after `manage.py dedupe` the second
   tool's copies were marked duplicate and inactive, pointing at the first, and stayed so on the next push.
+
+## 8. Jira (one way: DefectDojo files and closes issues)
+
+Phase 1 sends findings from DefectDojo to Jira and never the other way. Nothing in Jira calls DefectDojo,
+so DefectDojo stays inside the homelab network. DefectDojo needs outbound HTTPS to the Jira Cloud site.
+
+| Event in DefectDojo | In Jira (project `SEC` by default) |
+|---|---|
+| A finding is **active and verified** | An issue is created ("push all issues"). Priority follows severity (Critical Highest ... Info Lowest), labels `defectdojo`, `mission-control` and the CVE/CWE id, with a link back to the finding |
+| A later scan no longer finds it (reimport closes it) | The issue moves to the workflow's done status |
+| A later scan finds it again | The issue is reopened, not duplicated |
+| A note is added | A comment |
+
+CI imports every finding **unverified**, so nothing reaches Jira by itself: verifying a finding in
+triage is what files it. Duplicates (deduplication, section 2) and inactive findings are never filed.
+A finding that comes back after being fixed is reopened in Jira, but DefectDojo marks it unverified
+again (re-triage it).
+
+Setup, once:
+1. Create the Jira project (key `SEC`, or set `JIRA_PROJECT_KEY`) and **one issue in it**, any summary:
+   the script reads the workflow's close and reopen transitions from it (delete it afterwards).
+2. Make an API token for the Jira account DefectDojo will use (id.atlassian.com > Security > API tokens).
+   Prefer an account that can reach only that project: DefectDojo stores the token **in plain text in
+   its database**, so its backups are as sensitive as the token.
+3. Run `infra/defectdojo/setup-jira.sh` (prompts for the Jira account, the token and the DefectDojo
+   admin password; prints neither). It checks the account, project, issue type and workflow first,
+   then turns Jira on (web hook off), adds the Jira instance and links the `mission-control` product.
+   Run it again to change a setting or rotate the token. Optional `JIRA_MINIMUM_SEVERITY` (e.g. `Medium`)
+   keeps lower findings out of Jira even when verified.
+4. Findings verified before this: open each and push once (the Jira arrow); new verifications push by themselves.
+
+Tested against the disposable DefectDojo 3.6.100 with a fake Jira Cloud API (not a real Jira): the
+script refused a wrong token and an empty project, set everything on the second run without
+duplicates; verifying two findings created two issues with the mapped priority and CWE label;
+unverified ones were not filed; a reimport that closed them sent the close transition, one that found
+them again sent the reopen transition, and no second issue was created. Not tested: a real Jira Cloud
+site (field and workflow differences).
+
+Phase 2 (both ways) would add a Jira web hook to `https://<defectdojo>/jira/webhook/<secret>`, which
+needs DefectDojo reachable from Jira Cloud over public HTTPS (for example a tunnel exposing only that
+path). The script already maps the resolutions "Won't Do" (risk accepted) and "False Positive" for it.
