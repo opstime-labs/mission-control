@@ -33,7 +33,7 @@ echo "=== [STAGE 6] POLLING INGRESS ENDPOINT: ${HEALTH_URL} ==="
 if curl --fail --retry 5 --retry-delay 2 --max-time 5 "$HEALTH_URL"; then
   echo; echo "SUCCESS: target ingress healthy on primary slot."
   echo "--> [DAST] OWASP ZAP baseline scan against ${INGRESS} (policy: ${ZAP_POLICY})..."
-  ZAP_ARGS=(-r zap-baseline-report.html -J zap-baseline-report.json)
+  ZAP_ARGS=(-r zap-baseline-report.html -J zap-baseline-report.json -x zap-baseline-report.xml)   # XML: the format DefectDojo reads (MCO-66)
   [ "$ZAP_POLICY" = informational ] && ZAP_ARGS+=(-I)
   zrc=0
   docker run --rm --network host \

@@ -83,6 +83,7 @@ variables:
   SONAR_PROJECT_KEY: "mission-control-api"
   DTRACK_URL: "http://dtrack.homelab.local:8091"    # Dependency-Track API (MCO-61); key = masked DTRACK_API_KEY
   DTRACK_UI_URL: "http://dtrack.homelab.local:8090"
+  DEFECTDOJO_URL: "http://defectdojo.homelab.local:8092"   # DefectDojo (MCO-66); key = masked DEFECTDOJO_API_KEY
   JIRA_API_URL: "https://cp4learning.atlassian.net/rest/api/2/issue"
 
   # Release signing (Level 3). Both keys live in Vault transit and never leave it; signing jobs
@@ -544,3 +545,39 @@ audit_summary:
     paths:
       - release-report/       # evidence.json, summary.txt, mission-control-evidence-<release>.zip (+ .sha256, .sig), evidence/index.html (unzipped copy)
     expire_in: 90 days
+
+# ==============================================================================
+# 8b. PUSH FINDINGS TO DEFECTDOJO (MCO-66, non-blocking)
+# The same reports as the evidence bundle go to DefectDojo, which keeps the findings of every run
+# in one place (one engagement per CI tool and branch, one test per report, reimported each run).
+# The bundle, index.html and the run summary above are unchanged: they stay the record of the run.
+# Not a gate: allow_failure, and skipped until the masked variable DEFECTDOJO_API_KEY exists.
+# ==============================================================================
+push_findings:
+  stage: audit_summary
+  needs:
+    - job: audit_gate          # TARGET_RELEASE_TAG for the test version
+    - job: secret_scan
+    - job: iac_scan
+    - job: vuln_scan
+    - job: lint_scan
+    - job: build_and_test      # licence-scan/
+      optional: true
+    - job: build_and_push_image   # image-scan/digest-<platform>.json
+      optional: true
+    - job: verify_and_recover  # dast-reports/zap-baseline-report.xml
+      optional: true
+  rules:
+    - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && $DEFECTDOJO_API_KEY'
+      when: always
+  allow_failure: true
+  variables:
+    CI_TOOL: GitLab
+  script:
+    - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" GIT_COMMIT_FULL="$CI_COMMIT_SHA"
+    - ci/scripts/traceability/defectdojo-push.sh   # all logic shared by every CI tool
+  artifacts:
+    when: always
+    paths:
+      - defectdojo/           # defectdojo-push.txt: what was pushed, per-test counts, what was missing
+    expire_in: 30 days

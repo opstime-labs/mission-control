@@ -119,6 +119,7 @@ pipeline {
         SONAR_HOST_URL                    = "${params.SONAR_HOST_URL ?: 'http://nexus.homelab.local:9000'}"
         SONAR_PROJECT_KEY                 = 'mission-control-api'
         JIRA_API_URL                      = "${params.JIRA_ISSUE_API_ENDPOINT ?: 'https://cp4learning.atlassian.net/rest/api/2/issue'}"
+        DEFECTDOJO_URL                    = 'http://defectdojo.homelab.local:8092'   // MCO-66; key = credential defectdojo-api-key
 
         // -------------------------------------------------------------------------
         // C. SIL HARDWARE TARGET & DYNAMIC ROUTING
@@ -480,6 +481,19 @@ pipeline {
                         }
                     }
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'release-report/**'
+                    // MCO-66: the same reports to DefectDojo. Non-blocking: a failed push marks the build
+                    // unstable, a missing credential skips it (the push is optional until the homelab has it).
+                    try {
+                        withCredentials([string(credentialsId: 'defectdojo-api-key', variable: 'DEFECTDOJO_API_KEY')]) {
+                            withEnv(releaseReportEnv()) {
+                                int rc = sh(returnStatus: true, script: 'ci/scripts/traceability/defectdojo-push.sh')
+                                if (rc != 0) { unstable('DefectDojo push failed (MCO-66); see defectdojo/defectdojo-push.txt.') }
+                            }
+                        }
+                        archiveArtifacts allowEmptyArchive: true, artifacts: 'defectdojo/**'
+                    } catch (org.jenkinsci.plugins.credentialsbinding.impl.CredentialNotFoundException e) {
+                        echo "No Jenkins credential 'defectdojo-api-key': DefectDojo push skipped."
+                    }
                 }
             }
             echo "--> Cleaning up pipeline workspace and dangling builder caches..."

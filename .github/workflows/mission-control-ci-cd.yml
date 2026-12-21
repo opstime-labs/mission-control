@@ -75,6 +75,7 @@ env:
   SONAR_PROJECT_KEY: 'mission-control-api'
   DTRACK_URL: 'http://dtrack.homelab.local:8091'   # Dependency-Track API (MCO-61); key = secret DTRACK_API_KEY
   DTRACK_UI_URL: 'http://dtrack.homelab.local:8090'
+  DEFECTDOJO_URL: 'http://defectdojo.homelab.local:8092'   # DefectDojo (MCO-66); key = secret DEFECTDOJO_API_KEY
   JIRA_API_URL: 'https://cp4learning.atlassian.net/rest/api/2/issue'
   # Release signing: GitHub is a second signer with the SAME Vault keys as GitLab (docs/signing-and-keys.md).
   # Jobs that sign get `id-token: write`; Vault accepts only a push to main running this workflow file.
@@ -604,6 +605,8 @@ jobs:
     permissions:
       contents: read
       id-token: write   # OIDC token for Vault (signing the evidence bundle, MCO-65)
+    env:
+      HAS_DEFECTDOJO_KEY: ${{ secrets.DEFECTDOJO_API_KEY != '' }}   # step `if:` cannot read secrets directly
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v7
@@ -664,6 +667,35 @@ jobs:
         run: |
           if [ -s release-report/evidence-summary.md ]; then cat release-report/evidence-summary.md >> "$GITHUB_STEP_SUMMARY"
           else echo "No evidence summary: the bundle step did not get that far (see its log)." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # MCO-66: the same reports to DefectDojo (one engagement per CI tool and branch, reimported each
+      # run). Non-blocking; the bundle and the run page summary above are unchanged.
+      - name: Push Findings to DefectDojo
+        if: always() && env.HAS_DEFECTDOJO_KEY == 'true'
+        continue-on-error: true
+        env:
+          DEFECTDOJO_API_KEY: ${{ secrets.DEFECTDOJO_API_KEY }}
+          TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
+          BRANCH: ${{ needs.audit-gate.outputs.current_branch }}
+          CI_TOOL: GitHub
+          RUN_ID: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GIT_COMMIT_FULL: ${{ github.sha }}
+        run: |
+          A=ci-artifacts
+          ci/scripts/traceability/defectdojo-push.sh \
+            secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
+            lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
+            dast-reports=$A/dast-reports
+
+      - name: Publish DefectDojo Push Summary
+        if: always() && env.HAS_DEFECTDOJO_KEY == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: defectdojo-push
+          path: defectdojo/
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Publish Audit Evidence
         if: always()

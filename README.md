@@ -44,7 +44,7 @@ The design borrows ideas from regulated delivery (configuration control in the s
 | `ci/keys/`, `ci/tool-images.conf` | Pinned public keys and SSH host key; third-party tool images pinned by digest |
 | `src/`, `tests/` | The .NET sensor gateway, its native C layer, unit tests and the planted-bug C benchmark |
 | `ansible/` | SIL target (Raspberry Pi): provisioning, blue/green deploy, rollback, fail-safe |
-| `infra/` | Homelab platform: [`ansible/`](infra/ansible/) (CI runners), `builder/` (pinned build image), `control-plane/` (Nexus, SonarQube, Jenkins), `vault/`, `scripts/` (SIL host scripts) |
+| `infra/` | Homelab platform: [`ansible/`](infra/ansible/) (CI runners), `builder/` (pinned build image), `control-plane/` (Nexus, SonarQube, Jenkins), `vault/`, `dependency-track/`, `defectdojo/`, `scripts/` (SIL host scripts) |
 | `docs/` | Design notes and evidence: signing, SBOM, scanning, SIL runbook |
 
 ---
@@ -244,6 +244,7 @@ flowchart TB
 | **Edge Ingress & Reverse Proxy**| **NGINX Reverse Proxy** | 1.30 Alpine (pinned by digest) | Atomic upstream proxy cutover on unprivileged port `8085`, graceful worker reload (`nginx -s reload`), and 503 maintenance mode quarantine. |
 | **Embedded Supervisor / Watchdog**| **Systemd & Bash** | `sil-watchdog.service` | Out-of-band host supervisor daemon monitoring port 8085, executing autonomous rollback and double-fault quarantine when CI is unreachable. |
 | **Hardware Bus (HIL)** | **Linux Kernel Device Tree** | Broadcom I2C (`/dev/i2c-1`), `/dev/gpiomem` | Hardware-in-the-Loop character device node validation and non-root POSIX container passthrough for sensor subsystems. |
+| **Findings Aggregation** | **OWASP DefectDojo** | 3.6.100 (pinned by digest) | `ci/scripts/traceability/defectdojo-push.sh` at the end of each `main` run reimports the scan reports (gitleaks, Trivy IaC/dependencies/licences/image per platform, hadolint, ShellCheck, ZAP) into one engagement per CI tool: fixed findings close, new ones open, triage status survives. Non-blocking; the evidence bundle is unchanged. Tested against a disposable 3.6.100, not yet on the homelab. See [`docs/defectdojo.md`](docs/defectdojo.md). |
 | **Audit & Issue Traceability** | **Atlassian Jira REST API** | v2 REST API (Issue `MCO-12`) | Automated bidirectional telemetry logging commit SHAs, test results, build outcomes, and forensic quarantine dumps to release tickets. |
 ---
 ## 5. CI/CD Delivery Pipeline Architecture (`Jenkinsfile`)
@@ -378,6 +379,7 @@ Each CI file does only what is specific to its tool: triggers, conditions, the a
 | **6. Verify & recover** | `verify-and-recover.sh` | Probe → ZAP baseline (informational by default: reports, never blocks; `ZAP_POLICY=enforce` fails on any warning, exit 3); else rollback (exit 2, shown as a warning); else 503 fail-safe (exit 1) |
 | **RRR + audit summary** | `release-report.sh rrr\|summary` | Jira comment built from each gate's real result (OFF / NOT RUN / FAILED shown as such, never a hardcoded "passed"); `summary` also writes `release-report/evidence.json` (commit, Jira key, digest, raw URL, gate results) as a CI artifact. Jenkins reports sign and verify as NOT RUN |
 | **Evidence bundle** (MCO-65) | `evidence-bundle.sh`, `verify-evidence-bundle.sh` | One zip per release: `evidence.json` (full SHA, Jira key, digest, pipeline URL), every scan report, TRX, SBOMs, raw release provenance, `MANIFEST.txt` (gaps listed) and `SHA256SUMS`; signed in Vault on GitLab, GitHub and Azure, uploaded to Nexus next to the raw release. Jenkins bundles are unsigned. See `docs/evidence-bundle.md` |
+| **Findings to DefectDojo** (MCO-66) | `defectdojo-push.sh` | The bundle's scan reports reimported into DefectDojo (one engagement per CI tool and branch, one test per report); non-blocking, skipped until `DEFECTDOJO_API_KEY` exists. See `docs/defectdojo.md` |
 
 Shared helpers in `ci/scripts/lib/`: `nexus-docker-login.sh` (private per-job Docker credentials), `sil-access.sh` (SSH key and Vault password on disk only while the script runs), `jira-comment.sh`, `tool-images.sh`. Third-party tool images (Ansible, ZAP, binfmt, Trivy) are pinned by version **and digest** in `ci/tool-images.conf`.
 
@@ -974,7 +976,7 @@ During the commissioning and verification of the physical testbed (Lenovo ThinkP
 
 The core delivery toolchain (Jenkins DooD, Sonatype Nexus OSS, SonarQube, Vault) runs as containers on the Mini PC.
 
-* **Current state (honest):** SonarQube (26.12 Community Build on PostgreSQL) and Vault run from compose: [`infra/control-plane/docker-compose.yml`](infra/control-plane/docker-compose.yml) (`sonar-db`, `sonarqube` only) and [`infra/vault/compose.yml`](infra/vault/compose.yml). Dependency-Track has its own [`infra/dependency-track/compose.yml`](infra/dependency-track/compose.yml) (MCO-61; running on the mini PC, UI login checked). Jenkins and Nexus still run as individually started `docker run` containers; their compose services are the target definition and have **not yet been applied**. Migration continues one service at a time, Nexus last.
+* **Current state (honest):** SonarQube (26.12 Community Build on PostgreSQL) and Vault run from compose: [`infra/control-plane/docker-compose.yml`](infra/control-plane/docker-compose.yml) (`sonar-db`, `sonarqube` only) and [`infra/vault/compose.yml`](infra/vault/compose.yml). Dependency-Track has its own [`infra/dependency-track/compose.yml`](infra/dependency-track/compose.yml) (MCO-61; running on the mini PC, UI login checked). DefectDojo has its own [`infra/defectdojo/compose.yml`](infra/defectdojo/compose.yml) (MCO-66; tested in a disposable container, not yet started on the mini PC). Jenkins and Nexus still run as individually started `docker run` containers; their compose services are the target definition and have **not yet been applied**. Migration continues one service at a time, Nexus last.
 * **Daemon Interop:** Jenkins executes via mounted `/var/run/docker.sock` to spin up ephemeral `.NET` compilation runners and Ansible deployment containers without polluting the host OS.
 * **Runbook:** [`docs/infra-provisioning.md`](docs/infra-provisioning.md) describes the target compose deployment and the migration steps.
 
