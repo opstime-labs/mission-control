@@ -251,6 +251,11 @@ Not tested yet:
 ## 7. Limits
 
 * Not a gate, by design: the scanners gate; DefectDojo tracks.
+* Dependency-Track: one test per release and platform, and every linked version keeps reporting
+  (Dependency-Track 5.2.3 re-sends all linked projects each cycle, inactive ones too). A CVE fixed in
+  the latest release therefore stays active in that engagement through the older versions. The
+  "Trivy image" tests in the CI engagements show the current image. Unlinking old versions was left
+  out on purpose: it needs PORTFOLIO_MANAGEMENT_DELETE, which also lets a key delete projects.
 * CodeQL is in the GitHub engagement only (the other CI tools do not run it). The C reports go
   through our own converter (`diag-to-sarif.py`), not a DefectDojo parser of their text.
 * SonarQube: open issues and hotspots only, at most 10,000 of each (SonarQube's search limit), main
