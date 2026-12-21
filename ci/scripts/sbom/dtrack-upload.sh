@@ -22,7 +22,9 @@
 #   DTRACK_TIMEOUT  seconds to wait for each BOM to be processed (default 300)
 #   DTRACK_DEFECTDOJO_ENGAGEMENT_ID  optional (MCO-66). When set, each project version is linked to
 #                   that DefectDojo engagement (project properties defectdojo.engagementId and
-#                   defectdojo.testTitle "Dependency-Track <project> <version>"), so Dependency-Track
+#                   defectdojo.testTitle "Dependency-Track <project> <version>", and defectdojo.verified
+#                   false: its findings arrive unverified like CI's, so only triage files them in Jira;
+#                   Dependency-Track's default is verified), so Dependency-Track
 #                   pushes its findings for this release to DefectDojo on its own schedule. Needs
 #                   PORTFOLIO_MANAGEMENT_CREATE on the service account (infra/dependency-track/link-defectdojo.sh).
 set -euo pipefail
@@ -116,9 +118,11 @@ for f in "$@"; do
   if [ -n "${DD_ENGAGEMENT}" ]; then   # MCO-66: Dependency-Track pushes this version's findings to DefectDojo
     if [ -z "${uuid}" ]; then echo "    DefectDojo link: no project UUID" >&2; FAILED=1
     else
-      for prop in "defectdojo.engagementId|${DD_ENGAGEMENT}" "defectdojo.testTitle|Dependency-Track ${name} ${VERSION}"; do
-        printf '{"groupName":"integrations","propertyName":"%s","propertyValue":"%s","propertyType":"STRING"}' \
-          "${prop%%|*}" "${prop#*|}" > "${WORK}/prop.json"   # values checked above: no quotes possible
+      for prop in "defectdojo.engagementId|${DD_ENGAGEMENT}|STRING" "defectdojo.testTitle|Dependency-Track ${name} ${VERSION}|STRING" \
+                  "defectdojo.verified|false|BOOLEAN"; do
+        IFS='|' read -r pname pvalue ptype <<< "${prop}"
+        printf '{"groupName":"integrations","propertyName":"%s","propertyValue":"%s","propertyType":"%s"}' \
+          "${pname}" "${pvalue}" "${ptype}" > "${WORK}/prop.json"   # values checked above: no quotes possible
         code="$(curl -sS -K "${CURL_CONF}" -o "${WORK}/prop-resp.json" -w '%{http_code}' -X PUT \
           -H 'Content-Type: application/json' --data-binary "@${WORK}/prop.json" "${URL}/api/v1/project/${uuid}/property")" || code=000
         case "${code}" in

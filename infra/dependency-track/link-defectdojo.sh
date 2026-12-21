@@ -15,7 +15,9 @@
 #   CI service account ci-pipeline: + PORTFOLIO_MANAGEMENT_CREATE, so dtrack-upload.sh can link each
 #   NEW release's projects (project properties) itself
 #   every existing project tagged mission-control: properties defectdojo.engagementId and
-#   defectdojo.testTitle ("Dependency-Track <project> <version>": one DefectDojo test per release)
+#   defectdojo.testTitle ("Dependency-Track <project> <version>": one DefectDojo test per release),
+#   defectdojo.verified false (Dependency-Track's default is verified, which would file every finding
+#   in Jira when the Jira link, infra/defectdojo/setup-jira.sh, is on)
 # Prints the engagement id: set it as the plain CI variable DTRACK_DEFECTDOJO_ENGAGEMENT_ID.
 #
 # Env (defaults fit the homelab):
@@ -101,8 +103,10 @@ call("POST", "/api/v1/permission/PORTFOLIO_MANAGEMENT_CREATE/user/svc:ci-pipelin
 print("Dependency-Track: svc:ci-pipeline may add project properties (links new releases from CI)")
 n = 0
 for p in call("GET", "/api/v1/project/tag/mission-control?pageSize=1000", jwt=jwt) or []:
-    for name, value in (("defectdojo.engagementId", eid), ("defectdojo.testTitle", f"Dependency-Track {p['name']} {p.get('version') or ''}".strip())):
-        prop = {"groupName": "integrations", "propertyName": name, "propertyValue": value, "propertyType": "STRING"}
+    for name, value, ptype in (("defectdojo.engagementId", eid, "STRING"),
+                               ("defectdojo.testTitle", f"Dependency-Track {p['name']} {p.get('version') or ''}".strip(), "STRING"),
+                               ("defectdojo.verified", "false", "BOOLEAN")):   # unverified, like CI: triage files Jira issues
+        prop = {"groupName": "integrations", "propertyName": name, "propertyValue": value, "propertyType": ptype}
         if call("PUT", f"/api/v1/project/{p['uuid']}/property", prop, jwt, ok=(409,)) is None:
             call("POST", f"/api/v1/project/{p['uuid']}/property", prop, jwt)
     n += 1
