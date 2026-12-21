@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local test for ci/scripts/traceability/defectdojo-push.sh against a fake DefectDojo API (Python,
 # localhost only): which report goes to which parser and test, the run metadata on every push, the
-# ShellCheck json1 -> list conversion, missing reports, refused and unreachable servers, bad input.
+# ShellCheck json1 -> list conversion, the C reports -> SARIF, CodeQL, missing reports, refused and unreachable servers, bad input.
 #
 #   ci/tests/defectdojo-push-test.sh        needs bash, curl, python3. No Docker, no network.
 #
@@ -60,7 +60,7 @@ for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:${PORT}/" && bre
 
 # A fake run: reports where the CI tools put them (GitHub layout: ci-artifacts/<name>-report).
 R="${WORK}/run"; A="${R}/ci-artifacts"
-mkdir -p "${A}"/{secret-scan-report,iac-scan-report,vuln-scan-report,lint-scan-report,image-scan-report,dast-reports,sonarqube}
+mkdir -p "${A}"/{secret-scan-report,iac-scan-report,vuln-scan-report,lint-scan-report,image-scan-report,dast-reports,sonarqube,native-scan-report,codeql}
 echo '[]' > "${A}/secret-scan-report/gitleaks-report.json"
 echo '{"Results":[]}' > "${A}/iac-scan-report/iac-full.json"
 echo '{"Results":[]}' > "${A}/vuln-scan-report/vuln-full.json"
@@ -73,9 +73,44 @@ echo 'RESULT: PASS' > "${A}/image-scan-report/digest-linux-amd64-gate.txt"
 echo '<OWASPZAPReport/>' > "${A}/dast-reports/zap-baseline-report.xml"
 echo '{}' > "${A}/dast-reports/zap-baseline-report.json"
 echo '{"paging":{},"components":[],"issues":[],"hotspots":[]}' > "${A}/sonarqube/sonarqube-api.json"
+# The C gate's reports, as native-static-analysis.sh writes them (shapes from cppcheck 2.13,
+# clang-tidy 18 and gcc 13 on a planted bug): header, finding lines, notes and source excerpts.
+N="${A}/native-scan-report"
+cat > "${N}/cppcheck.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<results version="2"><cppcheck version="2.13.0"/><errors>
+<error id="memleak" severity="error" msg="Memory leak: p" verbose="Memory leak: p" cwe="401" file0="src/native/sensor_hal.c">
+<location file="src/native/sensor_hal.c" line="38" column="50"/></error>
+<error id="unusedAllocatedMemory" severity="style" msg="Unused" verbose="Variable p is never used." cwe="563" file0="src/native/sensor_hal.c">
+<location file="src/native/sensor_hal.c" line="38" column="32"/></error>
+</errors></results>
+XML
+cat > "${N}/clang-tidy.txt" <<'TXT'
+# tool:    Ubuntu LLVM version 18.1.3
+# files:   src/native/sensor_hal.c src/native/test_sensor_hal.c
+# ----
+/workspace/src/native/sensor_hal.c:33:5: error: Call to function 'strcpy' is insecure. CWE-119 [clang-analyzer-security.insecureAPI.strcpy,-warnings-as-errors]
+   33 |     strcpy(tag, "HAL01");
+/workspace/src/native/sensor_hal.c:33:5: note: Call to function 'strcpy' is insecure. CWE-119
+# ----
+RESULT: FAIL, 2 finding line(s) (exit 1)
+TXT
+cat > "${N}/gcc-analyzer.txt" <<'TXT'
+# tool:    gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# files:   src/native/sensor_hal.c src/native/test_sensor_hal.c
+# ----
+src/native/sensor_hal.c: In function 'leak_it':
+src/native/sensor_hal.c:38:57: error: leak of 'p' [CWE-401] [-Werror=analyzer-malloc-leak]
+    |   38 | int leak_it(int x) { char *p = malloc(8); if (x) return 1; free(p); return 0; }
+src/native/sensor_hal.c:33:5: error: '__builtin_memcpy' writing 6 bytes overflows the destination [-Werror=stringop-overflow=]
+cc1: all warnings being treated as errors
+# ----
+RESULT: FAIL, 2 finding line(s) (exit 1)
+TXT
+echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL"}},"results":[]}]}' > "${A}/codeql/cpp.sarif"
 MAP=(secret-scan="${A}/secret-scan-report" iac-scan="${A}/iac-scan-report" vuln-scan="${A}/vuln-scan-report"
      lint-scan="${A}/lint-scan-report" licence-scan="${A}/licence-scan-report" image-scan="${A}/image-scan-report"
-     dast-reports="${A}/dast-reports" sonarqube="${A}/sonarqube")
+     native-scan="${N}" dast-reports="${A}/dast-reports" sonarqube="${A}/sonarqube" codeql="${A}/codeql")
 export DEFECTDOJO_URL="http://127.0.0.1:${PORT}" DEFECTDOJO_API_KEY="dd_test_KEY123"
 export CI_TOOL=GitHub BRANCH=main RUN_ID=77 TARGET_RELEASE_TAG=v9.9.9 GIT_COMMIT_FULL=abcabcabcabcabcabcabcabcabcabcabcabcabca
 run() { (cd "${R}" && "${S}/traceability/defectdojo-push.sh" "$@") > "${WORK}/out.txt" 2>&1; }
@@ -83,7 +118,7 @@ calls() { python3 -I -c "import json,sys; c=json.load(open('${WORK}/calls.json')
 
 # 1. Every present report pushed once, to the right parser and test title.
 run "${MAP[@]}" || { cat "${WORK}/out.txt"; fail "push should pass"; }
-[ "$(calls 'len(c)')" = 9 ] || { cat "${WORK}/out.txt"; fail "expected 9 uploads, got $(calls 'len(c)')"; }
+[ "$(calls 'len(c)')" = 13 ] || { cat "${WORK}/out.txt"; fail "expected 13 uploads, got $(calls 'len(c)')"; }
 EXPECT="Gitleaks Scan|gitleaks (git history)
 Trivy Scan|Trivy IaC (config)
 Trivy Scan|Trivy dependencies (NuGet lock files)
@@ -91,11 +126,15 @@ Hadolint Dockerfile check|hadolint (Dockerfiles)
 ShellCheck Scan|ShellCheck (ci and infra scripts)
 ZAP Scan|ZAP baseline (SIL ingress)
 SonarQube Scan|SonarQube (open issues + hotspots)
+Cppcheck Scan|cppcheck (src/native)
+SARIF|clang-tidy (src/native)
+SARIF|gcc -fanalyzer (src/native)
+CodeQL Scan|CodeQL cpp
 Trivy Scan|Trivy image linux/amd64
 Trivy Scan|Trivy image linux/arm64"
 [ "$(calls '"\n".join(x["scan_type"]+"|"+x["test_title"] for x in c)')" = "${EXPECT}" ] || fail "parser/test mapping"
 [ "$(calls 'any("candidate" in x["file_name"] or "gate" in x["file_name"] for x in c)')" = False ] || fail "candidate or gate file pushed"
-pass "9 reports -> 9 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
+pass "13 reports -> 13 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
 
 # 2. Run metadata and reimport settings on every push.
 [ "$(calls 'all(x["engagement_name"]=="CI GitHub main" and x["product_name"]=="mission-control" and x["product_type_name"]=="MissionControl" and x["version"]=="v9.9.9" and x["build_id"]=="77" and x["branch_tag"]=="main" and x["commit_hash"].startswith("abcabcabcabc") and x["auto_create_context"]=="true" and x["close_old_findings"]=="true" and x["verified"]=="false" for x in c)')" = True ] || fail "metadata"
@@ -108,6 +147,31 @@ pass "ShellCheck json1 {comments:[...]} -> list"
 # 3b. Image targets sent without tag or digest (else every new build re-opens every CVE).
 [ "$(calls '[x["file_body"] for x in c if x["test_title"]=="Trivy image linux/amd64"][0]')" = '{"ArtifactName": "nexus.homelab.local:8082/mc/gw", "Results": [{"Target": "nexus.homelab.local:8082/mc/gw (ubuntu 24.04)"}]}' ] || fail "image target not normalised"
 pass "image target: registry port kept, tag and digest stripped"
+
+# 3c. The C reports sent as SARIF: finding lines only (no notes), repository paths, the tool's own
+#     level (not the gate's -Werror promotion), CWE as the rule tag DefectDojo reads.
+calls '__import__("json").dumps({x["test_title"]: __import__("json").loads(x["file_body"]) for x in c if x["test_title"].endswith("(src/native)")})' > "${WORK}/native.json"
+python3 -I - "${WORK}/native.json" <<'PY' || fail "C report -> SARIF conversion"
+import json, sys
+d = json.load(open(sys.argv[1]))
+def got(title):
+    run = d[title]["runs"][0]
+    tags = {r["id"]: r["properties"]["tags"] for r in run["tool"]["driver"]["rules"]}
+    return [(r["ruleId"], r["level"], r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+             r["locations"][0]["physicalLocation"]["region"]["startLine"], tags[r["ruleId"]]) for r in run["results"]]
+assert d["cppcheck (src/native)"]["version"] == "2.1.0"
+assert got("cppcheck (src/native)") == [
+    ("memleak", "error", "src/native/sensor_hal.c", 38, ["external/cwe/cwe-401"]),
+    ("unusedAllocatedMemory", "note", "src/native/sensor_hal.c", 38, ["external/cwe/cwe-563"])], got("cppcheck (src/native)")
+assert got("clang-tidy (src/native)") == [
+    ("clang-analyzer-security.insecureAPI.strcpy", "warning", "src/native/sensor_hal.c", 33, ["external/cwe/cwe-119"])], got("clang-tidy (src/native)")
+assert got("gcc -fanalyzer (src/native)") == [
+    ("-Wanalyzer-malloc-leak", "warning", "src/native/sensor_hal.c", 38, ["external/cwe/cwe-401"]),
+    ("-Wstringop-overflow", "warning", "src/native/sensor_hal.c", 33, [])], got("gcc -fanalyzer (src/native)")
+assert d["gcc -fanalyzer (src/native)"]["runs"][0]["tool"]["driver"]["version"].startswith("gcc (Ubuntu 13")
+PY
+[ "$(calls '[x["file_body"] for x in c if x["test_title"]=="CodeQL cpp"][0]')" = "$(cat "${A}/codeql/cpp.sarif")" ] || fail "CodeQL SARIF changed"
+pass "C reports -> SARIF: findings only, repo paths, tool's own level, CWE tags; CodeQL SARIF sent as is"
 
 # 4. Summary file and log: stats, missing licence report, link; key never written.
 grep -q "test 101: 1 active (new test)" "${WORK}/out.txt" || fail "new-test stats line"

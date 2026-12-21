@@ -16,7 +16,9 @@ for f in cppcheck.txt clang-tidy.txt gcc-analyzer.txt; do
   grep -q '^# command: ' "${WORK}/ok/${f}" || fail "${f} has no header"
   grep -q '^RESULT: PASS, 0 findings' "${WORK}/ok/${f}" || fail "${f} has no PASS result line"
 done
-pass "src/native: 0 findings, each report has a header and RESULT: PASS"
+grep -q '<errors>' "${WORK}/ok/cppcheck.xml" || fail "cppcheck.xml missing"
+if grep -q '<error ' "${WORK}/ok/cppcheck.xml"; then fail "cppcheck.xml lists errors for clean code"; fi
+pass "src/native: 0 findings, each report has a header and RESULT: PASS; cppcheck.xml with no errors"
 
 mkdir -p "${WORK}/bad"
 cp "${ROOT}"/src/native/*.c "${ROOT}"/src/native/*.h "${WORK}/bad/"
@@ -40,5 +42,6 @@ grep -qE 'sensor_hal\.c:[0-9]+' "${WORK}/badr/cppcheck.txt" "${WORK}/badr/clang-
   || fail "no finding names sensor_hal.c:<line>"
 grep -q '^RESULT: FAIL' "${WORK}/badr/cppcheck.txt" "${WORK}/badr/clang-tidy.txt" "${WORK}/badr/gcc-analyzer.txt" \
   || fail "no report says RESULT: FAIL"
-pass "planted heap overflow fails the gate; a report shows sensor_hal.c:<line> and RESULT: FAIL"
+grep -qE '<location file="[^"]*sensor_hal\.c" line="[0-9]+"' "${WORK}/badr/cppcheck.xml" || fail "cppcheck.xml does not locate the planted bug"
+pass "planted heap overflow fails the gate; a report shows sensor_hal.c:<line> and RESULT: FAIL; cppcheck.xml has it too"
 echo "ALL CHECKS PASSED"
