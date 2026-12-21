@@ -3,7 +3,9 @@
 # gcc -fanalyzer (C gate in build-and-test), Trivy (dependencies, images). Results go to the
 # repository's Security tab (code scanning alerts).
 #
-# Runs on GitHub-hosted runners: public repository, no homelab access or secrets needed.
+# Runs on GitHub-hosted runners: public repository, no homelab access or secrets needed. The one
+# exception is push-to-defectdojo (MCO-66): it runs on the self-hosted runner, which reaches DefectDojo,
+# and only for main (never for pull requests, so code from a pull request never runs there).
 name: "CodeQL"
 
 on:
@@ -56,6 +58,57 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          output: codeql-sarif   # also keep the SARIF (<language>.sarif) for DefectDojo
+
+      - name: Keep the SARIF for DefectDojo
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: codeql-sarif/*.sarif
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # MCO-66: the same results to DefectDojo, into the GitHub main engagement next to the other
+  # scanners. Non-blocking; skipped until the DEFECTDOJO_API_KEY secret exists. The Security tab
+  # keeps its copy (the analyze step above uploads it as before).
+  push-to-defectdojo:
+    name: Push CodeQL to DefectDojo
+    needs: analyze
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    env:
+      HAS_DEFECTDOJO_KEY: ${{ secrets.DEFECTDOJO_API_KEY != '' }}   # step `if:` cannot read secrets directly
+    steps:
+      - name: Checkout
+        if: env.HAS_DEFECTDOJO_KEY == 'true'
+        uses: actions/checkout@v7
+
+      - name: Download the SARIF of each language
+        if: env.HAS_DEFECTDOJO_KEY == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: codeql-sarif-*
+          merge-multiple: true
+          path: codeql
+
+      - name: Push Findings to DefectDojo
+        if: env.HAS_DEFECTDOJO_KEY == 'true'
+        env:
+          DEFECTDOJO_URL: 'http://defectdojo.homelab.local:8092'   # as in mission-control-ci-cd.yml
+          DEFECTDOJO_API_KEY: ${{ secrets.DEFECTDOJO_API_KEY }}
+          BRANCH: main
+          CI_TOOL: GitHub
+          RUN_ID: codeql-${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GIT_COMMIT_FULL: ${{ github.sha }}
+          DEFECTDOJO_REPORT: defectdojo/defectdojo-push-codeql.txt
+        run: ci/scripts/traceability/defectdojo-push.sh codeql=codeql
 
   # MCO-57: how CodeQL scores on the 12 planted bugs (tests/c-seeded), next to the other C tools.
   # Benchmark only: nothing is uploaded to code scanning, and it never fails on findings.

@@ -30,6 +30,10 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 | `image-scan/digest-<platform>.json` | Trivy Scan | Trivy image linux/amd64, linux/arm64 |
 | `dast-reports/zap-baseline-report.xml` | ZAP Scan | ZAP baseline (SIL ingress) |
 | `sonarqube/sonarqube-api.json` (from the SonarQube API, section 5.1) | SonarQube Scan | SonarQube (open issues + hotspots) |
+| `native-scan/cppcheck.xml` (converted to SARIF) | Cppcheck Scan | cppcheck (src/native) |
+| `native-scan/clang-tidy.txt` (converted to SARIF) | SARIF | clang-tidy (src/native) |
+| `native-scan/gcc-analyzer.txt` (converted to SARIF) | SARIF | gcc -fanalyzer (src/native) |
+| `codeql/<language>.sarif` (GitHub only, from `codeql.yml`) | CodeQL Scan | CodeQL cpp, CodeQL csharp |
 
 * Image scans: only the **pushed digest** per platform (what ships), not the local candidate scan.
   The image reference is sent **without tag and digest** (`nexus.../sensor-gateway (ubuntu 24.04)`):
@@ -39,6 +43,19 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 * ShellCheck: our report is `json1`; the script sends its `comments` list, which is what the parser reads.
 * ZAP: DefectDojo reads ZAP's XML report, so `verify-and-recover.sh` now also writes
   `zap-baseline-report.xml` next to the HTML and JSON ones (the only change to an existing step).
+* C gate (cppcheck, clang-tidy, gcc -fanalyzer): DefectDojo's Cppcheck and SARIF parsers read
+  SARIF only. cppcheck 2.13 (Ubuntu noble, the builder image) cannot write SARIF and clang-tidy never
+  does, so `native-static-analysis.sh` also writes `cppcheck.xml` and
+  [`diag-to-sarif.py`](../ci/scripts/traceability/diag-to-sarif.py) converts the three reports at push
+  time. Finding lines only (notes and analyzer paths stay in the `.txt` report), repository paths, CWE
+  as a rule tag, and the tool's own level: the gate's `-Werror` / `--warnings-as-errors` turns every
+  warning into an error, which would make every finding High. Usually 0 findings, because the gate
+  fails the build on any finding; the push still runs after a failed build (it runs `always`), so a
+  finding that broke `main` shows up and closes once it is fixed.
+* CodeQL runs on GitHub-hosted runners, which cannot reach the homelab. `codeql.yml` keeps each
+  language's SARIF as an artifact and a job `push-to-defectdojo` on the self-hosted runner pushes it
+  into "CI GitHub main" (build id `codeql-<run>`). Only for `main` (push, weekly schedule, manual), never
+  for pull requests. The Security tab keeps its copy.
 * Full reports are sent (every severity, accepted CVEs included), the same files as in the bundle.
   Accepting a finding is then done once, in DefectDojo, with a reason and an expiry.
 
@@ -219,16 +236,23 @@ Tested (2026-12-21, second change, same disposable setup):
 * **Not with findings**: the sandbox had no vulnerability data (NVD unreachable), so those tests had 0
   findings. The Finding Packaging Format parser is DefectDojo's own; findings flowing through it are
   not yet seen here.
+* C gate and CodeQL, against the same disposable 3.6.100: a planted heap overflow and leak in
+  `sensor_hal.c` (cppcheck 2.13, clang-tidy 18, gcc 13.3) gave 3 + 2 + 3 findings with file, line and
+  CWE (e.g. cppcheck CWE-788/401, gcc CWE-122/401); a second push left them unchanged, the clean code
+  closed them all, the bug again reactivated them. Real CodeQL 2.27.7 SARIF (`cpp/very-likely-overrunning-write`
+  on the same bug) was accepted and unchanged on reimport. `defectdojo-push-test.sh` covers the conversion.
 
 Not tested yet:
+* The CodeQL push job on GitHub (artifact hand-over to the self-hosted runner), and that codeql-action
+  names its files `<language>.sarif` (the script takes any `*.sarif`).
 * The pipeline steps themselves on any of the four tools (first run is on `main`), and the homelab stack.
 * The licence report (no NuGet restore here) and the arm64 image report: same parser and code path as the tested ones.
 
 ## 7. Limits
 
 * Not a gate, by design: the scanners gate; DefectDojo tracks.
-* Not pushed yet: native C reports (cppcheck, clang-tidy and gcc write text; DefectDojo's Cppcheck
-  parser needs SARIF) and CodeQL (GitHub Security tab only).
+* CodeQL is in the GitHub engagement only (the other CI tools do not run it). The C reports go
+  through our own converter (`diag-to-sarif.py`), not a DefectDojo parser of their text.
 * SonarQube: open issues and hotspots only, at most 10,000 of each (SonarQube's search limit), main
   branch only (Community Build). Jenkins has no Dependency-Track step, so nothing to link there.
 * Open source DefectDojo: no per-product roles and no SSO. The CI key can also edit findings in

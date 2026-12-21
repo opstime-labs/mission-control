@@ -691,7 +691,7 @@ jobs:
           ci/scripts/traceability/defectdojo-push.sh \
             secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
             lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
-            dast-reports=$A/dast-reports sonarqube=sonarqube
+            native-scan=$A/native-scan-report dast-reports=$A/dast-reports sonarqube=sonarqube
 
       - name: Publish DefectDojo Push Summary
         if: always() && env.HAS_DEFECTDOJO_KEY == 'true'

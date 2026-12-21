@@ -607,7 +607,7 @@ stages:
               ci/scripts/traceability/defectdojo-push.sh \
                 secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
                 lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
-                dast-reports=$A/dast-reports sonarqube=sonarqube
+                native-scan=$A/native-scan-report dast-reports=$A/dast-reports sonarqube=sonarqube
             displayName: 'Push Findings to DefectDojo (non-blocking)'
             condition: succeededOrFailed()
             continueOnError: true

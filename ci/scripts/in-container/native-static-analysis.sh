@@ -4,6 +4,7 @@
 # Fails on ANY finding from any of the three tools. Then runs the planted-bug comparison
 # (tests/c-seeded), which never fails the build: it records which tool catches which bug class.
 #
+# Writes cppcheck.txt, clang-tidy.txt, gcc-analyzer.txt (the gate's record) and cppcheck.xml (for DefectDojo).
 # Env: NATIVE_DIR (default src/native)  REPORT_DIR (default native-scan)
 #      SKIP_SEEDED_COMPARISON=1 to skip the comparison
 set -euo pipefail
@@ -47,6 +48,9 @@ CPPCHECK_ARGS=('--enable=warning,style,performance,portability' --inconclusive -
 CPP_RC=0
 cppcheck "${CPPCHECK_ARGS[@]}" "${SOURCES[@]}" > "${REPORT_DIR}/cppcheck.findings" 2>&1 || CPP_RC=$?
 write_report cppcheck "$(cppcheck --version)" "cppcheck ${CPPCHECK_ARGS[*]}" "${CPP_RC}"
+# The same check as XML (with CWE ids) for DefectDojo's Cppcheck parser (MCO-66). Never decides the gate.
+XML_ARGS=(); for a in "${CPPCHECK_ARGS[@]}"; do case "$a" in --template=*|--error-exitcode=*) ;; *) XML_ARGS+=("$a") ;; esac; done
+cppcheck "${XML_ARGS[@]}" --xml --output-file="${REPORT_DIR}/cppcheck.xml" "${SOURCES[@]}" 2>/dev/null || true
 [ "${CPP_RC}" -eq 0 ] || RC=1
 
 echo "--> [Native static 2/3] clang-tidy (clang-analyzer, bugprone, cert)"

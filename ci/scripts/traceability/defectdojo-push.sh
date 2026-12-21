@@ -9,7 +9,7 @@
 # Arguments are report folders with the same names as evidence-bundle.sh (path defaults to name),
 # so CI tools that download artifacts elsewhere map them the same way, e.g.
 # secret-scan=ci-artifacts/secret-scan-report. Default: secret-scan iac-scan vuln-scan lint-scan
-# licence-scan image-scan dast-reports sonarqube. A folder or file that is absent is listed as "not present",
+# licence-scan image-scan native-scan dast-reports sonarqube. A folder or file that is absent is listed as "not present",
 # not an error (the job was off or skipped).
 #
 # What goes where (DefectDojo built-in parsers):
@@ -24,6 +24,13 @@
 #   dast-reports/zap-baseline-report.xml ZAP Scan                    "ZAP baseline (SIL ingress)"
 #   sonarqube/sonarqube-api.json         SonarQube Scan              "SonarQube (open issues + hotspots)"
 #                                        (written by sonar-export.sh from the SonarQube API, right before)
+#   native-scan/cppcheck.xml             Cppcheck Scan               "cppcheck (src/native)"
+#   native-scan/clang-tidy.txt           SARIF                       "clang-tidy (src/native)"
+#   native-scan/gcc-analyzer.txt         SARIF                       "gcc -fanalyzer (src/native)"
+#                                        (diag-to-sarif.py converts all three to SARIF, the only
+#                                        format those two parsers read)
+#   codeql/<language>.sarif              CodeQL Scan                 "CodeQL <language>"
+#                                        (not in the default list: codeql.yml pushes it on its own)
 #
 # Layout in DefectDojo (created on first push, auto_create_context):
 #   product type DEFECTDOJO_PRODUCT_TYPE (MissionControl) / product DEFECTDOJO_PRODUCT (mission-control)
@@ -44,6 +51,7 @@
 # The pipelines run this step non-blocking: DefectDojo is a view, not a gate.
 set -euo pipefail
 ROOT="$PWD"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$ROOT" "$1" ;; esac; }
 # shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
 unset_macro() { case "${1:-}" in '$('*) printf '' ;; *) printf '%s' "${1:-}" ;; esac; }   # Azure $(VAR) literal
@@ -72,7 +80,7 @@ CURL_CONF="${WORK}/curl.conf"; ( umask 077; printf 'header = "Authorization: Tok
 mkdir -p "$(dirname "${REPORT}")"
 
 if [ "$#" -eq 0 ]; then
-  set -- secret-scan iac-scan vuln-scan lint-scan licence-scan image-scan dast-reports sonarqube
+  set -- secret-scan iac-scan vuln-scan lint-scan licence-scan image-scan native-scan dast-reports sonarqube
 fi
 declare -A DIR=()
 for arg in "$@"; do
@@ -96,6 +104,17 @@ want lint-scan    hadolint-full.json       "Hadolint Dockerfile check" "hadolint
 want lint-scan    shellcheck-full.json     "ShellCheck Scan"           "ShellCheck (ci and infra scripts)"
 want dast-reports zap-baseline-report.xml  "ZAP Scan"                  "ZAP baseline (SIL ingress)"
 want sonarqube    sonarqube-api.json       "SonarQube Scan"            "SonarQube (open issues + hotspots)"
+want native-scan  cppcheck.xml             "Cppcheck Scan"             "cppcheck (src/native)"
+want native-scan  clang-tidy.txt           "SARIF"                     "clang-tidy (src/native)"
+want native-scan  gcc-analyzer.txt         "SARIF"                     "gcc -fanalyzer (src/native)"
+if [ -n "${DIR[codeql]:-}" ]; then   # one test per CodeQL language (codeql-action writes <language>.sarif)
+  found=no
+  for f in "${DIR[codeql]}"/*.sarif; do
+    [ -s "$f" ] || continue
+    QUEUE+=("$f|CodeQL Scan|CodeQL $(basename "$f" .sarif)"); found=yes
+  done
+  [ "$found" = yes ] || MISSING+=("codeql/<language>.sarif")
+fi
 if [ -n "${DIR[image-scan]:-}" ]; then   # one test per platform of the PUSHED digest (not the local candidate)
   found=no
   for f in "${DIR[image-scan]}"/digest-*.json; do
@@ -133,6 +152,13 @@ for item in "${QUEUE[@]}"; do
     upload="${WORK}/shellcheck.json"
     python3 -I -c 'import json,sys
 d=json.load(open(sys.argv[1])); json.dump(d.get("comments", []) if isinstance(d, dict) else d, open(sys.argv[2], "w"))' "$file" "$upload"
+  fi
+  if [[ "$title" == *"(src/native)" ]]; then
+    # The C gate writes compiler-style text (clang-tidy, gcc) and cppcheck XML; both DefectDojo
+    # parsers here read SARIF only.
+    upload="${WORK}/$(basename "${file%.*}").sarif"
+    python3 -I "${HERE}/diag-to-sarif.py" "$file" "$upload" "${title% (*}" >/dev/null \
+      || { echo "    could not convert ${file#"${ROOT}"/} to SARIF" >&2; echo "FAILED   ${title}: conversion" >> "${REPORT}"; FAILED=1; continue; }
   fi
   if [[ "$title" == "Trivy image "* ]]; then
     # Each build pushes a new digest, and DefectDojo hashes the Trivy target (image@sha256:...) into
