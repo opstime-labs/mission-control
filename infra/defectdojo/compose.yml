@@ -1,0 +1,117 @@
+# OWASP DefectDojo (MCO-66): one place for the findings of every scanner, across runs and CI tools.
+# The pipelines push their reports here at the end of each run (ci/scripts/traceability/defectdojo-push.sh).
+# Runs on its own, next to Nexus/SonarQube/Vault/Dependency-Track on the mini PC:
+#   cd infra/defectdojo && cp .env.example .env && chmod 600 .env   # then set the values
+#   docker compose up -d
+# Self-contained: own compose project, own network, own PostgreSQL and Valkey. It does not touch
+# infra/control-plane/ or infra/dependency-track/. Setup, CI user and key: docs/defectdojo.md.
+# Based on DefectDojo's own docker-compose.yml (tag 3.6.100), trimmed: no build sections, no
+# extra_settings mount, secrets required from .env instead of the published defaults.
+# Images come straight from Docker Hub (DefectDojo's default registry.defectdojo.com logs each pull).
+# Host folder: ${DEFECTDOJO_HOST_DIR}/db (PostgreSQL). Uploaded files live in the named volume dd-media.
+name: defectdojo
+
+x-dd-env: &dd-env
+  DD_DATABASE_URL: postgresql://defectdojo:${DD_DATABASE_PASSWORD:?set DD_DATABASE_PASSWORD in .env}@dd-postgres:5432/defectdojo
+  DD_CELERY_BROKER_URL: redis://dd-valkey:6379/0
+  DD_CACHE_URL: redis://dd-valkey:6379/1
+  DD_SECRET_KEY: ${DD_SECRET_KEY:?set DD_SECRET_KEY in .env}
+  DD_CREDENTIAL_AES_256_KEY: ${DD_CREDENTIAL_AES_256_KEY:?set DD_CREDENTIAL_AES_256_KEY in .env}
+  DD_DATABASE_READINESS_TIMEOUT: "30"
+
+x-dd-django: &dd-django
+  image: defectdojo/defectdojo-django:3.6.100@sha256:e3e3efa4eae23a0d6208a4df87ef8666265360c3e3f6bd7fb7a50e8c293ea266
+  restart: unless-stopped
+  depends_on:
+    dd-initializer:
+      condition: service_completed_successfully
+    dd-postgres:
+      condition: service_healthy
+    dd-valkey:
+      condition: service_started
+
+services:
+  dd-nginx:
+    image: defectdojo/defectdojo-nginx:3.6.100@sha256:19fbc300b6c0e4af044435f8c7ac679c50fd44e1099cb49bf6377528204438ae
+    container_name: dd-nginx
+    restart: unless-stopped
+    depends_on:
+      - dd-uwsgi
+    environment:
+      DD_UWSGI_HOST: dd-uwsgi
+      DD_UWSGI_PORT: "3031"
+    volumes:
+      - dd-media:/usr/share/nginx/html/media
+    ports:
+      - "8092:8080"   # DefectDojo web UI and API v2 (plain HTTP inside the homelab, like Nexus/SonarQube)
+
+  dd-uwsgi:
+    <<: *dd-django
+    container_name: dd-uwsgi
+    entrypoint: ['/wait-for-it.sh', 'dd-postgres:5432', '-t', '30', '--', '/entrypoint-uwsgi.sh']
+    environment:
+      <<: *dd-env
+      DD_DEBUG: "False"
+      DD_ALLOWED_HOSTS: ${DD_ALLOWED_HOSTS:-defectdojo.homelab.local,localhost}
+      DD_SITE_URL: ${DD_SITE_URL:-http://defectdojo.homelab.local:8092}
+      DD_CSRF_TRUSTED_ORIGINS: ${DD_SITE_URL:-http://defectdojo.homelab.local:8092}
+    volumes:
+      - dd-media:/app/media
+
+  dd-celerybeat:
+    <<: *dd-django
+    container_name: dd-celerybeat
+    entrypoint: ['/wait-for-it.sh', 'dd-postgres:5432', '-t', '30', '--', '/entrypoint-celery-beat.sh']
+    environment:
+      <<: *dd-env
+
+  dd-celeryworker:
+    <<: *dd-django
+    container_name: dd-celeryworker
+    entrypoint: ['/wait-for-it.sh', 'dd-postgres:5432', '-t', '30', '--', '/entrypoint-celery-worker.sh']
+    environment:
+      <<: *dd-env
+    volumes:
+      - dd-media:/app/media
+
+  # Runs once per start: database migrations, and on first boot the admin user. With no
+  # DD_ADMIN_PASSWORD it generates one and prints it ONCE in this container's log.
+  dd-initializer:
+    image: defectdojo/defectdojo-django:3.6.100@sha256:e3e3efa4eae23a0d6208a4df87ef8666265360c3e3f6bd7fb7a50e8c293ea266
+    container_name: dd-initializer
+    depends_on:
+      dd-postgres:
+        condition: service_healthy
+    entrypoint: ['/wait-for-it.sh', 'dd-postgres:5432', '--', '/entrypoint-initializer.sh']
+    environment:
+      <<: *dd-env
+      DD_ADMIN_USER: admin
+      DD_ADMIN_MAIL: admin@defectdojo.homelab.local
+      DD_INITIALIZE: "true"
+
+  dd-postgres:
+    image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    container_name: dd-postgres
+    restart: unless-stopped
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_DB: defectdojo
+      POSTGRES_USER: defectdojo
+      POSTGRES_PASSWORD: ${DD_DATABASE_PASSWORD:?set DD_DATABASE_PASSWORD in .env}
+    volumes:
+      - ${DEFECTDOJO_HOST_DIR:-/opt/defectdojo}/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U defectdojo -d defectdojo || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # No published port: only DefectDojo's own containers reach the database.
+
+  dd-valkey:
+    # Celery broker and cache only: nothing here needs to survive a restart, so no volume.
+    image: valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+    container_name: dd-valkey
+    restart: unless-stopped
+
+volumes:
+  dd-media: {}

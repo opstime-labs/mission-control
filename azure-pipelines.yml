@@ -93,6 +93,8 @@ variables:
     value: 'http://dtrack.homelab.local:8091'
   - name: DTRACK_UI_URL
     value: 'http://dtrack.homelab.local:8090'
+  - name: DEFECTDOJO_URL  # DefectDojo (MCO-66); key = secret variable DEFECTDOJO_API_KEY
+    value: 'http://defectdojo.homelab.local:8092'
   - name: JIRA_API_URL
     value: 'https://cp4learning.atlassian.net/rest/api/2/issue'
 
@@ -588,6 +590,38 @@ stages:
               else echo "##vso[task.logissue type=warning]No evidence summary: the bundle step did not get that far"; fi
             displayName: 'Evidence Summary on the Run Page'
             condition: succeededOrFailed()
+
+          # MCO-66: the same reports to DefectDojo (one engagement per CI tool and branch, reimported each
+          # run). Non-blocking; skipped until the secret exists. The bundle and run summary are unchanged.
+          - bash: |
+              set -euo pipefail
+              case "${DEFECTDOJO_API_KEY:-}" in
+                ''|'$('*) mkdir -p defectdojo; echo "DEFECTDOJO_API_KEY not set: push skipped" | tee defectdojo/defectdojo-push.txt; exit 0 ;;   # unset macro stays literal
+              esac
+              A=ci-artifacts
+              ci/scripts/traceability/defectdojo-push.sh \
+                secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
+                lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
+                dast-reports=$A/dast-reports
+            displayName: 'Push Findings to DefectDojo (non-blocking)'
+            condition: succeededOrFailed()
+            continueOnError: true
+            env:
+              DEFECTDOJO_API_KEY: $(DEFECTDOJO_API_KEY)
+              CI_TOOL: Azure DevOps
+              RUN_ID: $(Build.BuildId)
+              RUN_URL: $(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)
+              BRANCH: $(Build.SourceBranchName)
+              GIT_COMMIT_FULL: $(Build.SourceVersion)
+
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: '$(Build.SourcesDirectory)/defectdojo'
+              artifact: 'defectdojo-push'
+              publishLocation: 'pipeline'
+            displayName: 'Publish DefectDojo Push Summary'
+            continueOnError: true
 
           - task: PublishPipelineArtifact@1
             condition: succeededOrFailed()
