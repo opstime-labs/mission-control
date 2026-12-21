@@ -86,7 +86,9 @@ docker compose logs dd-initializer | grep 'Admin password'   # printed ONCE, on 
 ```
 
 Log in at `http://defectdojo.homelab.local:8092` as `admin`, change the password (top right, profile),
-then clear the terminal. Like Dependency-Track, every machine that talks to DefectDojo must resolve
+then clear the terminal. Then turn on deduplication, so the same finding pushed by several CI tools is
+counted once: Configuration, System Settings, tick **Deduplicate findings**, Submit. For findings already
+imported: `docker exec dd-uwsgi python manage.py dedupe --dedupe_sync`. Like Dependency-Track, every machine that talks to DefectDojo must resolve
 `defectdojo.homelab.local` (browser PC hosts file, CI runner `/etc/hosts`). Check from the runner:
 `curl -s -o /dev/null -w '%{http_code}\n' http://defectdojo.homelab.local:8092/login` (expect 200).
 
@@ -228,6 +230,7 @@ Not tested yet:
 * Open source DefectDojo: no per-product roles and no SSO. The CI key can also edit findings in
   its product (DefectDojo has no import-only grant in open source). Plain HTTP inside the homelab
   network, like Nexus and SonarQube.
-* The same finding seen by two CI tools appears in both engagements: deduplication is off in a new
-  DefectDojo (System Settings, "Deduplicate findings"). Turning it on should mark the second one
-  duplicate; not tried yet.
+* Every CI tool pushes the same reports into its own engagement, so without deduplication each finding
+  is counted once per tool (seen on the homelab: 3 tools x 191 = about 580 open). Deduplication is off
+  in a new DefectDojo: turn it on (section 2, last step). Checked: after `manage.py dedupe` the second
+  tool's copies were marked duplicate and inactive, pointing at the first, and stayed so on the next push.
