@@ -60,7 +60,7 @@ for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:${PORT}/" && bre
 
 # A fake run: reports where the CI tools put them (GitHub layout: ci-artifacts/<name>-report).
 R="${WORK}/run"; A="${R}/ci-artifacts"
-mkdir -p "${A}"/{secret-scan-report,iac-scan-report,vuln-scan-report,lint-scan-report,image-scan-report,dast-reports}
+mkdir -p "${A}"/{secret-scan-report,iac-scan-report,vuln-scan-report,lint-scan-report,image-scan-report,dast-reports,sonarqube}
 echo '[]' > "${A}/secret-scan-report/gitleaks-report.json"
 echo '{"Results":[]}' > "${A}/iac-scan-report/iac-full.json"
 echo '{"Results":[]}' > "${A}/vuln-scan-report/vuln-full.json"
@@ -70,9 +70,10 @@ for f in digest-linux-amd64 digest-linux-arm64 candidate-linux-amd64; do echo '{
 echo 'RESULT: PASS' > "${A}/image-scan-report/digest-linux-amd64-gate.txt"
 echo '<OWASPZAPReport/>' > "${A}/dast-reports/zap-baseline-report.xml"
 echo '{}' > "${A}/dast-reports/zap-baseline-report.json"
+echo '{"paging":{},"components":[],"issues":[],"hotspots":[]}' > "${A}/sonarqube/sonarqube-api.json"
 MAP=(secret-scan="${A}/secret-scan-report" iac-scan="${A}/iac-scan-report" vuln-scan="${A}/vuln-scan-report"
      lint-scan="${A}/lint-scan-report" licence-scan="${A}/licence-scan-report" image-scan="${A}/image-scan-report"
-     dast-reports="${A}/dast-reports")
+     dast-reports="${A}/dast-reports" sonarqube="${A}/sonarqube")
 export DEFECTDOJO_URL="http://127.0.0.1:${PORT}" DEFECTDOJO_API_KEY="dd_test_KEY123"
 export CI_TOOL=GitHub BRANCH=main RUN_ID=77 TARGET_RELEASE_TAG=v9.9.9 GIT_COMMIT_FULL=abcabcabcabcabcabcabcabcabcabcabcabcabca
 run() { (cd "${R}" && "${S}/traceability/defectdojo-push.sh" "$@") > "${WORK}/out.txt" 2>&1; }
@@ -80,18 +81,19 @@ calls() { python3 -I -c "import json,sys; c=json.load(open('${WORK}/calls.json')
 
 # 1. Every present report pushed once, to the right parser and test title.
 run "${MAP[@]}" || { cat "${WORK}/out.txt"; fail "push should pass"; }
-[ "$(calls 'len(c)')" = 8 ] || { cat "${WORK}/out.txt"; fail "expected 8 uploads, got $(calls 'len(c)')"; }
+[ "$(calls 'len(c)')" = 9 ] || { cat "${WORK}/out.txt"; fail "expected 9 uploads, got $(calls 'len(c)')"; }
 EXPECT="Gitleaks Scan|gitleaks (git history)
 Trivy Scan|Trivy IaC (config)
 Trivy Scan|Trivy dependencies (NuGet lock files)
 Hadolint Dockerfile check|hadolint (Dockerfiles)
 ShellCheck Scan|ShellCheck (ci and infra scripts)
 ZAP Scan|ZAP baseline (SIL ingress)
+SonarQube Scan|SonarQube (open issues + hotspots)
 Trivy Scan|Trivy image linux/amd64
 Trivy Scan|Trivy image linux/arm64"
 [ "$(calls '"\n".join(x["scan_type"]+"|"+x["test_title"] for x in c)')" = "${EXPECT}" ] || fail "parser/test mapping"
 [ "$(calls 'any("candidate" in x["file_name"] or "gate" in x["file_name"] for x in c)')" = False ] || fail "candidate or gate file pushed"
-pass "8 reports -> 8 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
+pass "9 reports -> 9 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
 
 # 2. Run metadata and reimport settings on every push.
 [ "$(calls 'all(x["engagement_name"]=="CI GitHub main" and x["product_name"]=="mission-control" and x["product_type_name"]=="MissionControl" and x["version"]=="v9.9.9" and x["build_id"]=="77" and x["branch_tag"]=="main" and x["commit_hash"].startswith("abcabcabcabc") and x["auto_create_context"]=="true" and x["close_old_findings"]=="true" and x["verified"]=="false" for x in c)')" = True ] || fail "metadata"

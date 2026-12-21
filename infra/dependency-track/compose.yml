@@ -37,6 +37,12 @@ services:
       - DT_DATASOURCE_URL=jdbc:postgresql://dtrack-db:5432/dtrack
       - DT_DATASOURCE_USERNAME=dtrack
       - DT_DATASOURCE_PASSWORD=${DTRACK_DB_PASSWORD:?set DTRACK_DB_PASSWORD in .env}
+      # MCO-66: how often Dependency-Track pushes its findings to DefectDojo (default upstream: daily 02:00).
+      - DT_TASK_DEFECT_DOJO_UPLOAD_CRON=${DTRACK_DEFECTDOJO_CRON:-15 * * * *}
+    extra_hosts:
+      # The container does not read the host's /etc/hosts: DefectDojo (infra/defectdojo, port 8092
+      # on this host) is reached through the host gateway under the name the docs use.
+      - "defectdojo.homelab.local:host-gateway"
     ports:
       - "8091:8080"   # REST API (CI uploads, frontend calls). The image's port 9000 (health) is not published.
     volumes:

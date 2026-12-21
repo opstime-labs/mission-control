@@ -356,6 +356,7 @@ track_sbom:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.ENABLE_CONTAINER_PUBLISH ]]" == "true" && $DTRACK_API_KEY'
   allow_failure: true
   script:
+    # With the CI variable DTRACK_DEFECTDOJO_ENGAGEMENT_ID set, each release is also linked to DefectDojo (MCO-66)
     - ci/scripts/sbom/dtrack-upload.sh sensor-gateway "${TARGET_RELEASE_TAG}" sbom/*.cdx.json
 
 # ==============================================================================
@@ -575,9 +576,15 @@ push_findings:
     CI_TOOL: GitLab
   script:
     - export RUN_ID="$CI_PIPELINE_IID" RUN_URL="$CI_PIPELINE_URL" BRANCH="$CI_COMMIT_BRANCH" GIT_COMMIT_FULL="$CI_COMMIT_SHA"
+    # SonarQube's open issues + hotspots, read from its API (needs the masked SONAR_READ_TOKEN; skipped without it)
+    - |
+      if [ -n "${SONAR_READ_TOKEN:-}" ]; then
+        ci/scripts/traceability/sonar-export.sh || echo "WARNING: SonarQube export failed; pushing the other reports"
+      fi
     - ci/scripts/traceability/defectdojo-push.sh   # all logic shared by every CI tool
   artifacts:
     when: always
     paths:
       - defectdojo/           # defectdojo-push.txt: what was pushed, per-test counts, what was missing
+      - sonarqube/            # sonarqube-api.json: the SonarQube export that was pushed
     expire_in: 30 days

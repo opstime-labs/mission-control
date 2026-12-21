@@ -20,6 +20,11 @@
 #   DTRACK_UI_URL   web UI base URL, for the project links in the log (optional)
 #   DTRACK_TAGS     comma-separated tags for new projects (default mission-control)
 #   DTRACK_TIMEOUT  seconds to wait for each BOM to be processed (default 300)
+#   DTRACK_DEFECTDOJO_ENGAGEMENT_ID  optional (MCO-66). When set, each project version is linked to
+#                   that DefectDojo engagement (project properties defectdojo.engagementId and
+#                   defectdojo.testTitle "Dependency-Track <project> <version>"), so Dependency-Track
+#                   pushes its findings for this release to DefectDojo on its own schedule. Needs
+#                   PORTFOLIO_MANAGEMENT_CREATE on the service account (infra/dependency-track/link-defectdojo.sh).
 set -euo pipefail
 BASE="${1:?usage: dtrack-upload.sh <project-base> <version> <sbom.cdx.json> [...]}"
 VERSION="${2:?missing version}"
@@ -35,6 +40,10 @@ TIMEOUT="${DTRACK_TIMEOUT:-300}"
 [[ "${BASE}${VERSION}" =~ ^[A-Za-z0-9._/+-]+$ ]] || { echo "Refusing project base/version with unexpected characters" >&2; exit 2; }
 # The key goes into a curl config file between quotes: refuse anything that could break out of them.
 [[ "${DTRACK_API_KEY}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "DTRACK_API_KEY has unexpected characters" >&2; exit 2; }
+DD_ENGAGEMENT="${DTRACK_DEFECTDOJO_ENGAGEMENT_ID:-}"
+# shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
+case "${DD_ENGAGEMENT}" in '$('*) DD_ENGAGEMENT="" ;; esac
+[[ "${DD_ENGAGEMENT}" =~ ^[0-9]*$ ]] || { echo "DTRACK_DEFECTDOJO_ENGAGEMENT_ID must be a number" >&2; exit 2; }
 
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 CURL_CONF="${WORK}/curl.conf"; ( umask 077; printf 'header = "X-Api-Key: %s"\n' "${DTRACK_API_KEY}" > "${CURL_CONF}" )
@@ -58,6 +67,7 @@ for f in "$@"; do
   [ "$(json "$f" 'd.get("bomFormat")')" = "CycloneDX" ] || { echo "dtrack-upload.sh: $f is not a CycloneDX JSON BOM" >&2; exit 2; }
   suffix="$(basename "$f")"; suffix="${suffix%.cdx.json}"; suffix="${suffix%.json}"; suffix="${suffix#sbom-}"
   name="${BASE}-${suffix}"
+  [[ "${name}" =~ ^[A-Za-z0-9._/+-]+$ ]] || { echo "dtrack-upload.sh: unexpected characters in project name from ${f}" >&2; exit 2; }
   comps="$(json "$f" 'len(d.get("components", []))')"
   echo "--> [DTRACK] ${f} (${comps} components) -> project ${name} ${VERSION}"
 
@@ -103,6 +113,24 @@ for f in "$@"; do
     summary="$(json "${WORK}/metrics.json" '"%s components, findings: critical %s, high %s, medium %s, low %s, unassigned %s" % (d.get("components"), d["critical"], d["high"], d["medium"], d["low"], d.get("unassigned"))')"
   fi
   echo "    processed: ${summary}"
+  if [ -n "${DD_ENGAGEMENT}" ]; then   # MCO-66: Dependency-Track pushes this version's findings to DefectDojo
+    if [ -z "${uuid}" ]; then echo "    DefectDojo link: no project UUID" >&2; FAILED=1
+    else
+      for prop in "defectdojo.engagementId|${DD_ENGAGEMENT}" "defectdojo.testTitle|Dependency-Track ${name} ${VERSION}"; do
+        printf '{"groupName":"integrations","propertyName":"%s","propertyValue":"%s","propertyType":"STRING"}' \
+          "${prop%%|*}" "${prop#*|}" > "${WORK}/prop.json"   # values checked above: no quotes possible
+        code="$(curl -sS -K "${CURL_CONF}" -o "${WORK}/prop-resp.json" -w '%{http_code}' -X PUT \
+          -H 'Content-Type: application/json' --data-binary "@${WORK}/prop.json" "${URL}/api/v1/project/${uuid}/property")" || code=000
+        case "${code}" in
+          201|200) ;;
+          409) ;;   # already set by an earlier upload of the same version
+          403) echo "    DefectDojo link refused (403): the service account needs PORTFOLIO_MANAGEMENT_CREATE" >&2; FAILED=1 ;;
+          *)   echo "    DefectDojo link: HTTP ${code} setting ${prop%%|*}" >&2; FAILED=1 ;;
+        esac
+      done
+      echo "    linked to DefectDojo engagement ${DD_ENGAGEMENT} (test \"Dependency-Track ${name} ${VERSION}\")"
+    fi
+  fi
   [ -n "${UI}" ] && [ -n "${uuid}" ] && echo "    ${UI}/projects/${uuid}"
 done
 [ "${FAILED}" -eq 0 ] || { echo "DTRACK UPLOAD FAILED for at least one SBOM" >&2; exit 1; }

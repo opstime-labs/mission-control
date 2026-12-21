@@ -56,5 +56,7 @@ native-scan/
 release-report/
 # defectdojo-push.sh summary (MCO-66), anchored so infra/defectdojo/ stays tracked
 /defectdojo/
+# sonar-export.sh output (MCO-66)
+/sonarqube/
 ci-artifacts/
 builder.env

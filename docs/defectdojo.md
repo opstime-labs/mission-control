@@ -29,6 +29,7 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 | `lint-scan/shellcheck-full.json` | ShellCheck Scan | ShellCheck (ci and infra scripts) |
 | `image-scan/digest-<platform>.json` | Trivy Scan | Trivy image linux/amd64, linux/arm64 |
 | `dast-reports/zap-baseline-report.xml` | ZAP Scan | ZAP baseline (SIL ingress) |
+| `sonarqube/sonarqube-api.json` (from the SonarQube API, section 5.1) | SonarQube Scan | SonarQube (open issues + hotspots) |
 
 * Image scans: only the **pushed digest** per platform (what ships), not the local candidate scan.
 * ShellCheck: our report is `json1`; the script sends its `comments` list, which is what the parser reads.
@@ -118,16 +119,70 @@ the four secrets. DefectDojo keys do not expire on their own.
 4. Mark a finding false positive (or accept its risk, with an expiry) in DefectDojo: the next
    reimport keeps that status.
 
-## 5. SonarQube and Dependency-Track
+## 5. SonarQube and Dependency-Track (pull)
 
-Planned next (second MCO-66 change):
+Two tools keep their own findings and are read, not re-scanned.
 
-* **Dependency-Track** pushes its findings into DefectDojo on its own schedule (Dependency-Track's
-  DefectDojo integration, still in 5.x): a CVE published after a release reaches DefectDojo without a rebuild.
-* **SonarQube**: DefectDojo's "SonarQube API Import" pull was **removed in DefectDojo 3.6**
-  (with Tool Configurations and API Scan Configurations; DefectDojo Pro replaces it with paid
-  Connectors). In open source the remaining way is a file: the pipeline reads issues and hotspots
-  from the SonarQube API and pushes them with the "SonarQube Scan" parser.
+| Source | Who moves the findings | When | DefectDojo test |
+|---|---|---|---|
+| SonarQube | the pipeline: `sonar-export.sh` reads the SonarQube API, `defectdojo-push.sh` pushes the file | every `main` run, in the push step | "SonarQube (open issues + hotspots)" in "CI <tool> main" |
+| Dependency-Track | Dependency-Track itself (its DefectDojo integration) | on its own schedule, default 15 minutes past each hour | "Dependency-Track <project> <version>" in "Dependency-Track (continuous)" |
+
+### 5.1 SonarQube: why the pipeline pulls
+
+DefectDojo's own SonarQube pull ("SonarQube API Import", with Tool Configurations and API Scan
+Configurations) was **removed in DefectDojo 3.6.0** (deprecated in 3.2; DefectDojo Pro replaces it
+with paid Connectors; open source: "import the tool's report as a file"). So the pull moved into the
+pipeline: [`sonar-export.sh`](../ci/scripts/traceability/sonar-export.sh) reads
+`/api/issues/search` (open issues: bugs, vulnerabilities, code smells) and `/api/hotspots/search`
+(hotspots to review) and writes `sonarqube/sonarqube-api.json`, which the "SonarQube Scan" parser
+reads. Open items only: something resolved or reviewed **in SonarQube** drops out and DefectDojo
+closes it on the next push, so SonarQube stays the place to triage Sonar's own findings.
+
+The export fixes up one thing for the parser: SonarQube's `messageFormattings` on a hotspot is a
+list of objects, and DefectDojo 3.6.100 answers HTTP 500 on it (checked), so it is dropped.
+
+**Read token.** The analysis token (`SONAR_TOKEN`) cannot do this: it only runs analysis (checked:
+403 on the hotspots API). Make a user that can only browse the project, and a token for it:
+
+1. SonarQube, Administration, Security, Users: create `defectdojo-reader` (local user, random password you do not keep).
+2. Project `mission-control-api`, Project Settings, Permissions: give `defectdojo-reader` **Browse** only.
+3. Administration, Security, Users, `defectdojo-reader`, Tokens: generate a user token (set an expiry).
+4. Store it as `SONAR_READ_TOKEN`: GitLab masked variable, GitHub secret, Azure secret variable,
+   Jenkins "Secret text" credential `sonar-read-token`. Without it the export is skipped and the
+   other reports are still pushed.
+
+### 5.2 Dependency-Track: it pushes on its own schedule
+
+Dependency-Track 5.x still has its DefectDojo integration: it sends each linked project's findings
+(Finding Packaging Format) to a DefectDojo engagement, and reimports on every cycle. This is what
+makes it useful: a CVE published after a release reaches DefectDojo without a rebuild.
+
+* One test per release and platform, titled "Dependency-Track <project> <version>", so releases do not
+  overwrite each other.
+* The link is two project properties per version (`defectdojo.engagementId`, `defectdojo.testTitle`).
+  Every release creates new project versions, so `dtrack-upload.sh` sets them itself when the plain
+  CI variable `DTRACK_DEFECTDOJO_ENGAGEMENT_ID` is set. That needs `PORTFOLIO_MANAGEMENT_CREATE`
+  on the CI service account (a wider grant than upload only: it can add data to any project).
+* The Dependency-Track container reaches DefectDojo as `defectdojo.homelab.local` through
+  `extra_hosts: host-gateway` in [`infra/dependency-track/compose.yml`](../infra/dependency-track/compose.yml)
+  (containers do not read the host's `/etc/hosts`). Schedule: `DTRACK_DEFECTDOJO_CRON` in its `.env`
+  (cron, default `15 * * * *`; upstream default is daily at 02:00).
+
+Setup, once both stacks run (restart Dependency-Track first to pick up the compose change:
+`cd infra/dependency-track && docker compose up -d`):
+
+```bash
+infra/dependency-track/link-defectdojo.sh   # prompts for both admin passwords
+```
+
+It creates the engagement "Dependency-Track (continuous)" and a DefectDojo user `dependency-track`
+(authorized on `mission-control` only) with its own key; stores that key as the encrypted secret
+`DEFECTDOJO_API_KEY` **inside Dependency-Track** (it never goes to CI); turns the integration on
+(URL, key secret, reimport); grants the CI service account `PORTFOLIO_MANAGEMENT_CREATE`; links every
+existing `mission-control` project version; and prints the engagement id. Set that id as the plain
+variable `DTRACK_DEFECTDOJO_ENGAGEMENT_ID` (GitLab variable, GitHub repository variable, Azure
+variable). Rotation: run the script again.
 
 ## 6. What was tested, and what was not
 
@@ -145,6 +200,20 @@ Tested (2026-12-21, in a disposable container, not the homelab):
   ShellCheck conversion, missing reports, a refused report, wrong key, unreachable server, bad input,
   key never printed.
 
+Tested (2026-12-21, second change, same disposable setup):
+* `sonar-export.sh` against SonarQube 26.12 (the pinned image) after a scanner run: open issues
+  exported and pushed; the analysis token was refused (403) on hotspots. On 26.12 the security-hotspot
+  rules of that scan came back as issues of type VULNERABILITY and the hotspots API returned none,
+  so the hotspot path was checked with a hand-made hotspot pushed to DefectDojo (accepted) and in the
+  offline test. `ci/tests/sonar-export-test.sh` (fake API): file shape, normalisation, paging, 401, bad input.
+* Dependency-Track 5.2.3 from `infra/dependency-track/compose.yml` with the cron set to every minute:
+  `link-defectdojo.sh` ran clean; a version uploaded before the link was linked by the script, one
+  uploaded after by `dtrack-upload.sh`; Dependency-Track created one DefectDojo test per version and
+  reimported them on the next cycles (no duplicates). `dtrack-upload-test.sh` covers the link (409, 403, no id).
+* **Not with findings**: the sandbox had no vulnerability data (NVD unreachable), so those tests had 0
+  findings. The Finding Packaging Format parser is DefectDojo's own; findings flowing through it are
+  not yet seen here.
+
 Not tested yet:
 * The pipeline steps themselves on any of the four tools (first run is on `main`), and the homelab stack.
 * The licence report (no NuGet restore here) and the arm64 image report: same parser and code path as the tested ones.
@@ -153,7 +222,9 @@ Not tested yet:
 
 * Not a gate, by design: the scanners gate; DefectDojo tracks.
 * Not pushed yet: native C reports (cppcheck, clang-tidy and gcc write text; DefectDojo's Cppcheck
-  parser needs SARIF), CodeQL (GitHub Security tab only), SonarQube and Dependency-Track (section 5).
+  parser needs SARIF) and CodeQL (GitHub Security tab only).
+* SonarQube: open issues and hotspots only, at most 10,000 of each (SonarQube's search limit), main
+  branch only (Community Build). Jenkins has no Dependency-Track step, so nothing to link there.
 * Open source DefectDojo: no per-product roles and no SSO. The CI key can also edit findings in
   its product (DefectDojo has no import-only grant in open source). Plain HTTP inside the homelab
   network, like Nexus and SonarQube.
