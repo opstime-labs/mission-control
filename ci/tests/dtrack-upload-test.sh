@@ -37,6 +37,14 @@ class H(BaseHTTPRequestHandler):
         if mode == "v4":
             return self.send(200, {"token": "tok-" + mode})
         self.send(200, {"token": "tok-" + mode, "projectUuid": "11111111-2222-3333-4444-555555555555"})
+    def do_PUT(self):
+        if not self.authed(): return
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode(errors="replace")
+        open(sys.argv[2] + "/props.txt", "a").write(self.path + " " + body + "\n")
+        mode = open(sys.argv[2] + "/mode").read().strip()
+        if mode == "prop403": return self.send(403, {})
+        if mode == "prop409": return self.send(409, {})
+        self.send(201, json.loads(body))
     def do_GET(self):
         if not self.authed(): return
         p = self.path
@@ -108,6 +116,22 @@ DTRACK_API_KEY='abc" -o /tmp/x' run "${AMD}" && fail "key with quotes must be re
 DTRACK_API_KEY='' run "${AMD}" && fail "missing key must be refused"
 "${S}/sbom/dtrack-upload.sh" 'bad name' v1 "${AMD}" >/dev/null 2>&1 && fail "project name with a space must be refused"
 pass "refused: SPDX input, key that could break the curl config, missing key, bad project name"
+
+# 7. DefectDojo link (MCO-66): with an engagement id, two project properties per version.
+echo v5 > "${WORK}/mode"; rm -f "${WORK}/props.txt"
+DTRACK_DEFECTDOJO_ENGAGEMENT_ID=3 run "${AMD}" || { cat "${WORK}/out.txt"; fail "link should pass"; }
+grep -q '/api/v1/project/11111111-2222-3333-4444-555555555555/property .*"propertyName":"defectdojo.engagementId","propertyValue":"3"' "${WORK}/props.txt" || fail "engagementId property"
+grep -q '"propertyName":"defectdojo.testTitle","propertyValue":"Dependency-Track sensor-gateway-linux-amd64 v1.2.3"' "${WORK}/props.txt" || fail "testTitle property"
+echo prop409 > "${WORK}/mode"
+DTRACK_DEFECTDOJO_ENGAGEMENT_ID=3 run "${AMD}" || fail "409 (already linked) should pass"
+echo prop403 > "${WORK}/mode"
+DTRACK_DEFECTDOJO_ENGAGEMENT_ID=3 run "${AMD}" && fail "403 on link must fail"
+grep -q "PORTFOLIO_MANAGEMENT_CREATE" "${WORK}/out.txt" || fail "403 hint"
+DTRACK_DEFECTDOJO_ENGAGEMENT_ID='3;x' run "${AMD}" && fail "non-numeric engagement id must be refused"
+rm -f "${WORK}/props.txt"; echo v5 > "${WORK}/mode"
+run "${AMD}" || fail "upload without engagement id"
+[ ! -f "${WORK}/props.txt" ] || fail "properties set without an engagement id"
+pass "DefectDojo link: engagementId + per-release testTitle set; 409 = already linked; 403 hint; no id = no link"
 
 # 7. Unreachable server -> exit 1.
 DTRACK_URL="http://127.0.0.1:1" run "${AMD}" && fail "unreachable server must fail"

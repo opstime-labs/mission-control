@@ -9,7 +9,7 @@
 # Arguments are report folders with the same names as evidence-bundle.sh (path defaults to name),
 # so CI tools that download artifacts elsewhere map them the same way, e.g.
 # secret-scan=ci-artifacts/secret-scan-report. Default: secret-scan iac-scan vuln-scan lint-scan
-# licence-scan image-scan dast-reports. A folder or file that is absent is listed as "not present",
+# licence-scan image-scan dast-reports sonarqube. A folder or file that is absent is listed as "not present",
 # not an error (the job was off or skipped).
 #
 # What goes where (DefectDojo built-in parsers):
@@ -22,6 +22,8 @@
 #                                        (json1 report; the comments list is what the parser reads)
 #   image-scan/digest-<platform>.json    Trivy Scan                  "Trivy image <platform>" (the pushed digest)
 #   dast-reports/zap-baseline-report.xml ZAP Scan                    "ZAP baseline (SIL ingress)"
+#   sonarqube/sonarqube-api.json         SonarQube Scan              "SonarQube (open issues + hotspots)"
+#                                        (written by sonar-export.sh from the SonarQube API, right before)
 #
 # Layout in DefectDojo (created on first push, auto_create_context):
 #   product type DEFECTDOJO_PRODUCT_TYPE (MissionControl) / product DEFECTDOJO_PRODUCT (mission-control)
@@ -70,7 +72,7 @@ CURL_CONF="${WORK}/curl.conf"; ( umask 077; printf 'header = "Authorization: Tok
 mkdir -p "$(dirname "${REPORT}")"
 
 if [ "$#" -eq 0 ]; then
-  set -- secret-scan iac-scan vuln-scan lint-scan licence-scan image-scan dast-reports
+  set -- secret-scan iac-scan vuln-scan lint-scan licence-scan image-scan dast-reports sonarqube
 fi
 declare -A DIR=()
 for arg in "$@"; do
@@ -93,6 +95,7 @@ want licence-scan licence-full.json        "Trivy Scan"                "Trivy li
 want lint-scan    hadolint-full.json       "Hadolint Dockerfile check" "hadolint (Dockerfiles)"
 want lint-scan    shellcheck-full.json     "ShellCheck Scan"           "ShellCheck (ci and infra scripts)"
 want dast-reports zap-baseline-report.xml  "ZAP Scan"                  "ZAP baseline (SIL ingress)"
+want sonarqube    sonarqube-api.json       "SonarQube Scan"            "SonarQube (open issues + hotspots)"
 if [ -n "${DIR[image-scan]:-}" ]; then   # one test per platform of the PUSHED digest (not the local candidate)
   found=no
   for f in "${DIR[image-scan]}"/digest-*.json; do

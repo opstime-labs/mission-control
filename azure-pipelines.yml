@@ -400,6 +400,7 @@ stages:
             continueOnError: true
             env:
               DTRACK_API_KEY: $(DTRACK_API_KEY)
+              DTRACK_DEFECTDOJO_ENGAGEMENT_ID: $(DTRACK_DEFECTDOJO_ENGAGEMENT_ID)   # MCO-66, optional (unset macro ignored)
               TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
 
   # =========================================================================
@@ -598,16 +599,21 @@ stages:
               case "${DEFECTDOJO_API_KEY:-}" in
                 ''|'$('*) mkdir -p defectdojo; echo "DEFECTDOJO_API_KEY not set: push skipped" | tee defectdojo/defectdojo-push.txt; exit 0 ;;   # unset macro stays literal
               esac
+              case "${SONAR_READ_TOKEN:-}" in   # SonarQube's open issues + hotspots, from its API
+                ''|'$('*) echo "SONAR_READ_TOKEN not set: SonarQube not exported" ;;
+                *) ci/scripts/traceability/sonar-export.sh || echo "##vso[task.logissue type=warning]SonarQube export failed; pushing the other reports" ;;
+              esac
               A=ci-artifacts
               ci/scripts/traceability/defectdojo-push.sh \
                 secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
                 lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
-                dast-reports=$A/dast-reports
+                dast-reports=$A/dast-reports sonarqube=sonarqube
             displayName: 'Push Findings to DefectDojo (non-blocking)'
             condition: succeededOrFailed()
             continueOnError: true
             env:
               DEFECTDOJO_API_KEY: $(DEFECTDOJO_API_KEY)
+              SONAR_READ_TOKEN: $(SONAR_READ_TOKEN)
               CI_TOOL: Azure DevOps
               RUN_ID: $(Build.BuildId)
               RUN_URL: $(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)

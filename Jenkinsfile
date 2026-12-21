@@ -486,6 +486,14 @@ pipeline {
                     try {
                         withCredentials([string(credentialsId: 'defectdojo-api-key', variable: 'DEFECTDOJO_API_KEY')]) {
                             withEnv(releaseReportEnv()) {
+                                // SonarQube's open issues + hotspots from its API, if the optional credential exists.
+                                try {
+                                    withCredentials([string(credentialsId: 'sonar-read-token', variable: 'SONAR_READ_TOKEN')]) {
+                                        sh 'ci/scripts/traceability/sonar-export.sh || echo "WARNING: SonarQube export failed; pushing the other reports"'
+                                    }
+                                } catch (org.jenkinsci.plugins.credentialsbinding.impl.CredentialNotFoundException e) {
+                                    echo "No Jenkins credential 'sonar-read-token': SonarQube not exported."
+                                }
                                 int rc = sh(returnStatus: true, script: 'ci/scripts/traceability/defectdojo-push.sh')
                                 if (rc != 0) { unstable('DefectDojo push failed (MCO-66); see defectdojo/defectdojo-push.txt.') }
                             }

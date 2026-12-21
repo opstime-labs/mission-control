@@ -472,6 +472,7 @@ jobs:
         continue-on-error: true
         env:
           DTRACK_API_KEY: ${{ secrets.DTRACK_API_KEY }}
+          DTRACK_DEFECTDOJO_ENGAGEMENT_ID: ${{ vars.DTRACK_DEFECTDOJO_ENGAGEMENT_ID }}   # MCO-66, optional
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
         run: ci/scripts/sbom/dtrack-upload.sh sensor-gateway "$TARGET_RELEASE_TAG" sbom/*.cdx.json
 
@@ -675,6 +676,7 @@ jobs:
         continue-on-error: true
         env:
           DEFECTDOJO_API_KEY: ${{ secrets.DEFECTDOJO_API_KEY }}
+          SONAR_READ_TOKEN: ${{ secrets.SONAR_READ_TOKEN }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
           BRANCH: ${{ needs.audit-gate.outputs.current_branch }}
           CI_TOOL: GitHub
@@ -682,18 +684,23 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GIT_COMMIT_FULL: ${{ github.sha }}
         run: |
+          if [ -n "${SONAR_READ_TOKEN:-}" ]; then   # SonarQube's open issues + hotspots, from its API
+            ci/scripts/traceability/sonar-export.sh || echo "::warning::SonarQube export failed; pushing the other reports"
+          fi
           A=ci-artifacts
           ci/scripts/traceability/defectdojo-push.sh \
             secret-scan=$A/secret-scan-report iac-scan=$A/iac-scan-report vuln-scan=$A/vuln-scan-report \
             lint-scan=$A/lint-scan-report licence-scan=$A/licence-scan-report image-scan=$A/image-scan-report \
-            dast-reports=$A/dast-reports
+            dast-reports=$A/dast-reports sonarqube=sonarqube
 
       - name: Publish DefectDojo Push Summary
         if: always() && env.HAS_DEFECTDOJO_KEY == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: defectdojo-push
-          path: defectdojo/
+          path: |
+            defectdojo/
+            sonarqube/
           if-no-files-found: ignore
           retention-days: 30
 
