@@ -32,6 +32,37 @@ All four share one mini PC, so only one runs on every change.
 | Evidence | `release-report.sh`, `evidence-bundle.sh` | Bundle not built, signed or stored |
 | Findings | `defectdojo-push.sh`, `dtrack-upload.sh` | Never blocks |
 
+## Security toolchain
+
+Which tool runs where, and whether it can stop a release.
+
+```mermaid
+flowchart TB
+    subgraph S1["1. Before build: blocks"]
+        direction LR
+        A1["gitleaks<br/>full Git history"] ~~~ A2["Trivy<br/>Dockerfiles, NuGet CVEs"] ~~~ A3["hadolint, ShellCheck<br/>Dockerfiles, scripts"]
+    end
+    subgraph S2["2. Build and test in a signed builder image: blocks"]
+        direction LR
+        B1["C#<br/>Roslyn, NuGetAudit, licences"] ~~~ B2["SonarQube<br/>quality gate"] ~~~ B3["C<br/>cppcheck, clang-tidy, gcc -fanalyzer,<br/>ASan/UBSan, Valgrind"]
+    end
+    subgraph S3["3. Release: blocks"]
+        direction LR
+        C1["Trivy<br/>pushed image, amd64 and arm64"] --> C2["cosign and Vault<br/>sign image and SBOM"] --> C3["Verify<br/>and tamper tests"] --> C4["Human<br/>approval"]
+    end
+    subgraph S4["4. Raspberry Pi"]
+        direction LR
+        D1["Blue/green deploy<br/>by digest"] --> D2["Health probe,<br/>rollback"] --> D3["OWASP ZAP<br/>reports only"]
+    end
+    subgraph S5["5. Findings: reports only"]
+        direction LR
+        E1["Dependency-Track<br/>new CVEs in released SBOMs"] -- "hourly" --> E2["DefectDojo<br/>deduplicate, triage"] -- "verified findings" --> E3["Jira"]
+    end
+    S1 --> S2 --> S3 --> S4 -- "scan reports and SBOMs" --> S5
+```
+
+One arrow stands for the reports that every stage sends to DefectDojo. Not shown: the pre-commit hook, which runs gitleaks, ShellCheck and hadolint on staged files, and CodeQL, which runs on GitHub-hosted runners and reports only. In Jenkins, nothing is signed or verified.
+
 ## What differs per tool
 
 | | GitLab CI | GitHub Actions | Azure DevOps | Jenkins |
