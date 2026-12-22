@@ -36,10 +36,12 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Stop browsers from guessing a response's type (ZAP rule 10021). First in the pipeline, so 404s get it too.
+// Security headers, first in the pipeline so 404s get them too. nosniff: browsers must not guess a response's
+// type (ZAP rule 10021). same-origin: other sites' pages cannot load our responses (ZAP rule 90004).
 app.Use((context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
     return next(context);
 });
 
