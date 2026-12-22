@@ -15,23 +15,26 @@ cd "${WORK}"
 track() { git add -A >/dev/null; }
 git init -q . && track
 
-ci/scripts/scan/lint-scan.sh >/dev/null 2>&1 && pass "repo passes" || fail "repo failed"
+if ci/scripts/scan/lint-scan.sh >/dev/null 2>&1; then pass "repo passes"
+else fail "repo failed"; fi
 for f in hadolint-full.txt hadolint-full.json shellcheck-full.txt shellcheck-full.json lint-gate.txt; do
   [ -f "lint-scan/${f}" ] || fail "report ${f} missing"
 done
-grep -q "DL3008" lint-scan/hadolint-full.txt && pass "full report shows the accepted DL3008" \
-  || fail "accepted rule hidden from the full report"
+if grep -q "DL3008" lint-scan/hadolint-full.txt; then pass "full report shows the accepted DL3008"
+else fail "accepted rule hidden from the full report"; fi
 
+# shellcheck disable=SC2016  # writes a script: the variables belong to that script, not to this one
 mkdir -p bad && printf '#!/usr/bin/env bash\nset -euo pipefail\nfor f in $(ls *.txt); do echo $f; done\n' > bad/loop.sh
 track
 if ci/scripts/scan/lint-scan.sh >/dev/null 2>&1; then fail "script with SC2045 passed"; fi
-grep -q "bad/loop.sh.*SC2045" lint-scan/lint-gate.txt && grep -q "RESULT: FAIL" lint-scan/lint-gate.txt \
-  && pass "ShellCheck warning fails the gate and names the file" || fail "gate report content"
+if grep -q "bad/loop.sh.*SC2045" lint-scan/lint-gate.txt \
+  && grep -q "RESULT: FAIL" lint-scan/lint-gate.txt; then pass "ShellCheck warning fails the gate and names the file"
+else fail "gate report content"; fi
 rm -rf bad
 
 mkdir -p bad && printf 'FROM alpine:3.22\nRUN cd /tmp && echo hi\n' > bad/Dockerfile   # DL3003 warning
 track
 if ci/scripts/scan/lint-scan.sh >/dev/null 2>&1; then fail "Dockerfile with DL3003 passed"; fi
-grep -q "bad/Dockerfile.*DL3003" lint-scan/lint-gate.txt && pass "hadolint warning fails the gate" \
-  || fail "hadolint gate content"
+if grep -q "bad/Dockerfile.*DL3003" lint-scan/lint-gate.txt; then pass "hadolint warning fails the gate"
+else fail "hadolint gate content"; fi
 echo "ALL CHECKS PASSED"

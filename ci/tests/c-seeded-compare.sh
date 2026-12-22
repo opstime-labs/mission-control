@@ -33,13 +33,15 @@ hit_static() {   # hit_static <file> <log>: a finding on a BUG line?
 CQ_HEAD=""; CQ_SEP=""
 if [ -n "${CODEQL:-}" ]; then
   SUITE="${CODEQL_SUITE:-security-extended}"
+  # shellcheck disable=SC2016  # writes a script: the variables belong to that script, not to this one
   printf '#!/bin/sh\nset -e\nfor f in *.c; do gcc -std=c11 -g -c "$f" -o "%s/cq-$f.o"; done\n' "${WORK}" > "${WORK}/cq-build.sh"
   chmod +x "${WORK}/cq-build.sh"
-  "${CODEQL}" database create "${WORK}/cqdb" --language=cpp --source-root="${SRC}" \
+  if ! { "${CODEQL}" database create "${WORK}/cqdb" --language=cpp --source-root="${SRC}" \
       --command="${WORK}/cq-build.sh" >/dev/null 2>&1 \
     && "${CODEQL}" database analyze "${WORK}/cqdb" "codeql/cpp-queries:codeql-suites/cpp-${SUITE}.qls" \
-      --format=sarif-latest --output="${WORK}/cq.sarif" >/dev/null 2>&1 \
-    || { echo "CodeQL run failed" >&2; exit 1; }
+      --format=sarif-latest --output="${WORK}/cq.sarif" >/dev/null 2>&1; }; then
+    echo "CodeQL run failed" >&2; exit 1
+  fi
   # SARIF -> "file:line: rule" lines, the same shape hit_static reads for the other tools.
   python3 -I -c 'import json,sys
 for r in json.load(open(sys.argv[1]))["runs"][0]["results"]:

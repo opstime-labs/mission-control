@@ -67,7 +67,8 @@ if VAULT_AUTH_PATH=jwt-gitlab VAULT_ID_TOKEN="$(mint "$(ok)")" "${S}/auth/vault-
 
 echo "--- what the CI token can do"
 TTL=$(VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} write -field=ttl auth/token/lookup token="${TOKEN}")
-[ "${TTL}" -le 300 ] && pass "token lives ${TTL}s (max 5 min)" || fail "token ttl ${TTL}"
+if [ "${TTL}" -le 300 ]; then pass "token lives ${TTL}s (max 5 min)"
+else fail "token ttl ${TTL}"; fi
 head -c 50000 /dev/urandom > "${WORK}/app.tar.gz"
 VAULT_TOKEN="${TOKEN}" "${S}/sign/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
 VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/sign/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
@@ -75,6 +76,8 @@ VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/sign/vault-export-pubkey.sh" "${WORK}/release
 pass "signature verifies with the SAME public key GitLab's signatures use"
 CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")
 code() { curl -sS "${CA_ARGS[@]}" -o /dev/null -w '%{http_code}' -H "X-Vault-Token: ${TOKEN}" "$@"; }
-[ "$(code "${VAULT_ADDR}/v1/transit/keys/release-blob")" = 403 ] && pass "CI token cannot read the key" || fail "CI token can read the key"
-[ "$(code -X POST "${VAULT_ADDR}/v1/transit/keys/release-blob/rotate")" = 403 ] && pass "CI token cannot rotate" || fail "CI token can rotate"
+if [ "$(code "${VAULT_ADDR}/v1/transit/keys/release-blob")" = 403 ]; then pass "CI token cannot read the key"
+else fail "CI token can read the key"; fi
+if [ "$(code -X POST "${VAULT_ADDR}/v1/transit/keys/release-blob/rotate")" = 403 ]; then pass "CI token cannot rotate"
+else fail "CI token can rotate"; fi
 echo "ALL CHECKS PASSED"

@@ -26,7 +26,9 @@
 #   JIRA_PROJECT_KEY      SEC                             Jira project that gets the findings
 #   JIRA_ISSUE_TYPE       Bug
 #   JIRA_LABELS           defectdojo,mission-control
-#   JIRA_MINIMUM_SEVERITY (empty)                         e.g. Medium: never file below it, even if verified
+#   JIRA_MINIMUM_SEVERITY Info                            Info files everything; e.g. Medium: never file below
+#                         it, even if verified. Never empty: DefectDojo 3.6.100 then answers HTTP 500
+#                         when it pushes a finding GROUP (it compares the text "S3" with the number 0)
 #   JIRA_CLOSE_TRANSITION / JIRA_OPEN_TRANSITION          transition ids; found from an existing issue in
 #                         the project when unset (create any issue in it first if it is empty)
 set -euo pipefail
@@ -36,10 +38,10 @@ export JIRA_URL="${JIRA_URL:-https://cp4learning.atlassian.net}"
 export JIRA_PROJECT_KEY="${JIRA_PROJECT_KEY:-SEC}"
 export JIRA_ISSUE_TYPE="${JIRA_ISSUE_TYPE:-Bug}"
 export JIRA_LABELS="${JIRA_LABELS:-defectdojo,mission-control}"
-export JIRA_MINIMUM_SEVERITY="${JIRA_MINIMUM_SEVERITY:-}"
+export JIRA_MINIMUM_SEVERITY="${JIRA_MINIMUM_SEVERITY:-Info}"
 export JIRA_CLOSE_TRANSITION="${JIRA_CLOSE_TRANSITION:-}" JIRA_OPEN_TRANSITION="${JIRA_OPEN_TRANSITION:-}"
 [[ "${JIRA_PROJECT_KEY}" =~ ^[A-Z][A-Z0-9_]{1,9}$ ]] || { echo "JIRA_PROJECT_KEY looks wrong: ${JIRA_PROJECT_KEY}" >&2; exit 2; }
-case "${JIRA_MINIMUM_SEVERITY}" in ''|Info|Low|Medium|High|Critical) ;; *) echo "JIRA_MINIMUM_SEVERITY: Info, Low, Medium, High or Critical" >&2; exit 2 ;; esac
+case "${JIRA_MINIMUM_SEVERITY}" in Info|Low|Medium|High|Critical) ;; *) echo "JIRA_MINIMUM_SEVERITY: Info, Low, Medium, High or Critical" >&2; exit 2 ;; esac
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 umask 077
 export WORK
@@ -108,9 +110,8 @@ def first(path, **q):
 
 ss = ddapi("GET", "/api/v2/system_settings/")["results"][0]
 ddapi("PATCH", f"/api/v2/system_settings/{ss['id']}/", {
-    "enable_jira": True, "enable_jira_web_hook": False, "jira_minimum_severity": E["JIRA_MINIMUM_SEVERITY"] or None})
-print("DefectDojo: Jira on, Jira web hook off (one way)"
-      + (f", minimum severity {E['JIRA_MINIMUM_SEVERITY']}" if E["JIRA_MINIMUM_SEVERITY"] else ""))
+    "enable_jira": True, "enable_jira_web_hook": False, "jira_minimum_severity": E["JIRA_MINIMUM_SEVERITY"]})
+print(f"DefectDojo: Jira on, Jira web hook off (one way), minimum severity {E['JIRA_MINIMUM_SEVERITY']}")
 
 name = "Jira Cloud"
 inst = {"configuration_name": name, "url": jira_url, "username": E["JIRA_USER"], "password": token,

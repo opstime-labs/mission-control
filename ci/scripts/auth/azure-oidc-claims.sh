@@ -21,6 +21,7 @@ probe() {  # probe <label> <url>
   echo "--- claims"; b64url_decode "$(printf '%s' "$tok" | cut -d. -f2)" | python3 -m json.tool
   unset tok resp
 }
+# shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
 case "${SERVICE_CONNECTION_ID:-}" in '$('*) SERVICE_CONNECTION_ID="";; esac   # ADO leaves undefined $(VAR) literal
 SEP='?'; case "$SYSTEM_OIDCREQUESTURI" in *\?*) SEP='&';; esac
 probe "no service connection" "${SYSTEM_OIDCREQUESTURI}${SEP}api-version=7.1-preview.1"

@@ -81,7 +81,9 @@ run "${AMD}" || { cat "${WORK}/out.txt"; fail "v5 upload should pass"; }
 grep -q "project sensor-gateway-linux-amd64 v1.2.3" "${WORK}/out.txt" || fail "project name/version"
 grep -q "critical 1, high 2" "${WORK}/out.txt" || fail "findings summary"
 grep -q "http://ui.test/projects/11111111-" "${WORK}/out.txt" || fail "UI link"
-grep -q 'name="autoCreate"' "${WORK}/last-upload.txt" && grep -q 'name="isLatest"' "${WORK}/last-upload.txt" || fail "form fields"
+for field in autoCreate isLatest; do
+  grep -q "name=\"${field}\"" "${WORK}/last-upload.txt" || fail "form field ${field}"
+done
 grep -q "odt_test_KEY123" "${WORK}/out.txt" && fail "API key printed in the log"
 pass "v5 upload: project per SBOM, waited for COMPLETED, findings + link logged, key not logged"
 

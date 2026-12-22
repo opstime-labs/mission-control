@@ -60,6 +60,7 @@ SIL_HOSTKEY_OPTS="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/workspace/
 SIL_TARGET="${DEPLOY_HOST_USER}@${DEPLOY_HOST_IP}"
 SIL_SSH_OPTS=(-i "$SIL_SECRETS/id_deploy" -o StrictHostKeyChecking=yes
               -o UserKnownHostsFile="$PWD/$SIL_KNOWN_HOSTS_REL" -o BatchMode=yes)
+# shellcheck disable=SC2029  # callers pass a finished command line; expanding it here is intended
 sil_ssh() { ssh "${SIL_SSH_OPTS[@]}" "$SIL_TARGET" "$@"; }
 sil_scp() { scp "${SIL_SSH_OPTS[@]}" "$1" "$SIL_TARGET:$2"; }
 sil_ansible() {

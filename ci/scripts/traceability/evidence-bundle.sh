@@ -41,6 +41,7 @@ set -euo pipefail
 ROOT="$PWD"
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
 abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$ROOT" "$1" ;; esac; }
+# shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
 unset_macro() { case "${1:-}" in '$('*) printf '' ;; *) printf '%s' "${1:-}" ;; esac; }   # Azure $(VAR) literal
 RAW_ARTIFACT_URL="$(unset_macro "${RAW_ARTIFACT_URL:-}")"
 REPORT_DIR="$(abs "${REPORT_DIR:-release-report}")"

@@ -18,7 +18,7 @@ must_refuse() {  # must_refuse <label> <tarball> <manifest> <expected_name>
 
 cp "${TARBALL}" "${WORK}/t.tar.gz"
 BYTE=$(od -An -tu1 -N1 "${TARBALL}" | tr -d ' ')
-printf "\\$(printf '%03o' $(( BYTE ^ 255 )))" | dd of="${WORK}/t.tar.gz" bs=1 seek=0 count=1 conv=notrunc 2>/dev/null
+printf '%b' "\\0$(printf '%03o' $(( BYTE ^ 255 )))" | dd of="${WORK}/t.tar.gz" bs=1 seek=0 count=1 conv=notrunc 2>/dev/null
 cmp -s "${TARBALL}" "${WORK}/t.tar.gz" && { echo "TAMPER TEST BROKEN: copy not modified" >&2; exit 2; }
 must_refuse "tarball modified" "${WORK}/t.tar.gz" "${MANIFEST}" "${NAME}"
 

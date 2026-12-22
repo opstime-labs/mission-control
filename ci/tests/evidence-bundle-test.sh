@@ -120,8 +120,10 @@ pass "index.html: run details, gates, report and gate-file links, missing rows, 
 [ -s release-report/evidence/index.html ] && [ -s release-report/evidence/reports/secret-scan/gitleaks-report.json ] \
   || fail "unzipped viewing copy missing"
 S_MD=release-report/evidence-summary.md
-grep -q '^| Build, unit tests, SonarQube SAST | PASSED |$' "$S_MD" && grep -q '^| lint-scan | missing: ' "$S_MD" \
-  && grep -q "^Bundle in Nexus: ${BASE}/sensor-gateway/gitlab-7/" "$S_MD" && ! grep -q '<' "$S_MD" || { cat "$S_MD"; fail "evidence-summary.md"; }
+if ! { grep -q '^| Build, unit tests, SonarQube SAST | PASSED |$' "$S_MD" && grep -q '^| lint-scan | missing: ' "$S_MD" \
+  && grep -q "^Bundle in Nexus: ${BASE}/sensor-gateway/gitlab-7/" "$S_MD" && ! grep -q '<' "$S_MD"; }; then
+  cat "$S_MD"; fail "evidence-summary.md"
+fi
 python3 -I - "${S}/lib/evidence_index.py" <<'PY' || fail "Markdown escaping"
 import runpy, sys
 md = runpy.run_path(sys.argv[1])["md"]
