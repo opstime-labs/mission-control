@@ -1,8 +1,6 @@
 # Systems Integration Laboratory (SIL) Operations & Deployment Runbook
-**Target Environment:** Mission-Critical Sensor Gateway & Naval C2 Subsystems  
+**Environment:** Personal homelab with a simulated sensor gateway. Not a real or certified system.  
 **Target Hardware Node:** Raspberry Pi 400 (Debian ARM64 | `10.0.0.163` / `sil-target.homelab.local`)  
-**Standard Governance:** Controlled Goods Program (CGP), IEEE 828 Configuration Management, EIA-649 Baselines  
-**Security Classification:** Controlled Defence Software / Unclassified Staging
 
 ---
 
@@ -12,7 +10,7 @@ This runbook defines the operational procedures for commissioning, deploying, ve
 * Hardware-in-the-Loop (HIL) character bus verification and thermal gating.
 * Blue/Green zero-downtime container slot cutovers over NGINX (Port `8085`).
 * Multi-tiered automated rollback and double-fault quarantine recovery ladders.
-* Configuration audit verification, evidence extraction, and Jira telemetry synchronization[cite: 10, 11].
+* Configuration audit verification, evidence extraction, and Jira telemetry synchronization.
 
 ---
 
@@ -61,7 +59,7 @@ flowchart TD
 
 
 ## 3. Host Commissioning & Day-0 Provisioning
-Follow these steps when provisioning a newly imaged embedded hardware node or re-establishing a certified configuration baseline[cite: 10, 11].
+Follow these steps when provisioning a newly imaged embedded hardware node or resetting it to a clean baseline.
 
 ### Step 1: Kernel Device Tree Overlay & Driver Activation
 Enable the physical Broadcom I2C bus and GPIO memory mapping within the bootloader firmware:
@@ -104,7 +102,7 @@ ansible-playbook -i ansible/inventory.ini ansible/provision_sil.yml \
   --ask-become-pass
 ```
 ## 4. Hardware-in-the-Loop (HIL) Pre-Flight Diagnostics
-Before any software container cutover is executed, the deployment pipeline runs five automated gating assertions.
+Before any software container cutover is executed, Ansible checks the device nodes, free disk space and CPU temperature. To run the same checks by hand, plus a memory check:
 ```bash
 # 1. Assert required hardware character device nodes exist
 test -e /dev/i2c-1 && test -e /dev/gpiomem && echo "[PASS] HIL character buses verified."
@@ -133,7 +131,7 @@ fi
 echo "[PASS] Thermal envelope nominal: ${TEMP_C}°C."
 ```
 ## 5. Controlled Blue/Green Deployment Workflow
-Deployments to the SIL target node are executed via containerized Ansible driven by Jenkins Pipeline-as-Code
+Deployments to the SIL target node are executed via containerized Ansible driven by the CI pipeline
 
 ```mermaid
 flowchart TD
@@ -198,11 +196,11 @@ flowchart TD
 
     subgraph Tier3 ["Tier 3: Autonomous Host Supervisor (Watchdog)"]
         direction TB
-        T3["Trigger: 3 consecutive socket probe drops (15s)<br>Action: Executes local recovery without Jenkins"]
+        T3["Trigger: 3 consecutive socket probe drops (15s)<br>Action: Executes local recovery without CI"]
     end
 ```
 ### Tier 1: Single-Slot Rollback Execution
-Invoked automatically by Jenkins Stage 7 or executed via CLI:
+Invoked automatically by the pipeline or executed via CLI:
 
 ```Bash
 ansible-playbook -i ansible/inventory.ini ansible/rollback.yml \
@@ -262,7 +260,7 @@ Run the automated sanitization script to restore the host network stack and rese
 sudo /opt/mission-control/bin/teardown-sil.sh
 ```
 
-### Step 3: Redeploy Certified Baseline
+### Step 3: Redeploy a Known-Good Release
 From your development workstation, trigger a clean deployment targeting the verified release baseline:
 ```Bash
 ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
@@ -275,7 +273,7 @@ curl -i [http://10.0.0.163:8085/health](http://10.0.0.163:8085/health)
 ```
 
 ## 8. Node Sanitization & Teardown Script Reference
-The standalone sanitization script (/opt/mission-control/bin/teardown-sil.sh) is maintained under configuration control and should be executed whenever preparing the testbed for formal testing:
+The standalone sanitization script (/opt/mission-control/bin/teardown-sil.sh) is maintained under configuration control and should be executed to reset the testbed:
 
 ```Bash
 # Execute full teardown and network reset
@@ -291,7 +289,7 @@ sudo /opt/mission-control/bin/teardown-sil.sh
 | **6** | Audit Listening Ports | Verifies that unprivileged ingress port `8085` is released and available on the host network stack. |
 
 ## 9. Verification & Validation (V&V) Checklist
-Execute this checklist prior to formal customer demonstration, release-readiness reviews (RRR), or sea-trial simulation events
+Run through this checklist before a demo or a release review.
 - [ ] **Physical Hardware Interfaces:** Confirm `/dev/i2c-1` and `/dev/gpiomem` are bound with permissions `0660` owned by groups `i2c` and `gpio`.
 - [ ] **Ingress Routing:** Confirm `curl -s http://10.0.0.163:8085/health` returns `Healthy` with status `200 OK`.
 - [ ] **Functional Telemetry:** Confirm `curl -s http://10.0.0.163:8085/weatherforecast` returns valid JSON telemetry containing sensor summaries (`Nominal`, `Active`, `Elevated`).
