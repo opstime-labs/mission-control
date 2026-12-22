@@ -2,12 +2,3 @@ vulnerabilities:
   - id: CVE-2026-136270
     expired_at: 2026-12-24
     statement: Upstream mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled awaiting libc6 2.39-0ubuntu8.13 rebuild; OUTPUT_CHARSET not exposed.
-misconfigurations:
-  - id: DS-0002
-    paths:
-      - infra/builder/Dockerfile
-    expired_at: 2027-06-30
-    statement: >-
-      CI build-agent image, not a runtime image. build-and-test.sh runs it as the CI user (MCO-73),
-      but the image still defaults to root until the next builder image adds a USER line.
-      The deployed image (./Dockerfile) runs as non-root $APP_UID.

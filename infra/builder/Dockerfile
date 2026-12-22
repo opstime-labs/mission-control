@@ -40,3 +40,7 @@ RUN dotnet tool install --tool-path /usr/local/bin dotnet-sonarscanner --version
 
 # Ensure both the shim and the .store directory are readable and executable by non-root users
 RUN chmod -R a+rx /usr/local/bin/dotnet-sonarscanner /usr/local/bin/.store
+
+# Non-root by default (Trivy DS-0002, MCO-73). APP_UID (1654, user "app") comes from the .NET base image.
+# build-and-test.sh passes --user with the CI user's own uid, so build output belongs to that user.
+USER $APP_UID
