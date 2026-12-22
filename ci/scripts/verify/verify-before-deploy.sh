@@ -13,6 +13,7 @@ set -euo pipefail
 S="$(cd "$(dirname "$0")/.." && pwd)"
 : "${COSIGN_PUBLIC_KEY_PATH:?}" "${RELEASE_BLOB_PUBLIC_KEY:?}"
 echo "=== VERIFY-BEFORE-DEPLOY ==="
+# shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
 case "${RAW_ARTIFACT_URL:-}" in '$('*) RAW_ARTIFACT_URL="";; esac   # Azure leaves an unset $(VAR) literal
 [ -n "${IMAGE_REF:-}" ] || { echo "No IMAGE_REF from the container stage: nothing verified, refusing to deploy" >&2; exit 1; }
 "$S/verify/verify-image.sh" "${IMAGE_REF}" "${COSIGN_PUBLIC_KEY_PATH}"

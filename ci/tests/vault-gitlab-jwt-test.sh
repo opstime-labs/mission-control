@@ -59,16 +59,20 @@ refused "token signed by a different key" "$(mint "$(claims ${PROJECT_ID} main '
 
 echo "--- what the CI token can do"
 TTL=$(VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} write -field=ttl auth/token/lookup token="${TOKEN}")
-[ "${TTL}" -le 300 ] && pass "token lives ${TTL}s (max 5 min)" || fail "token ttl ${TTL}"
+if [ "${TTL}" -le 300 ]; then pass "token lives ${TTL}s (max 5 min)"
+else fail "token ttl ${TTL}"; fi
 head -c 50000 /dev/urandom > "${WORK}/app.tar.gz"
 VAULT_TOKEN="${TOKEN}" "${S}/sign/vault-sign-blob.sh" "${WORK}/app.tar.gz" >/dev/null || fail "CI token cannot sign"; pass "CI token can sign"
 VAULT_TOKEN="${ADMIN_TOKEN}" "${S}/sign/vault-export-pubkey.sh" "${WORK}/release-blob.pub" >/dev/null
 "${S}/verify/verify-blob.sh" "${WORK}/app.tar.gz" "${WORK}/app.tar.gz.sig" "${WORK}/release-blob.pub" >/dev/null || fail "verify"; pass "signature verifies with exported public key"
 CA_ARGS=(); [ -n "${VAULT_CACERT:-}" ] && CA_ARGS=(--cacert "${VAULT_CACERT}")
 code() { curl -sS "${CA_ARGS[@]}" -o /dev/null -w '%{http_code}' -H "X-Vault-Token: ${TOKEN}" "$@"; }
-[ "$(code "${VAULT_ADDR}/v1/transit/keys/release-blob")" = 403 ] && pass "CI token cannot read the key" || fail "CI token cannot read the key"
-[ "$(code "${VAULT_ADDR}/v1/auth/token/lookup-self")" = 403 ] && pass "CI token has no default policy (cannot even look itself up)" || fail "CI token has no default policy (cannot even look itself up)"
-[ "$(code -X POST "${VAULT_ADDR}/v1/transit/keys/release-blob/rotate")" = 403 ] && pass "CI token cannot rotate" || fail "CI token cannot rotate"
+if [ "$(code "${VAULT_ADDR}/v1/transit/keys/release-blob")" = 403 ]; then pass "CI token cannot read the key"
+else fail "CI token cannot read the key"; fi
+if [ "$(code "${VAULT_ADDR}/v1/auth/token/lookup-self")" = 403 ]; then pass "CI token has no default policy (cannot even look itself up)"
+else fail "CI token has no default policy (cannot even look itself up)"; fi
+if [ "$(code -X POST "${VAULT_ADDR}/v1/transit/keys/release-blob/rotate")" = 403 ]; then pass "CI token cannot rotate"
+else fail "CI token cannot rotate"; fi
 
 echo "--- audit trail"
 VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} audit list | grep "^file/" >/dev/null || fail "no audit device"; pass "file audit device enabled"

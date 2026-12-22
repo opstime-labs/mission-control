@@ -26,6 +26,6 @@ else pass "new Dockerfile running as root is refused"; fi
 for f in iac-full.json iac-full.txt iac-full.html iac-gate.txt; do
   [ -s "iac-scan/${f}" ] || fail "report ${f} missing"
 done
-grep -q "DS-0002" iac-scan/iac-full.txt && grep -q "bad/Dockerfile" iac-scan/iac-gate.txt \
-  && pass "reports written; gate report names the failing file" || fail "report content"
+if grep -q "DS-0002" iac-scan/iac-full.txt && grep -q "bad/Dockerfile" iac-scan/iac-gate.txt; then pass "reports written; gate report names the failing file"
+else fail "report content"; fi
 echo "ALL CHECKS PASSED"

@@ -28,29 +28,42 @@ VULN="${HOST}:${PORT}/mc/vuln@$(crane digest --insecure "${HOST}:${PORT}/mc/vuln
 
 cd "${WORK}"
 export TRIVY_USERNAME=ci TRIVY_PASSWORD=testpass TRIVY_INSECURE=true
-"${SCAN}" "${HOST}:${PORT}/mc/ok:cand" 2>/dev/null && fail "tag accepted" || pass "tag refused"
-"${SCAN}" "${OK}" >/dev/null 2>&1 && pass "clean image passes on amd64 + arm64" || fail "clean image"
+if "${SCAN}" "${HOST}:${PORT}/mc/ok:cand" 2>/dev/null; then fail "tag accepted"
+else pass "tag refused"; fi
+if "${SCAN}" "${OK}" >/dev/null 2>&1; then pass "clean image passes on amd64 + arm64"
+else fail "clean image"; fi
 for p in linux-amd64 linux-arm64; do   # MCO-64: every report, for every platform
   for f in "digest-${p}.json" "digest-${p}.txt" "digest-${p}.html" "digest-${p}.sarif" "digest-${p}-gate.txt"; do
     [ -s "image-scan/${f}" ] || fail "report missing: image-scan/${f}"
   done
 done
 pass "clean image: json/txt/html/sarif/gate reports for amd64 + arm64"
-grep -q '"version": "2.1.0"' image-scan/digest-linux-amd64.sarif && pass "SARIF 2.1.0" || fail "SARIF version"
-[ "$(stat -c %u image-scan/digest-linux-amd64.html)" = "$(id -u)" ] && pass "reports owned by the CI user" || fail "report owner"
+if grep -q '"version": "2.1.0"' image-scan/digest-linux-amd64.sarif; then pass "SARIF 2.1.0"
+else fail "SARIF version"; fi
+if [ "$(stat -c %u image-scan/digest-linux-amd64.html)" = "$(id -u)" ]; then pass "reports owned by the CI user"
+else fail "report owner"; fi
 rm -rf image-scan
-"${SCAN}" "${VULN}" linux/amd64 linux/arm64 >/dev/null 2>&1 && fail "vulnerable image passed" || pass "vulnerable image refused"
-[ -s image-scan/digest-linux-amd64.json ] && [ -s image-scan/digest-linux-arm64.json ] \
-  && pass "both platforms reported although the first failed" || fail "second platform not reported"
-grep -q "CVE-" image-scan/digest-linux-arm64-gate.txt && pass "gate report names the HIGH/CRITICAL findings" || fail "gate report"
-grep -q '"ruleId": "CVE-' image-scan/digest-linux-arm64.sarif && pass "SARIF has CVE results" || fail "SARIF results"
+if "${SCAN}" "${VULN}" linux/amd64 linux/arm64 >/dev/null 2>&1; then fail "vulnerable image passed"
+else pass "vulnerable image refused"; fi
+if [ -s image-scan/digest-linux-amd64.json ] && [ -s image-scan/digest-linux-arm64.json ]; then pass "both platforms reported although the first failed"
+else fail "second platform not reported"; fi
+if grep -q "CVE-" image-scan/digest-linux-arm64-gate.txt; then pass "gate report names the HIGH/CRITICAL findings"
+else fail "gate report"; fi
+if grep -q '"ruleId": "CVE-' image-scan/digest-linux-arm64.sarif; then pass "SARIF has CVE results"
+else fail "SARIF results"; fi
 CVE="$(grep -o 'CVE-[0-9]*-[0-9]*' image-scan/digest-linux-arm64-gate.txt | sort -u)"
 { echo "vulnerabilities:"; for c in ${CVE}; do printf '  - id: %s\n    statement: test\n' "$c"; done; } > .trivyignore.yaml
-"${SCAN}" "${VULN}" linux/arm64 >/dev/null 2>&1 && pass "accepting the CVEs passes the gate" || fail "ignore file not applied"
-grep -q "${CVE%%$'\n'*}" image-scan/digest-linux-arm64.json && pass "full JSON still shows accepted CVEs" || fail "accepted CVE hidden in full report"
-grep -q "${CVE%%$'\n'*}" image-scan/digest-linux-arm64.sarif && fail "accepted CVE in SARIF" || pass "accepted CVEs left out of SARIF"
+if "${SCAN}" "${VULN}" linux/arm64 >/dev/null 2>&1; then pass "accepting the CVEs passes the gate"
+else fail "ignore file not applied"; fi
+if grep -q "${CVE%%$'\n'*}" image-scan/digest-linux-arm64.json; then pass "full JSON still shows accepted CVEs"
+else fail "accepted CVE hidden in full report"; fi
+if grep -q "${CVE%%$'\n'*}" image-scan/digest-linux-arm64.sarif; then fail "accepted CVE in SARIF"
+else pass "accepted CVEs left out of SARIF"; fi
 rm -f .trivyignore.yaml
-"${SCAN}" "${OK}" linux/mips64 >/dev/null 2>&1 && fail "missing platform passed" || pass "missing platform refused"
-TRIVY_PASSWORD=wrong "${SCAN}" "${OK}" linux/amd64 >/dev/null 2>&1 && fail "wrong password passed" || pass "wrong password refused"
-TRIVY_INSECURE=false "${SCAN}" "${OK}" linux/amd64 >/dev/null 2>&1 && fail "HTTP without insecure passed" || pass "HTTP needs TRIVY_INSECURE"
+if "${SCAN}" "${OK}" linux/mips64 >/dev/null 2>&1; then fail "missing platform passed"
+else pass "missing platform refused"; fi
+if TRIVY_PASSWORD=wrong "${SCAN}" "${OK}" linux/amd64 >/dev/null 2>&1; then fail "wrong password passed"
+else pass "wrong password refused"; fi
+if TRIVY_INSECURE=false "${SCAN}" "${OK}" linux/amd64 >/dev/null 2>&1; then fail "HTTP without insecure passed"
+else pass "HTTP needs TRIVY_INSECURE"; fi
 echo "ALL CHECKS PASSED"

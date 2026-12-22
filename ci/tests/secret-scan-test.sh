@@ -22,20 +22,20 @@ git config core.hooksPath .githooks
 git add -A; git commit -q --no-verify -m "MCO-0: test copies of files under test" || true
 export REPORT_DIR="${WORK}/report"
 
-ci/scripts/scan/secret-scan.sh >/dev/null 2>&1 && pass "history with only baselined findings passes" \
-  || fail "baselined history failed"
-GITLEAKS_BASELINE=/dev/null/none ci/scripts/scan/secret-scan.sh >/dev/null 2>&1 \
-  && fail "missing baseline accepted" || pass "missing baseline refused"
+if ci/scripts/scan/secret-scan.sh >/dev/null 2>&1; then pass "history with only baselined findings passes"
+else fail "baselined history failed"; fi
+if GITLEAKS_BASELINE=/dev/null/none ci/scripts/scan/secret-scan.sh >/dev/null 2>&1; then fail "missing baseline accepted"
+else pass "missing baseline refused"; fi
 
 FAKE="ghp_$(head -c 400 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 36)"
 printf 'token = "%s"\n' "${FAKE}" > leak.txt
 git add leak.txt
-git commit -q -m "MCO-0: commit a fake token here" >/dev/null 2>&1 \
-  && fail "pre-commit hook let a token through" || pass "pre-commit hook blocks a staged token"
+if git commit -q -m "MCO-0: commit a fake token here" >/dev/null 2>&1; then fail "pre-commit hook let a token through"
+else pass "pre-commit hook blocks a staged token"; fi
 
 git commit -q --no-verify -m "MCO-0: bypass the hook with --no-verify"
-ci/scripts/scan/secret-scan.sh >/dev/null 2>&1 && fail "CI scan missed a --no-verify commit" \
-  || pass "CI scan catches a commit that bypassed the hook"
-grep -q "${FAKE}" "${REPORT_DIR}/gitleaks-report.json" && fail "secret value in report" \
-  || pass "report is redacted"
+if ci/scripts/scan/secret-scan.sh >/dev/null 2>&1; then fail "CI scan missed a --no-verify commit"
+else pass "CI scan catches a commit that bypassed the hook"; fi
+if grep -q "${FAKE}" "${REPORT_DIR}/gitleaks-report.json"; then fail "secret value in report"
+else pass "report is redacted"; fi
 echo "ALL CHECKS PASSED"

@@ -34,6 +34,20 @@ hadolint has no expiry field, so this accept does not expire on its own (unlike 
   array element that is one argument (annotated).
 * `dotnet format`: one wrong indent in `tests/MissionControl.Tests/UnitTest1.cs`.
 
+## Clearing the ShellCheck notes (2026-12-22)
+
+60 findings below the gate (info), none a live bug. All cleared, so the full report is empty:
+
+| Rule | Count | Verdict | Done |
+|---|---|---|---|
+| SC2015 `A && B \|\| C` | 49 | Safe today, only because `pass` just echoes and `fail` exits | Rewritten as `if / else` |
+| SC2016 `$` in single quotes | 7 | Intended: Azure's literal `$(`, and scripts written by the tests | `disable` on that line, with the reason |
+| SC2059 variable in a printf format | 3 | Safe (one octal byte) | `printf '%b'`; same output for all 256 bytes |
+| SC2029 ssh expands on the client | 1 | Intended: callers pass a finished command | `disable` on that line, with the reason |
+
+Accept a ShellCheck finding in the script, not in DefectDojo: DefectDojo identifies it by rule, file and
+**line**, so a false-positive mark is lost when the code above it moves.
+
 ## Why `dotnet format analyzers` is not run
 
 The build already fails on every analyzer warning (`TreatWarningsAsErrors`,

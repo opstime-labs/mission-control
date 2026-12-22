@@ -18,6 +18,7 @@ git add -A; git commit -q --no-verify -m "MCO-0: test copy of the hook" || true
 commit() { git commit -q -m "MCO-0: $1 test commit" > "${WORK}/out.txt" 2>&1; }
 
 mkdir -p t
+# shellcheck disable=SC2016  # writes a script: the variables belong to that script, not to this one
 printf '#!/usr/bin/env bash\nset -euo pipefail\nname="${1:-x}"\necho "hello ${name}"\n' > t/good.sh
 git add t/good.sh
 commit "clean script" || { cat "${WORK}/out.txt"; fail "clean script blocked"; }
@@ -31,6 +32,7 @@ grep -q "ShellCheck FINDINGS" "${WORK}/out.txt" || fail "no reject message"
 git reset -q t/bad.sh; rm t/bad.sh
 pass "cd without || exit (SC2164, warning): commit rejected, finding shown"
 
+# shellcheck disable=SC2016  # writes a script: the variables belong to that script, not to this one
 printf '#!/usr/bin/env bash\nx=`date`\necho "$x" $1\n' > t/style.sh   # SC2006 (style) + SC2086 (info): below the gate
 git add t/style.sh
 commit "style only" || { cat "${WORK}/out.txt"; fail "style-level finding blocked (CI gate is warning)"; }
