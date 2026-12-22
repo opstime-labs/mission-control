@@ -36,6 +36,13 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
+// Stop browsers from guessing a response's type (ZAP rule 10021). First in the pipeline, so 404s get it too.
+app.Use((context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return next(context);
+});
+
 // Restrict Swagger to Development environments
 if (app.Environment.IsDevelopment())
 {
