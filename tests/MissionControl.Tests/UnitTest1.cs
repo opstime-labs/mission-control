@@ -93,11 +93,13 @@ public class MissionControlApiTests : IClassFixture<WebApplicationFactory<Progra
     [InlineData("/weatherforecast")]
     [InlineData("/api/sensors/health")]
     [InlineData("/no-such-path")]
-    public async Task EveryResponseForbidsContentTypeSniffing(string path)
+    public async Task EveryResponseHasSecurityHeaders(string path)
     {
         var response = await _client.GetAsync(new Uri(path, UriKind.Relative));
 
-        Assert.True(response.Headers.TryGetValues("X-Content-Type-Options", out var values));
-        Assert.Equal("nosniff", Assert.Single(values));
+        Assert.True(response.Headers.TryGetValues("X-Content-Type-Options", out var contentTypeOptions));
+        Assert.Equal("nosniff", Assert.Single(contentTypeOptions));
+        Assert.True(response.Headers.TryGetValues("Cross-Origin-Resource-Policy", out var resourcePolicy));
+        Assert.Equal("same-origin", Assert.Single(resourcePolicy));
     }
 }
