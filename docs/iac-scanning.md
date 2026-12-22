@@ -22,7 +22,7 @@ Do not claim Compose or Ansible misconfiguration coverage. Closing that gap need
 
 | ID | Severity | File | Decision |
 |---|---|---|---|
-| DS-0002 (no non-root `USER`) | HIGH | `infra/builder/Dockerfile` | **Accepted** in `.trivyignore.yaml` (expires 2027-06-30). CI build-agent image, not a runtime image. Since MCO-73 `build-and-test.sh` runs it as the CI user, but the image still defaults to root. Next step: a non-root `USER` in the next builder image, then remove this exception. |
+| DS-0002 (no non-root `USER`) | HIGH | `infra/builder/Dockerfile` | **Fixed** (MCO-73), after being accepted at first. `build-and-test.sh` runs the build as the CI user, and the image defaults to the non-root `$APP_UID` from r6 on. |
 | DS-0026 (no `HEALTHCHECK`) | LOW | `Dockerfile` | Below the gate. The runtime image is chiseled (no shell or curl), so an in-image `HEALTHCHECK` command cannot run; health is probed from outside (Ansible blue-green probe, `verify_and_recover`). |
 | DS-0026 (no `HEALTHCHECK`) | LOW | `infra/builder/Dockerfile` | Below the gate. Short-lived build container, not a service. |
 
@@ -53,5 +53,5 @@ The log line `ERROR [misconfig] Falling back to embedded checks` is expected: wi
 the same result, and the container runs with `--network none`, a read-only workspace and the CI user.
 An accepted finding needs a `statement` and an `expired_at` date, so exceptions are reviewed again.
 
-Test: `ci/tests/iac-scan-test.sh` (repo passes; removing the ignore entry fails; a new Dockerfile
-without a non-root `USER` fails).
+Test: `ci/tests/iac-scan-test.sh` (repo passes with no accepted finding; a new Dockerfile
+without a non-root `USER` fails; accepting it passes, and the full report still shows it).
