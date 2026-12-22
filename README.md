@@ -10,6 +10,8 @@ A small C#/.NET service with a native C library, delivered to a Raspberry Pi thr
 * **Approach:** the scan gates block the pipeline, the image is scanned and signed by digest, and signatures are checked again right before deploy.
 * **Outcome:** the device runs the exact image that passed the gates, and each release leaves a signed evidence bundle.
 
+**Short on time?** Read the [one-page summary (PDF)](docs/one-page.pdf).
+
 ## Review it in 5 minutes
 
 1. Read the [security controls](#security-controls) table below.
