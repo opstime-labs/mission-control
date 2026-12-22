@@ -441,11 +441,13 @@ pipeline {
                         usernamePassword(credentialsId: 'jira-cloud-creds', usernameVariable: 'JIRA_USER', passwordVariable: 'JIRA_TOKEN')
                     ]) {
                         withEnv(["HOST_WORKSPACE=${hostWorkspace}", "HEALTH_URL=${env.HEALTH_CHECK_URL}", "JIRA_ISSUE=${env.JIRA_ID}"]) {
-                            // 0 healthy, 2 rolled back (degraded), 1 double fault (node locked in 503)
+                            // 0 healthy, 2 rolled back (degraded), 3 DAST failed (deploy healthy), 1 double fault (node locked in 503)
                             int rc = sh(returnStatus: true, script: 'ci/scripts/deploy/verify-and-recover.sh   # all logic shared by every CI tool')
                             env.RESULT_HEALTH = (rc == 0) ? 'success' : ((rc == 2) ? 'degraded' : 'failure')
                             if (rc == 2) {
                                 unstable('Rolled back: SIL node is running DEGRADED on the previous baseline.')
+                            } else if (rc == 3) {
+                                error('DAST failed: ZAP reached no endpoint, did not run, or ZAP_POLICY=enforce found alerts. The deploy itself is healthy.')
                             } else if (rc != 0) {
                                 error('CRITICAL DOUBLE FAULT: both slots failed; SIL node locked in 503 fail-safe mode.')
                             }

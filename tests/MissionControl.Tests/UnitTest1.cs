@@ -86,4 +86,18 @@ public class MissionControlApiTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal(42.5, root.GetProperty("temperatureC").GetDouble(), precision: 1);
         Assert.Equal(3.3, root.GetProperty("busVoltageV").GetDouble(), precision: 1);
     }
+
+    [Theory]
+    [InlineData("/health")]
+    [InlineData("/healthz")]
+    [InlineData("/weatherforecast")]
+    [InlineData("/api/sensors/health")]
+    [InlineData("/no-such-path")]
+    public async Task EveryResponseForbidsContentTypeSniffing(string path)
+    {
+        var response = await _client.GetAsync(new Uri(path, UriKind.Relative));
+
+        Assert.True(response.Headers.TryGetValues("X-Content-Type-Options", out var values));
+        Assert.Equal("nosniff", Assert.Single(values));
+    }
 }

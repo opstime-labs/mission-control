@@ -55,7 +55,7 @@ flowchart TB
 | Image scan | Trivy, on the pushed digest, amd64 and arm64 | Blocks on HIGH/CRITICAL | Done | [CVEs](docs/vulnerability-scanning.md) |
 | SBOM | CycloneDX, signed onto the digest | Blocks deploy if missing | Done | [SBOM](docs/sbom.md) |
 | Signing and provenance | cosign, Vault transit, OIDC login | Blocks deploy if verification fails | Done | [signing](docs/signing.md), [keys](docs/signing-and-keys.md) |
-| DAST | OWASP ZAP baseline | Reports only | Done | [pipelines](docs/pipelines.md) |
+| DAST | OWASP ZAP API scan | Findings report only; fails if ZAP reaches no endpoint | Done | [pipelines](docs/pipelines.md#dast) |
 | Findings triage | DefectDojo, Dependency-Track, Jira | Reports only | Done | [DefectDojo](docs/defectdojo.md), [Dependency-Track](docs/dependency-track.md) |
 | Fuzzing the C library | not chosen | None | Planned | |
 
