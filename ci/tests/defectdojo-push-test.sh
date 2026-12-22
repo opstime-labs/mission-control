@@ -176,10 +176,20 @@ pass "C reports -> SARIF: findings only, repo paths, tool's own level, CWE tags;
 # 4. Summary file and log: stats, missing licence report, link; key never written.
 grep -q "test 101: 1 active (new test)" "${WORK}/out.txt" || fail "new-test stats line"
 grep -q "test 102: 2 active (new 1, closed 2" "${WORK}/out.txt" || fail "delta stats line"
-grep -q "licence-scan/licence-full.json" "${R}/defectdojo/defectdojo-push.txt" || fail "missing report not listed"
+grep -q "licence-scan/licence-findings.json" "${R}/defectdojo/defectdojo-push.txt" || fail "missing report not listed"
 grep -q "/product/7/finding/open" "${R}/defectdojo/defectdojo-push.txt" || fail "product link"
 grep -rq "${DEFECTDOJO_API_KEY}" "${WORK}/out.txt" "${R}/defectdojo/" && fail "API key printed"
 pass "summary: per-test stats, missing reports listed, product link; key not in log or summary"
+
+# 4b. Licences: the filtered findings file is pushed, never the full inventory (MCO-70).
+#     (The fake server keeps the 13 uploads of run 1.)
+mkdir -p "${A}/licence-scan-report"
+echo '{"Results":[{"Target":"full"}]}' > "${A}/licence-scan-report/licence-full.json"
+echo '{"Results":[{"Target":"filtered"}]}' > "${A}/licence-scan-report/licence-findings.json"
+run licence-scan="${A}/licence-scan-report" || fail "licence push should pass"
+[ "$(calls '[(x["test_title"], x["file_name"], "filtered" in x["file_body"]) for x in c[13:]]')" = "[('Trivy licences (NuGet)', 'licence-findings.json', True)]" ] || fail "licence report pushed"
+rm -r "${A}/licence-scan-report"
+pass "licences: only the filtered findings file is pushed"
 
 # 5. One refused report -> exit 1, the others still pushed.
 echo refuse-zap > "${WORK}/mode"; rm -f "${WORK}/calls.json"

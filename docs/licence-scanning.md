@@ -40,11 +40,27 @@ exception with an expiry.
 
 | File | Content |
 |---|---|
-| `licence-full.json` | Trivy output: every package with its licences |
+| `licence-full.json` | Trivy output, unfiltered: every package with its licences. The gate reads this |
+| `licence-findings.json` | Trivy output filtered by `ci/trivy-licence.yaml`. DefectDojo gets this (section 4.1) |
 | `licence-report.txt` | One line per package: licence, source (nuspec or exception), status, lock file |
 | `licence-gate.txt` | FAIL lines, warnings, and `RESULT=PASS` (or `FAIL`) with package and failure counts |
 
+### 4.1 What DefectDojo gets (MCO-70)
+
+Sending `licence-full.json` filled DefectDojo with 78 Low findings, one per MIT or Apache-2.0 package.
+A second Trivy run with `ci/trivy-licence.yaml` now writes the DefectDojo report: HIGH and CRITICAL only,
+`tests/` skipped, common permissive licences ignored. For the current packages it has 0 findings.
+
+* **The gate is unchanged.** It still reads the full scan, `tests/` included, against the allow list.
+* **The file is not `trivy.yaml` in the repo root** on purpose: Trivy loads that name by itself in every
+  scan. Checked: with it in the root, the IaC scan dropped its LOW findings.
+* The key for the list is `license.ignored`. `license.ignored-licenses` is accepted without a warning and
+  does nothing (checked with Trivy 0.77.0).
+
 ## 5. Limits (say these plainly)
+
+* DefectDojo does not show licences below HIGH (MPL and EPL are MEDIUM), UNKNOWN ones, or `tests/`. The
+  gate still fails the build on any of them outside the allow list, so they show up in `licence-gate.txt`.
 
 * Licence data is what the package author declared in the `.nuspec`. Nobody checks that the code
   inside matches it. This is a policy gate, not legal review.
@@ -57,6 +73,8 @@ exception with an expiry.
 ## 6. Test
 
 `NUGET_PACKAGES_SRC=<restored packages> ci/tests/licence-scan-test.sh` on a copy of the repo:
-no packages folder is refused; the repo passes with all three reports and the exception shown;
+no packages folder is refused; the repo passes with all reports and the exception shown; the DefectDojo
+report is empty for permissive licences, has one HIGH finding for a planted GPL package, and none for
+the same package under `tests/` (where the gate still fails);
 the exception expired, or removed, fails (`UNKNOWN`); planted packages: `GPL-3.0-only` fails,
 `MIT OR GPL-3.0-only` passes, `MIT AND LGPL-2.1-only` fails; no lock files fails.

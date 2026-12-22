@@ -1,0 +1,30 @@
+# Trivy settings for the licence findings sent to DefectDojo (MCO-70): HIGH/CRITICAL only, no test
+# project, permissive licences ignored. Passed with --config by ci/scripts/scan/licence-scan.sh.
+#
+# Do NOT move this to trivy.yaml in the repo root: Trivy loads that file by itself in EVERY scan
+# started there, and the IaC and dependency reports would lose their MEDIUM/LOW findings and tests/.
+#
+# It does not decide what may ship. That is the allow list in ci/licence-policy.json, checked by
+# licence_gate.py on the full, unfiltered scan (every package, tests/ included).
+scan:
+  scanners:
+    - license
+  skip-dirs:
+    - tests
+    - .nuget_packages   # restored packages; only our own lock files are scanned
+
+# Trivy's licence classes: CRITICAL = forbidden (AGPL, CC-BY-NC), HIGH = restricted (GPL, LGPL),
+# MEDIUM = reciprocal (MPL, EPL), LOW = permissive, UNKNOWN = not classified.
+severity:
+  - HIGH
+  - CRITICAL
+
+license:
+  # The key is "ignored". Trivy accepts "ignored-licenses" without a warning and ignores nothing.
+  ignored:
+    - MIT
+    - Apache-2.0
+    - BSD-2-Clause
+    - BSD-3-Clause
+    - ISC
+    - Unlicense
