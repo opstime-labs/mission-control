@@ -92,7 +92,7 @@ jwt = call("POST", "/api/v1/user/login", form={"username": "admin", "password": 
 key = open(work + "/dd-key").read().strip()
 secret = "DEFECTDOJO_API_KEY"
 if call("POST", "/api/v2/secrets", {"name": secret, "value": key, "description": "DefectDojo key of user dependency-track (MCO-66)"}, jwt, ok=(409,)) is None:
-    call("PUT", f"/api/v2/secrets/{secret}", {"value": key}, jwt)   # exists: rotate
+    call("PATCH", f"/api/v2/secrets/{secret}", {"value": key}, jwt)   # exists: rotate (PATCH; PUT is 405)
 call("POST", "/api/v1/configProperty/aggregate", [
     {"groupName": "integrations", "propertyName": "defectdojo.enabled", "propertyValue": "true"},
     {"groupName": "integrations", "propertyName": "defectdojo.url", "propertyValue": dd_for_dt},
