@@ -18,7 +18,7 @@ Real failures from building this lab, with the root cause and the fix.
 | :--- | :--- | :--- |
 | `NU1004: The packages lock file is inconsistent` | A new test package changed the dependency graph without a lock file update | Update the lock file locally and commit it; CI only restores in locked mode |
 | `dotnet-sonarscanner: command not found` | The tool was installed under root's home, and the job ran with another `HOME` | Installed it in `/usr/local/bin` in the builder image |
-| SonarScanner: `Permission denied` | Tools installed as root weren't executable for other users | The build script makes the tool store readable and executable for all |
+| SonarScanner: `Permission denied` | Tools installed as root weren't executable for other users | The builder image makes the tool store readable and executable for all |
 
 ## CI runners
 
@@ -26,7 +26,7 @@ Real failures from building this lab, with the root cause and the fix.
 | :--- | :--- | :--- |
 | BuildKit push: `no such host` for the private registry | BuildKit runs in its own container and ignores the host's `/etc/hosts` | The BuildKit builder uses the host network |
 | BuildKit push: `server gave HTTP response to HTTPS client` | BuildKit expects TLS; the lab registry is plain HTTP | Marked this one registry as HTTP in the BuildKit configuration |
-| `actions/checkout`: `EACCES: permission denied` | An earlier container job left files owned by root | The build hands file ownership back to the runner user when it exits |
+| `actions/checkout`: `EACCES: permission denied` | An earlier container job left files owned by root | First a `chown` when the build exited, but a killed job skipped it. Now the build container runs as the CI user, so its files never belong to root (MCO-73) |
 | Trivy crashed in one pipeline while another ran | Four CI tools shared one cache volume, and one read the database while another replaced it | One cache volume per CI tool |
 
 ## Credentials

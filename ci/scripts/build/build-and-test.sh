@@ -45,10 +45,12 @@ fi
 
 # Packages are restored into the workspace (.nuget_packages/, git-ignored) so the licence scan,
 # which runs outside the builder, can read each package's .nuspec (MCO-63).
+# The build runs as the calling CI user, so every file it leaves in the workspace belongs to that user,
+# also when the job is killed (MCO-73). That user has no account in the image: HOME=/tmp gives it a home.
 # Secrets are passed by NAME (-e VAR), so their values never appear in the docker command line.
 builder_run() {   # builder_run [restore]   (dotnet-build-test.sh: 'restore' = locked restore only)
   docker run --rm \
-    --user root \
+    --user "$(id -u):$(id -g)" \
     "${NET_FLAGS[@]}" \
     -v "$HOST_WORKSPACE:/workspace" -w /workspace \
     --tmpfs /tmp:rw,exec,nosuid,size=2048m \
@@ -56,7 +58,6 @@ builder_run() {   # builder_run [restore]   (dotnet-build-test.sh: 'restore' = l
     -e PATH=/usr/local/bin:/usr/bin:/bin \
     -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e ContinuousIntegrationBuild=true \
     -e SONAR_TOKEN -e SONAR_HOST_URL -e SONAR_PROJECT_KEY -e NUGET_SOURCE_URL \
-    -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     "$BUILDER_REF" \
     bash /workspace/ci/scripts/in-container/dotnet-build-test.sh "$@"
 }
