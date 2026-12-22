@@ -1,6 +1,8 @@
 # MissionControl: a secure CI/CD pipeline, built and run on a homelab
 
-A small C#/.NET service with a native C library, delivered to a Raspberry Pi through a pipeline that scans, signs and verifies every release. It is a personal homelab simulation with simulated sensor data, not connected to any employer, customer or real system.
+A homelab DevSecOps pipeline that scans, signs, attests and verifies every release of a .NET 10 and C11 service, then deploys it by digest to a Raspberry Pi 400. GitLab CI is the reference, with ports to GitHub Actions, Azure DevOps and Jenkins.
+
+This is a personal project with simulated sensor data, not connected to any employer, customer or real system.
 
 [![GitLab pipeline](https://gitlab.com/opstime-labs/mission-control/badges/main/pipeline.svg)](https://gitlab.com/opstime-labs/mission-control/-/pipelines)
 [![GitHub pipeline](https://github.com/opstime-labs/mission-control/actions/workflows/mission-control-ci-cd.yml/badge.svg?branch=main)](https://github.com/opstime-labs/mission-control/actions/workflows/mission-control-ci-cd.yml)
@@ -10,7 +12,7 @@ A small C#/.NET service with a native C library, delivered to a Raspberry Pi thr
 * **Approach:** the scan gates block the pipeline, the image is scanned and signed by digest, and signatures are checked again right before deploy.
 * **Outcome:** the device runs the exact image that passed the gates, and each release leaves a signed evidence bundle.
 
-**Short on time?** Read the [one-page summary (PDF)](docs/one-page.pdf).
+**Prefer a PDF?** Read the [one-page overview](docs/MissionControl-Overview.pdf) or the [3-page technical brief](docs/MissionControl-Technical-Brief.pdf).
 
 ## Review it in 5 minutes
 
