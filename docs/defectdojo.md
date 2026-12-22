@@ -313,7 +313,11 @@ site (field and workflow differences).
 first: open the **test** (the product's findings list has no "create group"), select the findings, Bulk Edit, tick
 Status with Active + Verified, and Group with Create + a name, then submit. DefectDojo files one issue for
 the group and closes it when every finding in the group is closed (read in the 3.6.100 source, not yet seen
-on the homelab).
+on the homelab). Do not remove verified findings from a group: each one then gets its own issue.
+
+Groups need a **Jira minimum severity** in System Settings. With it empty, DefectDojo 3.6.100 creates the
+group and then answers HTTP 500 at the Jira push (seen on the homelab, 2026-12-22), and a reimport that
+closes findings of a group takes the same path. `setup-jira.sh` used to empty it; it now sets `Info` (files everything).
 
 Phase 2 (both ways) would add a Jira web hook to `https://<defectdojo>/jira/webhook/<secret>`, which
 needs DefectDojo reachable from Jira Cloud over public HTTPS (for example a tunnel exposing only that
