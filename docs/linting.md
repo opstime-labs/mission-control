@@ -48,3 +48,17 @@ only, and analyzers stay with the build.
     LINT_SCAN_RUNNER=local ci/scripts/scan/lint-scan.sh   # hadolint + shellcheck on PATH
     ci/tests/lint-scan-test.sh                    # planted failures for both gates
     dotnet format MissionControl.sln              # fix formatting (after dotnet restore)
+
+## Pre-commit hook (MCO-68)
+
+`.githooks/pre-commit` runs ShellCheck and hadolint on the **staged** files, after the gitleaks check,
+with the same pinned images, configs (`.shellcheckrc`, `.hadolint.yaml`) and `warning` threshold as
+the CI gate. It checks the staged content, so an unstaged edit neither blocks nor slips in. It skips
+straight away when no `*.sh`, `.githooks/*` or Dockerfile is staged. Activate once per clone:
+
+    git config core.hooksPath .githooks
+    ci/tests/pre-commit-lint-test.sh               # planted failures in a throwaway clone
+
+It uses a local `shellcheck` / `hadolint` if installed, else Docker (`PRE_COMMIT_RUNNER=local|docker`
+to force one). With neither, the linter is skipped with a notice. The hook is a fast early warning,
+not the gate: `--no-verify` skips it, and CI runs `lint-scan.sh` on every pipeline anyway.

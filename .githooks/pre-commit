@@ -1,34 +1,90 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Pre-commit secret scan: gitleaks on the STAGED changes only (fast, runs on every commit).
+# Pre-commit checks on the STAGED changes only (fast, runs on every commit):
+#   1. gitleaks   secrets (blocks; needs gitleaks or docker)
+#   2. ShellCheck staged *.sh and .githooks/* (MCO-68)  same version, config and threshold as CI:
+#   3. hadolint   staged Dockerfiles        (MCO-68)  ci/scripts/scan/lint-scan.sh gate
 # Activate once per clone (same as commit-msg):  git config core.hooksPath .githooks
-# Uses a local gitleaks if installed, else the pinned image from ci/tool-images.conf.
-# Output is redacted. CI scans the full history again (ci/scripts/scan/secret-scan.sh), so a
-# `git commit --no-verify` is still caught before anything is built.
+# Tools: a local binary if installed, else the pinned image from ci/tool-images.conf.
+# The linters check the staged content (what will be committed), not the working tree. Without
+# docker or a local binary a linter is skipped with a notice. CI runs every check again
+# (secret-scan.sh, lint-scan.sh), so a `git commit --no-verify` is still caught before anything is built.
+# Env: PRE_COMMIT_RUNNER=local|docker to force one way (default: local binary if found, else docker).
 # ==============================================================================
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
-ARGS=(git --pre-commit --staged --redact --no-banner --verbose)
+RUNNER="${PRE_COMMIT_RUNNER:-}"
+# shellcheck source=../ci/scripts/lib/tool-images.sh
+. ci/scripts/lib/tool-images.sh   # GITLEAKS_IMAGE, SHELLCHECK_IMAGE, HADOLINT_IMAGE (pinned by digest)
 
-if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks "${ARGS[@]}" . && exit 0
-elif command -v docker >/dev/null 2>&1; then
-  # shellcheck source=../ci/scripts/lib/tool-images.sh
-  . ci/scripts/lib/tool-images.sh   # GITLEAKS_IMAGE (pinned by digest)
+use_local() {   # use_local <binary>: true if this check should run the local binary
+  case "${RUNNER}" in
+    local) return 0 ;; docker) return 1 ;;
+    *) command -v "$1" >/dev/null 2>&1 ;;
+  esac
+}
+have_docker() { [ "${RUNNER}" != local ] && command -v docker >/dev/null 2>&1; }
+
+# --- 1. Secrets ---------------------------------------------------------------
+ARGS=(git --pre-commit --staged --redact --no-banner --verbose)
+SECRETS_OK=1
+if use_local gitleaks; then
+  gitleaks "${ARGS[@]}" . || SECRETS_OK=0
+elif have_docker; then
   docker run --rm --network none -v "$ROOT:/workspace:ro" -w /workspace \
-    "$GITLEAKS_IMAGE" "${ARGS[@]}" /workspace && exit 0
+    "$GITLEAKS_IMAGE" "${ARGS[@]}" /workspace || SECRETS_OK=0
 else
   echo "[ERROR] pre-commit: gitleaks not found and no docker. Install gitleaks (https://github.com/gitleaks/gitleaks)." >&2
   exit 1
 fi
+if [ "${SECRETS_OK}" -eq 0 ]; then
+  echo ""
+  echo "========================================================================"
+  echo " [ERROR] GIT COMMIT REJECTED: POSSIBLE SECRET IN STAGED CHANGES"
+  echo "========================================================================"
+  echo " Remove the value, load it from a CI variable / Vault instead, and re-stage."
+  echo " If it is a real secret that was ever pushed anywhere: rotate it."
+  echo " False positive? Discuss it in review; do not bypass with --no-verify."
+  echo "========================================================================"
+  exit 1
+fi
 
-echo ""
-echo "========================================================================"
-echo " [ERROR] GIT COMMIT REJECTED: POSSIBLE SECRET IN STAGED CHANGES"
-echo "========================================================================"
-echo " Remove the value, load it from a CI variable / Vault instead, and re-stage."
-echo " If it is a real secret that was ever pushed anywhere: rotate it."
-echo " False positive? Discuss it in review; do not bypass with --no-verify."
-echo "========================================================================"
-exit 1
+# --- 2 + 3. Lint (MCO-68) -------------------------------------------------------
+# Staged files that still exist (added, copied, modified, renamed), same patterns as lint-scan.sh.
+mapfile -t SCRIPTS < <(git diff --cached --name-only --diff-filter=ACMR -- '*.sh' '.githooks/*')
+mapfile -t DOCKERFILES < <(git diff --cached --name-only --diff-filter=ACMR -- 'Dockerfile' '*/Dockerfile' '*.Dockerfile')
+[ "${#SCRIPTS[@]}" -gt 0 ] || [ "${#DOCKERFILES[@]}" -gt 0 ] || exit 0
+
+# The staged snapshot: the whole index (configs and sourced libs included), so a partly staged
+# file is checked as it will be committed.
+SNAP="$(mktemp -d)"; trap 'rm -rf "${SNAP}"' EXIT
+git checkout-index --all --prefix="${SNAP}/"
+
+LINT_FAILED=()
+lint() {   # lint <name> <binary> <image> <entrypoint|-> <args...>   (run inside the snapshot)
+  local name="$1" bin="$2" image="$3" entry="$4"; shift 4
+  local ep=(); [ "${entry}" = - ] || ep=("${entry}")
+  if use_local "${bin}"; then
+    (cd "${SNAP}" && "${bin}" "$@") || LINT_FAILED+=("${name}")
+  elif have_docker; then
+    docker run --rm --network none --user "$(id -u):$(id -g)" -v "${SNAP}:/workspace:ro" -w /workspace \
+      "${image}" "${ep[@]}" "$@" || LINT_FAILED+=("${name}")
+  else
+    echo "[NOTICE] pre-commit: ${bin} not found and no docker; ${name} skipped (CI still checks it)." >&2
+  fi
+}
+[ "${#SCRIPTS[@]}" -eq 0 ] || lint ShellCheck shellcheck "${SHELLCHECK_IMAGE}" - --severity=warning --format=gcc "${SCRIPTS[@]}"
+[ "${#DOCKERFILES[@]}" -eq 0 ] || lint hadolint hadolint "${HADOLINT_IMAGE}" /bin/hadolint --config .hadolint.yaml --no-color "${DOCKERFILES[@]}"
+
+if [ "${#LINT_FAILED[@]}" -gt 0 ]; then
+  echo ""
+  echo "========================================================================"
+  echo " [ERROR] GIT COMMIT REJECTED: ${LINT_FAILED[*]} FINDINGS IN STAGED FILES"
+  echo "========================================================================"
+  echo " Same check as the CI lint gate (ci/scripts/scan/lint-scan.sh, docs/linting.md)."
+  echo " Fix the lines above and re-stage. A hadolint rule you accept goes in .hadolint.yaml with a"
+  echo " reason; a ShellCheck one as '# shellcheck disable=SCxxxx  # reason' on the line."
+  echo "========================================================================"
+  exit 1
+fi
