@@ -280,8 +280,12 @@ so DefectDojo stays inside the homelab network. DefectDojo needs outbound HTTPS 
 | A later scan finds it again | The issue is reopened, not duplicated |
 | A note is added | A comment |
 
-CI imports every finding **unverified**, so nothing reaches Jira by itself: verifying a finding in
-triage is what files it. Duplicates (deduplication, section 2) and inactive findings are never filed.
+CI imports every finding **unverified**, and so does Dependency-Track: its own default is verified,
+so CI and `link-defectdojo.sh` set the project property `defectdojo.verified=false` on each linked
+version (seen on the homelab: before that, three Dependency-Track OpenSSL CVEs were filed in Jira
+without triage). Nothing reaches Jira by itself: verifying a finding in triage is what files it.
+Versions linked before this change: run `infra/dependency-track/link-defectdojo.sh` once more. Findings
+already imported as verified stay verified (a reimport does not reset it). Duplicates (deduplication, section 2) and inactive findings are never filed.
 A finding that comes back after being fixed is reopened in Jira, but DefectDojo marks it unverified
 again (re-triage it).
 

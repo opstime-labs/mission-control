@@ -122,6 +122,7 @@ echo v5 > "${WORK}/mode"; rm -f "${WORK}/props.txt"
 DTRACK_DEFECTDOJO_ENGAGEMENT_ID=3 run "${AMD}" || { cat "${WORK}/out.txt"; fail "link should pass"; }
 grep -q '/api/v1/project/11111111-2222-3333-4444-555555555555/property .*"propertyName":"defectdojo.engagementId","propertyValue":"3"' "${WORK}/props.txt" || fail "engagementId property"
 grep -q '"propertyName":"defectdojo.testTitle","propertyValue":"Dependency-Track sensor-gateway-linux-amd64 v1.2.3"' "${WORK}/props.txt" || fail "testTitle property"
+grep -q '"propertyName":"defectdojo.verified","propertyValue":"false","propertyType":"BOOLEAN"' "${WORK}/props.txt" || fail "verified=false property"
 echo prop409 > "${WORK}/mode"
 DTRACK_DEFECTDOJO_ENGAGEMENT_ID=3 run "${AMD}" || fail "409 (already linked) should pass"
 echo prop403 > "${WORK}/mode"
@@ -131,7 +132,7 @@ DTRACK_DEFECTDOJO_ENGAGEMENT_ID='3;x' run "${AMD}" && fail "non-numeric engageme
 rm -f "${WORK}/props.txt"; echo v5 > "${WORK}/mode"
 run "${AMD}" || fail "upload without engagement id"
 [ ! -f "${WORK}/props.txt" ] || fail "properties set without an engagement id"
-pass "DefectDojo link: engagementId + per-release testTitle set; 409 = already linked; 403 hint; no id = no link"
+pass "DefectDojo link: engagementId + per-release testTitle + verified=false set; 409 = already linked; 403 hint; no id = no link"
 
 # 7. Unreachable server -> exit 1.
 DTRACK_URL="http://127.0.0.1:1" run "${AMD}" && fail "unreachable server must fail"
