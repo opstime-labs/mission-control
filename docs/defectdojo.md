@@ -24,7 +24,7 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 | `secret-scan/gitleaks-report.json` (redacted) | Gitleaks Scan | gitleaks (git history) |
 | `iac-scan/iac-full.json` | Trivy Scan | Trivy IaC (config) |
 | `vuln-scan/vuln-full.json` | Trivy Scan | Trivy dependencies (NuGet lock files) |
-| `licence-scan/licence-full.json` | Trivy Scan | Trivy licences (NuGet) |
+| `licence-scan/licence-findings.json` (HIGH/CRITICAL, no `tests/`: `ci/trivy-licence.yaml`) | Trivy Scan | Trivy licences (NuGet) |
 | `lint-scan/hadolint-full.json` | Hadolint Dockerfile check | hadolint (Dockerfiles) |
 | `lint-scan/shellcheck-full.json` | ShellCheck Scan | ShellCheck (ci and infra scripts) |
 | `image-scan/digest-<platform>.json` | Trivy Scan | Trivy image linux/amd64, linux/arm64 |
@@ -56,7 +56,8 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
   language's SARIF as an artifact and a job `push-to-defectdojo` on the self-hosted runner pushes it
   into "CI GitHub main" (build id `codeql-<run>`). Only for `main` (push, weekly schedule, manual), never
   for pull requests. The Security tab keeps its copy.
-* Full reports are sent (every severity, accepted CVEs included), the same files as in the bundle.
+* Licences are the one filtered report (`docs/licence-scanning.md`, section 4.1). For the others, full
+  reports are sent (every severity, accepted CVEs included), the same files as in the bundle.
   Accepting a finding is then done once, in DefectDojo, with a reason and an expiry.
 
 **Layout in DefectDojo** (created on the first push, `auto_create_context`):

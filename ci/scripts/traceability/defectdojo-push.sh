@@ -16,7 +16,8 @@
 #   secret-scan/gitleaks-report.json     Gitleaks Scan               "gitleaks (git history)"
 #   iac-scan/iac-full.json               Trivy Scan                  "Trivy IaC (config)"
 #   vuln-scan/vuln-full.json             Trivy Scan                  "Trivy dependencies (NuGet lock files)"
-#   licence-scan/licence-full.json       Trivy Scan                  "Trivy licences (NuGet)"
+#   licence-scan/licence-findings.json   Trivy Scan                  "Trivy licences (NuGet)"
+#                                        (HIGH/CRITICAL only, no tests/: ci/trivy-licence.yaml, MCO-70)
 #   lint-scan/hadolint-full.json         Hadolint Dockerfile check   "hadolint (Dockerfiles)"
 #   lint-scan/shellcheck-full.json       ShellCheck Scan             "ShellCheck (ci and infra scripts)"
 #                                        (json1 report; the comments list is what the parser reads)
@@ -99,7 +100,7 @@ want() {   # want <folder name> <file in it> <scan type> <test title>
 want secret-scan  gitleaks-report.json     "Gitleaks Scan"             "gitleaks (git history)"
 want iac-scan     iac-full.json            "Trivy Scan"                "Trivy IaC (config)"
 want vuln-scan    vuln-full.json           "Trivy Scan"                "Trivy dependencies (NuGet lock files)"
-want licence-scan licence-full.json        "Trivy Scan"                "Trivy licences (NuGet)"
+want licence-scan licence-findings.json    "Trivy Scan"                "Trivy licences (NuGet)"
 want lint-scan    hadolint-full.json       "Hadolint Dockerfile check" "hadolint (Dockerfiles)"
 want lint-scan    shellcheck-full.json     "ShellCheck Scan"           "ShellCheck (ci and infra scripts)"
 want dast-reports zap-baseline-report.xml  "ZAP Scan"                  "ZAP baseline (SIL ingress)"
