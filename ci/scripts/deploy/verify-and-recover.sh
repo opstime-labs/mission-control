@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 6: probe the ingress; if healthy, run a ZAP baseline (DAST) scan. If not, climb the
+# STAGE 6: probe the ingress; if healthy, run a ZAP API scan (DAST). If not, climb the
 # recovery ladder:
 #   phase 1  ansible/rollback.yml, probe again; on success comment on Jira  -> exit 2 (degraded)
 #   phase 2  rollback failed: ansible/fail_safe.yml locks the node in 503    -> exit 1
@@ -8,9 +8,10 @@
 # Env: DEPLOY_HOST_IP, TARGET_RELEASE_TAG, HEALTH_URL (or INGRESS_PORT + HEALTH_CHECK_ENDPOINT),
 #      JIRA_* for lib/jira-comment.sh, plus lib/sil-access.sh env (only used if recovery is needed).
 #      DAST_REPORT_DIR (default dast-reports), ZAP_IMAGE (default: pinned in ci/tool-images.conf).
-#      ZAP_POLICY  informational (default): the baseline scan reports, never blocks (-I; no rules
+#      ZAP_POLICY  informational (default): alerts are reported, never block (-I; no rules
 #                  file sets FAIL-level alerts). enforce: any WARN alert fails the run -> exit 3.
-# Exit 3 = DAST policy failed (enforce only); the deploy itself is healthy.
+# Exit 3 = DAST failed; the deploy itself is healthy. Under either policy this includes a scan that
+#          did not run or got no 2xx answer from any endpoint in ci/zap/openapi.json (MCO-71).
 set -euo pipefail
 : "${DEPLOY_HOST_IP:?}"
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,16 +33,29 @@ fi
 echo "=== [STAGE 6] POLLING INGRESS ENDPOINT: ${HEALTH_URL} ==="
 if curl --fail --retry 5 --retry-delay 2 --max-time 5 "$HEALTH_URL"; then
   echo; echo "SUCCESS: target ingress healthy on primary slot."
-  echo "--> [DAST] OWASP ZAP baseline scan against ${INGRESS} (policy: ${ZAP_POLICY})..."
+  echo "--> [DAST] OWASP ZAP API scan against ${INGRESS} (policy: ${ZAP_POLICY})..."
+  # Report names stay zap-baseline-*: DefectDojo and the evidence bundle read them.
   ZAP_ARGS=(-r zap-baseline-report.html -J zap-baseline-report.json -x zap-baseline-report.xml)   # XML: the format DefectDojo reads (MCO-66)
   [ "$ZAP_POLICY" = informational ] && ZAP_ARGS+=(-I)
+  COVERAGE="$DAST_REPORT_DIR/zap-coverage.txt"   # written by ci/zap/coverage_hook.py
+  rm -f "$COVERAGE"                              # never judge this scan by an older file
   zrc=0
   docker run --rm --network host \
     -v "$HOST_WORKSPACE/$DAST_REPORT_DIR:/zap/wrk:rw" \
-    "$ZAP_IMAGE" zap-baseline.py -t "$INGRESS" "${ZAP_ARGS[@]}" || zrc=$?
+    -v "$HOST_WORKSPACE/ci/zap:/zap/api:ro" \
+    "$ZAP_IMAGE" zap-api-scan.py -t /zap/api/openapi.json -f openapi -O "$INGRESS" \
+    --hook /zap/api/coverage_hook.py "${ZAP_ARGS[@]}" || zrc=$?
   if [ "$zrc" -ne 0 ]; then
-    echo "DAST: ZAP baseline exit ${zrc} under policy '${ZAP_POLICY}' (report: ${DAST_REPORT_DIR}/)" >&2
+    echo "DAST: ZAP API scan exit ${zrc} under policy '${ZAP_POLICY}' (report: ${DAST_REPORT_DIR}/)" >&2
     exit 3
+  fi
+  if ! grep -q '^covered ' "$COVERAGE" 2>/dev/null; then
+    echo "DAST: ZAP got no 2xx answer from any endpoint in ci/zap/openapi.json, so nothing was scanned." >&2
+    exit 3
+  fi
+  echo "DAST coverage: $(grep -c '^covered ' "$COVERAGE") of $(wc -l < "$COVERAGE") endpoints answered 2xx."
+  if grep -q '^missed ' "$COVERAGE"; then
+    echo "WARNING: not covered by ZAP: $(sed -n 's/^missed //p' "$COVERAGE" | paste -sd' ')" >&2
   fi
   exit 0
 fi

@@ -28,7 +28,7 @@ All four share one mini PC, so only one runs on every change.
 | Verify | `verify-before-deploy.sh` | Any missing or invalid signature, SBOM or provenance, or a tampered input that is accepted |
 | Approval | Tool-specific | A person must approve; the Jira comment shows each gate's real result |
 | Deploy | `deploy-sil.sh` | Pre-flight checks or slot health check. See [deployment and recovery](deployment-and-recovery.md) |
-| Probe and recover | `verify-and-recover.sh` | An unhealthy service. The ZAP baseline reports only, unless `ZAP_POLICY=enforce` |
+| Probe and recover | `verify-and-recover.sh` | An unhealthy service, or a ZAP scan that reaches no endpoint. ZAP findings report only, unless `ZAP_POLICY=enforce`. See [DAST](#dast) |
 | Evidence | `release-report.sh`, `evidence-bundle.sh` | Bundle not built, signed or stored |
 | Findings | `defectdojo-push.sh`, `dtrack-upload.sh` | Never blocks |
 
@@ -62,6 +62,21 @@ flowchart TB
 ```
 
 One arrow stands for the reports that every stage sends to DefectDojo. Not shown: the pre-commit hook, which runs gitleaks, ShellCheck and hadolint on staged files, and CodeQL, which runs on GitHub-hosted runners and reports only. In Jenkins, nothing is signed or verified.
+
+## DAST
+
+After a healthy deploy, ZAP's API scan runs against the SIL node's ingress. The API has no pages or links
+to crawl, and Swagger is off in Production, so ZAP reads the endpoint list from
+[`ci/zap/openapi.json`](../ci/zap/openapi.json). Before MCO-71 the baseline scan only crawled: it saw three
+404 pages, tested no endpoint, and still passed.
+
+* ZAP records which endpoints answered 2xx in `dast-reports/zap-coverage.txt`. None fails the job (exit 3)
+  under either policy; some missing prints a warning.
+* The scan is active: it sends attack requests, but only to the SIL node.
+* `ci/tests/dast-scan-test.sh` fails when `Program.cs` and the endpoint list differ. Run it after adding a
+  route; no pipeline runs it.
+* Limit: all four endpoints are GETs without parameters, so ZAP's injection rules have almost nothing to
+  attack. The scan mainly checks responses, headers and well-known paths.
 
 ## What differs per tool
 

@@ -1,0 +1,41 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "MissionControl.Api",
+    "description": "Endpoint list for the ZAP API scan (MCO-71). Swagger is off in Production, so ZAP cannot read it from the node. ci/tests/dast-scan-test.sh fails if a route in Program.cs is missing here.",
+    "version": "1.0"
+  },
+  "servers": [{ "url": "http://localhost:8080" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health report with one entry per check",
+        "responses": {
+          "200": { "description": "Healthy", "content": { "application/json": {} } },
+          "503": { "description": "Unhealthy", "content": { "application/json": {} } }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "Liveness",
+        "responses": { "200": { "description": "Alive", "content": { "application/json": {} } } }
+      }
+    },
+    "/weatherforecast": {
+      "get": {
+        "summary": "Sample telemetry list",
+        "responses": { "200": { "description": "Telemetry items", "content": { "application/json": {} } } }
+      }
+    },
+    "/api/sensors/health": {
+      "get": {
+        "summary": "Sensor reading from the native HAL",
+        "responses": {
+          "200": { "description": "Sensor telemetry", "content": { "application/json": {} } },
+          "503": { "description": "Sensor HAL failed", "content": { "application/problem+json": {} } }
+        }
+      }
+    }
+  }
+}

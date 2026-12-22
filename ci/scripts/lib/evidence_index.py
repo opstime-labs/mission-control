@@ -29,7 +29,7 @@ GATE_LABELS = [
     ("sign_and_promote", "Image signed in Vault, tags promoted"),
     ("verify_before_deploy", "Signatures verified before deploy"),
     ("deploy", "Deployed to SIL node"),
-    ("health_and_zap", "Health probe + ZAP baseline"),
+    ("health_and_zap", "Health probe + ZAP API scan"),
 ]
 
 

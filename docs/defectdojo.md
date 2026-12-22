@@ -43,6 +43,8 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 * ShellCheck: our report is `json1`; the script sends its `comments` list, which is what the parser reads.
 * ZAP: DefectDojo reads ZAP's XML report, so `verify-and-recover.sh` now also writes
   `zap-baseline-report.xml` next to the HTML and JSON ones (the only change to an existing step).
+  Since MCO-71 the scan is ZAP's API scan. The file and test names keep "baseline", so DefectDojo
+  updates the same test and its history stays.
 * C gate (cppcheck, clang-tidy, gcc -fanalyzer): DefectDojo's Cppcheck and SARIF parsers read
   SARIF only. cppcheck 2.13 (Ubuntu noble, the builder image) cannot write SARIF and clang-tidy never
   does, so `native-static-analysis.sh` also writes `cppcheck.xml` and

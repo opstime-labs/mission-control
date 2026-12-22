@@ -89,7 +89,7 @@ else
 ${RUN} on ${BRANCH:-?} @ ${SHORT_SHA:-?}, release ${TARGET_RELEASE_TAG:-?}
 ${LINES}
 * Deployed to ${DEPLOY_SIL_AGENT_NAME:-SIL node} (${DEPLOY_HOST_IP:-?}): ${D}
-* Health probe + ZAP baseline: ${H}
+* Health probe + ZAP API scan: ${H}
 * Image: ${IMAGE_REF:-none}
 * Raw release: ${RAW_ARTIFACT_URL:-none}"
 fi
