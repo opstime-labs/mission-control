@@ -22,7 +22,7 @@ Do not claim Compose or Ansible misconfiguration coverage. Closing that gap need
 
 | ID | Severity | File | Decision |
 |---|---|---|---|
-| DS-0002 (no non-root `USER`) | HIGH | `infra/builder/Dockerfile` | **Accepted** in `.trivyignore.yaml` (expires 2027-06-30). CI build-agent image, not a runtime image. `build-and-test.sh` runs it with `--user root` on purpose so the build can `chown` the workspace back to the CI user on exit. Adding a `USER` line would be overridden and only hide the finding. Real fix: run the builder as the CI user (backlog). |
+| DS-0002 (no non-root `USER`) | HIGH | `infra/builder/Dockerfile` | **Accepted** in `.trivyignore.yaml` (expires 2027-06-30). CI build-agent image, not a runtime image. Since MCO-73 `build-and-test.sh` runs it as the CI user, but the image still defaults to root. Next step: a non-root `USER` in the next builder image, then remove this exception. |
 | DS-0026 (no `HEALTHCHECK`) | LOW | `Dockerfile` | Below the gate. The runtime image is chiseled (no shell or curl), so an in-image `HEALTHCHECK` command cannot run; health is probed from outside (Ansible blue-green probe, `verify_and_recover`). |
 | DS-0026 (no `HEALTHCHECK`) | LOW | `infra/builder/Dockerfile` | Below the gate. Short-lived build container, not a service. |
 
