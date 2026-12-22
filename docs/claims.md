@@ -1,0 +1,51 @@
+# Claims ledger
+
+Every claim in the [README](../README.md) with the evidence behind it. A claim without evidence gets removed from the README.
+
+Reference runs, both of `main` on 2026-12-22:
+
+* **GitLab #127:** [pipeline 3231211662](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3231211662), commit `a97fdbc`. Job logs are public.
+* **GitHub #214:** [run 50962827814](https://github.com/opstime-labs/mission-control/actions/runs/50962827814), commit `3ca5879`. Reading the logs needs a GitHub login.
+
+## Controls
+
+| Claim | Evidence |
+| :--- | :--- |
+| A commit without an existing Jira issue is blocked (GitLab) | [`traceability-gate.sh`](../ci/scripts/traceability/traceability-gate.sh); blocked run: [`audit_gate` in GitLab #94](https://gitlab.com/opstime-labs/mission-control/-/jobs/19146101199) |
+| Secrets are blocked over the full history and before commit | [`secret-scan.sh`](../ci/scripts/scan/secret-scan.sh), [`pre-commit`](../.githooks/pre-commit); blocked run: [GitHub #193](https://github.com/opstime-labs/mission-control/actions/runs/50700686373) (key-like strings in a test script, not real keys) |
+| Lint findings block | [`lint-scan.sh`](../ci/scripts/scan/lint-scan.sh); blocked run: [GitHub #166](https://github.com/opstime-labs/mission-control/actions/runs/50579185237) |
+| HIGH/CRITICAL CVEs block, in dependencies and image | [`vuln-scan.sh`](../ci/scripts/scan/vuln-scan.sh), [`scan-image-digest.sh`](../ci/scripts/scan/scan-image-digest.sh); a planted vulnerable package fails in [`vuln-scan-test.sh`](../ci/tests/vuln-scan-test.sh) |
+| Unapproved licences block | [`licence-policy.json`](../ci/licence-policy.json), [`licence-scan-test.sh`](../ci/tests/licence-scan-test.sh); GitHub #214 `build-and-test`: 79 packages, 0 failed |
+| Dependency drift blocks the restore | Locked restore in [`Directory.Build.props`](../Directory.Build.props); a real `NU1004` failure is in [problems solved](troubleshooting-rca.md) |
+| The SonarQube quality gate and compiler warnings block | `sonar.qualitygate.wait=true` in [`dotnet-build-test.sh`](../ci/scripts/in-container/dotnet-build-test.sh); GitHub #214 `build-and-test`: quality gate passed |
+| C code is checked by three static analyzers, ASan/UBSan and Valgrind | [`native-static-analysis.sh`](../ci/scripts/in-container/native-static-analysis.sh); GitHub #214 `build-and-test` |
+| The pushed digest is scanned on amd64 and arm64 before signing | GitLab #127 `build_and_push_image` |
+| The signing key never leaves Vault; CI logs in with OIDC | [`signing-and-keys.md`](signing-and-keys.md), [`infra/vault/policies/`](../infra/vault/policies/); GitLab #127 `sign_image` |
+| Image, SBOM and provenance are verified right before deploy | [`verify_release` in GitLab #127](https://gitlab.com/opstime-labs/mission-control/-/jobs/19203300892) |
+| The deploy uses the verified digest | [`blue_green` role](../ansible/roles/blue_green/tasks/main.yml); GitHub #214 `deploy-to-sil`. The SSH fallback still deploys by tag |
+| Release tags exist only after scan and signing | [`promote-image.sh`](../ci/scripts/release/promote-image.sh); GitHub #214 `container-security-and-publish`: "Promoted" follows "VERIFIED" |
+| Each release leaves a signed evidence bundle | [`evidence-bundle.md`](evidence-bundle.md); GitHub #214 `Release Evidence`: 54 files match, signature verified |
+| Scan reports reach DefectDojo | GitHub #214 `Release Evidence`: 13 reports pushed |
+
+## Numbers
+
+| Number | Source |
+| :--- | :--- |
+| 7 of 7 tampered inputs refused | `TAMPER TEST PASSED` lines in [`verify_release`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19203300892) |
+| 10 of 12 planted C bugs, CodeQL 0 of 12 | [`c-static-analysis.md`](c-static-analysis.md), section 2 |
+| 354 commits scanned | GitHub #214 `secret-scan`. It includes branch history, so it is higher than the commit count on `main` |
+| 17 findings, all false positives | [`secret-scanning-findings.md`](secret-scanning-findings.md) |
+| 0 HIGH/CRITICAL and 12 MEDIUM CVEs | `image-scan/digest-linux-amd64.json`, artifact of GitLab #127 `build_and_push_image` (12 CVE ids, 25 rows, because one CVE can affect several packages) |
+| About 6.5 minutes | GitLab #127 reports a duration of 394 seconds, which leaves out the wait for approval |
+
+## Not proven by a public run
+
+These exist in the repository, but there is no linked run to show for them yet. Say so if asked.
+
+| Claim | What exists |
+| :--- | :--- |
+| Automatic rollback and 503 fail-safe | [`verify-and-recover.sh`](../ci/scripts/deploy/verify-and-recover.sh), [`rollback.yml`](../ansible/rollback.yml), [`fail_safe.yml`](../ansible/fail_safe.yml). To do: record a failed deploy recovering |
+| Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
+| Azure signs and verifies | Checked by the maintainer; no link recorded |
+| Jenkins runs the shared scripts | [`Jenkinsfile`](../Jenkinsfile); no green run recorded, and its DefectDojo push is unconfirmed |
+| A Jira issue closes after a fix | Issue creation has been seen; closing after a real fix has not |

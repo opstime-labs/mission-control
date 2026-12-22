@@ -1,6 +1,5 @@
 # Infrastructure Provisioning Runbook: CI/CD Control Plane
 **Target Host:** Ubuntu Mini PC (`homelab-node1` | 10.0.0.182)  
-**Standard:** Controlled Goods Program (CGP) & IEEE 828 Configuration Management  
 **Architecture:** Containerized Control Plane with Docker-out-of-Docker (DooD) Execution
 
 > **Status (2026-12-15):** SonarQube was migrated to this compose file (26.12 on PostgreSQL, fresh install; see "Moving off the embedded H2 database"). Jenkins and Nexus still run as separately started `docker run` containers, so their sections below are the **target** state. Migrate one service at a time, Nexus last.
@@ -9,7 +8,7 @@
 
 ## 1. Scope & Architectural Overview
 
-This document details the Day-0 configuration and automated deployment of the mission-critical CI/CD Control Plane. The control plane hosts three foundational systems in isolated Docker execution namespaces:
+This document details the Day-0 configuration and automated deployment of the CI/CD control plane. The control plane hosts three foundational systems in isolated Docker execution namespaces:
 * **CI/CD Controller:** Jenkins LTS with DooD access over `/var/run/docker.sock` to dynamically spawn ephemeral .NET 10 compilation, SAST scanning, and Ansible deployment containers.
 * **Artifact Hub:** Sonatype Nexus OSS hosting private OCI Docker registries (port `8082`), internal NuGet feeds (port `8081`), and raw binary stores.
 * **Static Code Analysis (SAST):** SonarQube Community backed by PostgreSQL 15, enforcing quality gates and Roslyn analysis prior to artifact signing.
@@ -64,7 +63,7 @@ EOF
 sudo systemctl restart docker
 ```
 ## 3. Directory Layout & POSIX Permission Enforcement
-Defence-grade operations require strict separation of concerns. Compute data must be owned by designated system UIDs rather than standard user accounts.
+Service data must be owned by designated system UIDs rather than standard user accounts.
 ```bash
 # 1. Create directory structure
 sudo mkdir -p /opt/nexus-data

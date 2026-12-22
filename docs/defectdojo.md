@@ -242,11 +242,10 @@ Tested (2026-12-21, second change, same disposable setup):
   closed them all, the bug again reactivated them. Real CodeQL 2.27.7 SARIF (`cpp/very-likely-overrunning-write`
   on the same bug) was accepted and unchanged on reimport. `defectdojo-push-test.sh` covers the conversion.
 
-Not tested yet:
-* The CodeQL push job on GitHub (artifact hand-over to the self-hosted runner), and that codeql-action
-  names its files `<language>.sarif` (the script takes any `*.sarif`).
-* The pipeline steps themselves on any of the four tools (first run is on `main`), and the homelab stack.
-* The licence report (no NuGet restore here) and the arm64 image report: same parser and code path as the tested ones.
+Seen on the homelab since then (2026-12-21 to 2026-12-22): GitHub run #214 pushed 13 reports, GitLab #127
+ran `push_findings` green, CodeQL results arrived from the GitHub workflow, and Jira issues were created.
+
+Not seen yet: the Jenkins push, and a Jira issue closing after a real fix.
 
 ## 7. Limits
 
