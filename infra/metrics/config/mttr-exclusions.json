@@ -1,0 +1,27 @@
+{
+  "_comment": "Closures in DefectDojo that were not fixes, so they must not count in the time to fix. Matched on the DefectDojo test title (SQL LIKE), the time the finding was closed (UTC) and, if ci_tool is given, that CI tool only. Every entry needs a reason.",
+  "exclusions": [
+    {
+      "id": "image-digest-churn",
+      "test_title_like": "Trivy image %",
+      "closed_from": "2026-12-20T00:00:00Z",
+      "closed_to": "2026-12-21T14:00:00Z",
+      "reason": "The image digest was part of the finding's identity, so every build closed and re-created every CVE (fixed in PR 115)."
+    },
+    {
+      "id": "image-digest-churn-azure",
+      "ci_tool": "Azure DevOps",
+      "test_title_like": "Trivy image %",
+      "closed_from": "2026-12-21T14:00:00Z",
+      "closed_to": "2026-12-21T15:00:00Z",
+      "reason": "Same cause as image-digest-churn: Azure's first run after PR 115 (20261221.3) started at 14:40 UTC."
+    },
+    {
+      "id": "licence-report-filter",
+      "test_title_like": "Trivy licences %",
+      "closed_from": "2026-12-22T14:51:00Z",
+      "closed_to": "2026-12-23T06:00:00Z",
+      "reason": "PR 126 stopped sending LOW and test-only licence findings, so they closed without any change to a dependency."
+    }
+  ]
+}

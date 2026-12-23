@@ -1,0 +1,66 @@
+# Security metrics dashboard (MCO-75): Grafana plus a small collector, next to DefectDojo.
+#   infra/metrics/setup-db.sh              # on the homelab host: database logins, writes .env
+#   cd infra/metrics && docker compose up -d --build
+# Grafana reads two things from DefectDojo's PostgreSQL server: a few columns of DefectDojo's own
+# tables (findings, tests) and the "metrics" schema, which the collector fills from the release
+# evidence in Nexus and from GitLab's API. Design, setup and limits: docs/security-metrics.md.
+# No database port is published: both containers join DefectDojo's compose network.
+name: metrics
+
+services:
+  metrics-grafana:
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    container_name: metrics-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run setup-db.sh first}
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://grafana.homelab.local:8093}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"   # no plugin downloads: the PostgreSQL one is in the image
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/security-metrics.json
+      METRICS_READER_PASSWORD: ${METRICS_READER_PASSWORD:?run setup-db.sh first}   # used by the data source file
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana   # users and preferences only: the dashboard itself is in git
+    ports:
+      - "8093:3000"   # plain HTTP inside the homelab, like DefectDojo and Nexus
+    networks: [defectdojo]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  metrics-collector:
+    build: ./collector
+    image: mission-control/metrics-collector:local
+    container_name: metrics-collector
+    restart: unless-stopped
+    environment:
+      METRICS_DB_HOST: dd-postgres
+      METRICS_DB_NAME: defectdojo
+      METRICS_DB_USER: metrics_writer
+      METRICS_DB_PASSWORD: ${METRICS_WRITER_PASSWORD:?run setup-db.sh first}
+      NEXUS_URL: ${NEXUS_URL:-http://nexus.homelab.local:8081}
+      NEXUS_USER: ${NEXUS_USER:-}           # read-only account; empty = anonymous
+      NEXUS_PASSWORD: ${NEXUS_PASSWORD:-}
+      GITLAB_API: ${GITLAB_API:-https://gitlab.com/api/v4}
+      GITLAB_PROJECT: ${GITLAB_PROJECT:-opstime-labs/mission-control}   # public project: no token
+      COLLECT_INTERVAL_SECONDS: ${COLLECT_INTERVAL_SECONDS:-3600}
+    volumes:
+      - ./config:/config:ro
+    extra_hosts:
+      # A container does not read the host's /etc/hosts; Nexus runs on this same host.
+      - "nexus.homelab.local:host-gateway"
+    networks: [defectdojo]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  defectdojo:
+    external: true
+    name: ${DEFECTDOJO_NETWORK:-defectdojo_default}   # infra/defectdojo/compose.yml
+
+volumes:
+  grafana-data: {}

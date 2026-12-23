@@ -1,0 +1,34 @@
+{
+  "_comment": "What each pipeline is DESIGNED to do, from docs/pipelines.md. It is not measured: the dashboard shows the last report each scanner really sent next to it. Change it in the same pull request as the pipeline.",
+  "controls": [
+    {"control": "Traceability (Jira key)", "GitLab": "blocks", "GitHub": "blocks, looser", "Azure DevOps": "blocks, looser", "Jenkins": "blocks, looser"},
+    {"control": "Secret scan (gitleaks)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
+    {"control": "Dockerfile scan (Trivy)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
+    {"control": "Dependency CVEs and licences (Trivy)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
+    {"control": "Lint (hadolint, ShellCheck)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
+    {"control": "C# SAST (SonarQube)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
+    {"control": "C analysis (cppcheck, clang-tidy, gcc)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
+    {"control": "Data-flow SAST (CodeQL)", "GitLab": "not available", "GitHub": "reports only", "Azure DevOps": "not available", "Jenkins": "not available"},
+    {"control": "Image scan (Trivy)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
+    {"control": "Image SBOM", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "not available"},
+    {"control": "Signing and verification", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "not available"},
+    {"control": "DAST (ZAP)", "GitLab": "reports only", "GitHub": "reports only", "Azure DevOps": "reports only", "Jenkins": "reports only"}
+  ],
+  "expected_reports": [
+    {"test_title": "gitleaks (git history)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "Trivy IaC (config)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "Trivy dependencies (NuGet lock files)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "Trivy licences (NuGet)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "hadolint (Dockerfiles)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "ShellCheck (ci and infra scripts)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "SonarQube (open issues + hotspots)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "cppcheck (src/native)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "clang-tidy (src/native)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "gcc -fanalyzer (src/native)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "Trivy image linux/amd64", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "Trivy image linux/arm64", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "ZAP baseline (SIL ingress)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "CodeQL cpp", "ci_tools": ["GitHub"]},
+    {"test_title": "CodeQL csharp", "ci_tools": ["GitHub"]}
+  ]
+}
