@@ -48,4 +48,4 @@ These exist in the repository, but there is no linked run to show for them yet. 
 | Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
 | Azure signs and verifies | Checked by the maintainer; no link recorded |
 | Jenkins runs the shared scripts | [`Jenkinsfile`](../Jenkinsfile); no green run recorded, and its DefectDojo push is unconfirmed |
-| A Jira issue closes after a fix | Issue creation has been seen; closing after a real fix has not |
+| A Jira issue closes after a fix | Seen by the maintainer: [GitHub #223](https://github.com/opstime-labs/mission-control/actions/runs/51099719529) closed 68 ShellCheck findings in DefectDojo, then SEC-5 and SEC-6 moved to Done. There is no public link to the Jira issues |
