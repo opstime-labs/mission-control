@@ -1866,7 +1866,7 @@
       "id": 28,
       "type": "table",
       "title": "Gate results per release run",
-      "description": "From evidence.json in each release's evidence bundle. Not run: switched off, skipped, cancelled, or an earlier gate failed. On Azure DevOps, rejecting the release review counts as failed in 6 and 7: verify and deploy are one job there. The audit gates run before this and are in the GitLab table.",
+      "description": "From evidence.json in each release's evidence bundle. Not run: switched off, skipped, cancelled, or an earlier gate failed. On Azure DevOps, a release review rejected before MCO-76 counts as failed in 6 and 7, although no signature check failed. The audit gates run before this and are in the GitLab table.",
       "gridPos": {
         "x": 0,
         "y": 70,

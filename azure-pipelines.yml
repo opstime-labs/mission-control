@@ -453,7 +453,13 @@ stages:
                     RESULT_VERIFY: pending   # Step B, right before deploy
 
                 # Step B: Verify signatures of what is in Nexus right now (fails closed)
-                - bash: ci/scripts/verify/verify-before-deploy.sh   # all logic shared by every CI tool
+                # The markers tell release-report.sh which step started and finished (MCO-76).
+                - bash: |
+                    set -euo pipefail
+                    echo "##vso[task.setvariable variable=VERIFY_RESULT;isOutput=true]started"
+                    ci/scripts/verify/verify-before-deploy.sh   # all logic shared by every CI tool
+                    echo "##vso[task.setvariable variable=VERIFY_RESULT;isOutput=true]success"
+                  name: VerifyVars
                   displayName: 'Verify Image & Raw Release Signatures Before Deploy'
                   env:
                     IMAGE_REF: $(IMAGE_REF)
@@ -462,7 +468,12 @@ stages:
                     NEXUS_PASS: $(NEXUS_PASS)
 
                 # Step C: Execute Ansible Blue/Green Cutover (pinned to the verified digest)
-                - bash: ci/scripts/deploy/deploy-sil.sh ansible   # all logic shared by every CI tool
+                - bash: |
+                    set -euo pipefail
+                    echo "##vso[task.setvariable variable=DEPLOY_RESULT;isOutput=true]started"
+                    ci/scripts/deploy/deploy-sil.sh ansible   # all logic shared by every CI tool
+                    echo "##vso[task.setvariable variable=DEPLOY_RESULT;isOutput=true]success"
+                  name: DeployVars
                   displayName: 'Execute Ansible Deployment'
                   env:
                     SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
@@ -532,9 +543,11 @@ stages:
       RESULT_RAW: $[ stageDependencies.PublishRawRelease.PackageAndUploadRaw.result ]
       RESULT_IMAGE: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['PushVars.PUSH_RESULT'] ]
       RESULT_SIGN: $[ stageDependencies.SecurityAndContainerPublish.ContainerTrivyAndPush.outputs['ImageVars.SIGN_RESULT'] ]
-      # Verify and deploy share the deployment job: its result stands for both.
-      RESULT_VERIFY: $[ stageDependencies.ReleaseReviewAndDeployToSIL.SILAnsibleDeployment.result ]
-      RESULT_DEPLOY: $[ stageDependencies.ReleaseReviewAndDeployToSIL.SILAnsibleDeployment.result ]
+      # Verify and deploy share one job, and Azure also calls that job Failed when the release review is
+      # rejected. The step markers tell these cases apart: empty = the step never started (MCO-76).
+      RESULT_DEPLOY_JOB: $[ stageDependencies.ReleaseReviewAndDeployToSIL.SILAnsibleDeployment.result ]
+      RESULT_VERIFY: $[ stageDependencies.ReleaseReviewAndDeployToSIL.SILAnsibleDeployment.outputs['SILAnsibleDeployment.VerifyVars.VERIFY_RESULT'] ]
+      RESULT_DEPLOY: $[ stageDependencies.ReleaseReviewAndDeployToSIL.SILAnsibleDeployment.outputs['SILAnsibleDeployment.DeployVars.DEPLOY_RESULT'] ]
       RESULT_HEALTH: $[ stageDependencies.VerifyAndRecover.IngressProbeAndRecovery.result ]   # SucceededWithIssues = rolled back
     jobs:
       - job: RecordAuditTrail
