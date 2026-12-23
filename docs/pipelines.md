@@ -78,6 +78,16 @@ to crawl, and Swagger is off in Production, so ZAP reads the endpoint list from
 * Limit: all four endpoints are GETs without parameters, so ZAP's injection rules have almost nothing to
   attack. The scan mainly checks responses, headers and well-known paths.
 
+## Tests and coverage
+
+`build-and-test.sh` runs the xUnit API tests with coverage on all four tools. SonarQube reads the OpenCover file.
+Azure DevOps also shows line and branch coverage of the C# code on the run page (MCO-78).
+
+* Measured in a sandbox on 2026-12-23: 9 tests, 93% of lines (94 of 101) and 60% of branches (6 of 10).
+* Not covered: the Kestrel hardening options (the tests use an in-memory server), the 503 path when the sensor library fails, and the fallback when `libsensor_hal.so` is missing.
+* The C library is not in these numbers. ASan, UBSan and Valgrind run its test harness, which measures no coverage.
+* Azure only shows the number. A minimum would belong in the SonarQube quality gate, so it applies to every tool.
+
 ## What differs per tool
 
 | | GitLab CI | GitHub Actions | Azure DevOps | Jenkins |
