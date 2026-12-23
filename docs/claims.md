@@ -44,6 +44,7 @@ These exist in the repository, but there is no linked run to show for them yet. 
 
 | Claim | What exists |
 | :--- | :--- |
+| GitLab SAST runs in the GitLab pipeline | [`gitlab-sast.md`](gitlab-sast.md): run in a sandbox with the analyzer built from source. To do: link the first pipeline that has it |
 | Automatic rollback and 503 fail-safe | [`verify-and-recover.sh`](../ci/scripts/deploy/verify-and-recover.sh), [`rollback.yml`](../ansible/rollback.yml), [`fail_safe.yml`](../ansible/fail_safe.yml). To do: record a failed deploy recovering |
 | Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
 | Azure signs and verifies | Checked by the maintainer; no link recorded |

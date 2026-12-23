@@ -60,7 +60,7 @@ for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:${PORT}/" && bre
 
 # A fake run: reports where the CI tools put them (GitHub layout: ci-artifacts/<name>-report).
 R="${WORK}/run"; A="${R}/ci-artifacts"
-mkdir -p "${A}"/{secret-scan-report,iac-scan-report,vuln-scan-report,lint-scan-report,image-scan-report,dast-reports,sonarqube,native-scan-report,codeql}
+mkdir -p "${A}"/{secret-scan-report,iac-scan-report,vuln-scan-report,lint-scan-report,image-scan-report,dast-reports,sonarqube,native-scan-report,codeql,gitlab-sast}
 echo '[]' > "${A}/secret-scan-report/gitleaks-report.json"
 echo '{"Results":[]}' > "${A}/iac-scan-report/iac-full.json"
 echo '{"Results":[]}' > "${A}/vuln-scan-report/vuln-full.json"
@@ -108,9 +108,10 @@ cc1: all warnings being treated as errors
 RESULT: FAIL, 2 finding line(s) (exit 1)
 TXT
 echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL"}},"results":[]}]}' > "${A}/codeql/cpp.sarif"
+echo '{"version":"15.2.4","scan":{"scanner":{"name":"Semgrep"}},"vulnerabilities":[]}' > "${A}/gitlab-sast/gl-sast-report.json"
 MAP=(secret-scan="${A}/secret-scan-report" iac-scan="${A}/iac-scan-report" vuln-scan="${A}/vuln-scan-report"
      lint-scan="${A}/lint-scan-report" licence-scan="${A}/licence-scan-report" image-scan="${A}/image-scan-report"
-     native-scan="${N}" dast-reports="${A}/dast-reports" sonarqube="${A}/sonarqube" codeql="${A}/codeql")
+     native-scan="${N}" dast-reports="${A}/dast-reports" sonarqube="${A}/sonarqube" codeql="${A}/codeql" gitlab-sast="${A}/gitlab-sast")
 export DEFECTDOJO_URL="http://127.0.0.1:${PORT}" DEFECTDOJO_API_KEY="dd_test_KEY123"
 export CI_TOOL=GitHub BRANCH=main RUN_ID=77 TARGET_RELEASE_TAG=v9.9.9 GIT_COMMIT_FULL=abcabcabcabcabcabcabcabcabcabcabcabcabca
 run() { (cd "${R}" && "${S}/traceability/defectdojo-push.sh" "$@") > "${WORK}/out.txt" 2>&1; }
@@ -118,7 +119,7 @@ calls() { python3 -I -c "import json,sys; c=json.load(open('${WORK}/calls.json')
 
 # 1. Every present report pushed once, to the right parser and test title.
 run "${MAP[@]}" || { cat "${WORK}/out.txt"; fail "push should pass"; }
-[ "$(calls 'len(c)')" = 13 ] || { cat "${WORK}/out.txt"; fail "expected 13 uploads, got $(calls 'len(c)')"; }
+[ "$(calls 'len(c)')" = 14 ] || { cat "${WORK}/out.txt"; fail "expected 14 uploads, got $(calls 'len(c)')"; }
 EXPECT="Gitleaks Scan|gitleaks (git history)
 Trivy Scan|Trivy IaC (config)
 Trivy Scan|Trivy dependencies (NuGet lock files)
@@ -129,12 +130,13 @@ SonarQube Scan|SonarQube (open issues + hotspots)
 Cppcheck Scan|cppcheck (src/native)
 SARIF|clang-tidy (src/native)
 SARIF|gcc -fanalyzer (src/native)
+GitLab SAST Report|GitLab SAST (Semgrep)
 CodeQL Scan|CodeQL cpp
 Trivy Scan|Trivy image linux/amd64
 Trivy Scan|Trivy image linux/arm64"
 [ "$(calls '"\n".join(x["scan_type"]+"|"+x["test_title"] for x in c)')" = "${EXPECT}" ] || fail "parser/test mapping"
 [ "$(calls 'any("candidate" in x["file_name"] or "gate" in x["file_name"] for x in c)')" = False ] || fail "candidate or gate file pushed"
-pass "13 reports -> 13 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
+pass "14 reports -> 14 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
 
 # 2. Run metadata and reimport settings on every push.
 [ "$(calls 'all(x["engagement_name"]=="CI GitHub main" and x["product_name"]=="mission-control" and x["product_type_name"]=="MissionControl" and x["version"]=="v9.9.9" and x["build_id"]=="77" and x["branch_tag"]=="main" and x["commit_hash"].startswith("abcabcabcabc") and x["auto_create_context"]=="true" and x["close_old_findings"]=="true" and x["verified"]=="false" for x in c)')" = True ] || fail "metadata"
@@ -182,12 +184,12 @@ grep -rq "${DEFECTDOJO_API_KEY}" "${WORK}/out.txt" "${R}/defectdojo/" && fail "A
 pass "summary: per-test stats, missing reports listed, product link; key not in log or summary"
 
 # 4b. Licences: the filtered findings file is pushed, never the full inventory (MCO-70).
-#     (The fake server keeps the 13 uploads of run 1.)
+#     (The fake server keeps the 14 uploads of run 1.)
 mkdir -p "${A}/licence-scan-report"
 echo '{"Results":[{"Target":"full"}]}' > "${A}/licence-scan-report/licence-full.json"
 echo '{"Results":[{"Target":"filtered"}]}' > "${A}/licence-scan-report/licence-findings.json"
 run licence-scan="${A}/licence-scan-report" || fail "licence push should pass"
-[ "$(calls '[(x["test_title"], x["file_name"], "filtered" in x["file_body"]) for x in c[13:]]')" = "[('Trivy licences (NuGet)', 'licence-findings.json', True)]" ] || fail "licence report pushed"
+[ "$(calls '[(x["test_title"], x["file_name"], "filtered" in x["file_body"]) for x in c[14:]]')" = "[('Trivy licences (NuGet)', 'licence-findings.json', True)]" ] || fail "licence report pushed"
 rm -r "${A}/licence-scan-report"
 pass "licences: only the filtered findings file is pushed"
 

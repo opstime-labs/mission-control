@@ -34,6 +34,7 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 | `native-scan/clang-tidy.txt` (converted to SARIF) | SARIF | clang-tidy (src/native) |
 | `native-scan/gcc-analyzer.txt` (converted to SARIF) | SARIF | gcc -fanalyzer (src/native) |
 | `codeql/<language>.sarif` (GitHub only, from `codeql.yml`) | CodeQL Scan | CodeQL cpp, CodeQL csharp |
+| `gitlab-sast/gl-sast-report.json` (GitLab only) | GitLab SAST Report | GitLab SAST (Semgrep) |
 
 * Image scans: only the **pushed digest** per platform (what ships), not the local candidate scan.
   The image reference is sent **without tag and digest** (`nexus.../sensor-gateway (ubuntu 24.04)`):
@@ -244,6 +245,10 @@ Tested (2026-12-21, second change, same disposable setup):
   CWE (e.g. cppcheck CWE-788/401, gcc CWE-122/401); a second push left them unchanged, the clean code
   closed them all, the bug again reactivated them. Real CodeQL 2.27.7 SARIF (`cpp/very-likely-overrunning-write`
   on the same bug) was accepted and unchanged on reimport. `defectdojo-push-test.sh` covers the conversion.
+
+* GitLab SAST (MCO-77, 2026-12-23), against a disposable 3.6.100: a real `gl-sast-report.json` gave 3 findings with
+  file, line and CWE. A second push left them unchanged, an empty report closed them, the first report reactivated
+  them, and a finding marked false positive stayed that way.
 
 Seen on the homelab since then (2026-12-21 to 2026-12-22): GitHub run #214 pushed 13 reports, GitLab #127
 ran `push_findings` green, CodeQL results arrived from the GitHub workflow, and Jira issues were created.
