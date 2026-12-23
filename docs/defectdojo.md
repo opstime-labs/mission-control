@@ -248,7 +248,12 @@ Tested (2026-12-21, second change, same disposable setup):
 Seen on the homelab since then (2026-12-21 to 2026-12-22): GitHub run #214 pushed 13 reports, GitLab #127
 ran `push_findings` green, CodeQL results arrived from the GitHub workflow, and Jira issues were created.
 
-Not seen yet: the Jenkins push, and a Jira issue closing after a real fix.
+A Jira issue closing after a real fix was seen on 2026-12-22: the ShellCheck notes were grouped and verified, which
+filed SEC-5 and SEC-6. After the fix was merged,
+[GitHub run #223](https://github.com/opstime-labs/mission-control/actions/runs/51099719529) closed all 68
+findings, and both issues moved to Done without anyone touching them in Jira.
+
+Not seen yet: the Jenkins push.
 
 ## 7. Limits
 
@@ -309,13 +314,14 @@ script refused a wrong token and an empty project, set everything on the second 
 duplicates; verifying two findings created two issues with the mapped priority and CWE label;
 unverified ones were not filed; a reimport that closed them sent the close transition, one that found
 them again sent the reopen transition, and no second issue was created. Not tested: a real Jira Cloud
-site (field and workflow differences).
+site (field and workflow differences). Filing and closing have since worked on the homelab's real Jira Cloud
+project (section 6); reopening an issue there has not been seen yet.
 
 **Many small findings, one Jira issue.** Verifying 50 lint findings one by one files 50 issues. Group them
 first: open the **test** (the product's findings list has no "create group"), select the findings, Bulk Edit, tick
 Status with Active + Verified, and Group with Create + a name, then submit. DefectDojo files one issue for
-the group and closes it when every finding in the group is closed (read in the 3.6.100 source, not yet seen
-on the homelab). Do not remove verified findings from a group: each one then gets its own issue.
+the group and closes it when every finding in the group is closed (seen on the homelab, section 6).
+Do not remove verified findings from a group: each one then gets its own issue.
 
 Groups need a **Jira minimum severity** in System Settings. With it empty, DefectDojo 3.6.100 creates the
 group and then answers HTTP 500 at the Jira push (seen on the homelab, 2026-12-22), and a reimport that

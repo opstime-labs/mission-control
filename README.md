@@ -4,7 +4,7 @@ A homelab DevSecOps pipeline that scans, signs, attests and verifies every relea
 
 This is a personal project with simulated sensor data, not connected to any employer, customer or real system.
 
-[![GitLab pipeline](https://gitlab.com/opstime-labs/mission-control/badges/main/pipeline.svg)](https://gitlab.com/opstime-labs/mission-control/-/pipelines)
+[![GitLab pipeline](https://gitlab.com/opstime-labs/mission-control/badges/main/pipeline.svg?key_text=GitLab+pipeline&key_width=100)](https://gitlab.com/opstime-labs/mission-control/-/pipelines)
 [![GitHub pipeline](https://github.com/opstime-labs/mission-control/actions/workflows/mission-control-ci-cd.yml/badge.svg?branch=main)](https://github.com/opstime-labs/mission-control/actions/workflows/mission-control-ci-cd.yml)
 [![CodeQL](https://github.com/opstime-labs/mission-control/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/opstime-labs/mission-control/actions/workflows/codeql.yml)
 
