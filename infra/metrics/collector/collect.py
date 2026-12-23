@@ -72,11 +72,13 @@ def nexus_headers():
 
 
 def list_bundles(base, headers):
-    """Yield every asset of the raw repository whose name looks like an evidence bundle."""
-    query = {"repository": os.environ.get("NEXUS_REPOSITORY", "raw-hosted"), "name": f"*{BUNDLE_PREFIX}*"}
+    """Yield every asset of the raw repository whose name looks like an evidence bundle.
+
+    Listed, not searched: newer Nexus versions refuse a search that starts with a wildcard (HTTP 400)."""
+    query = {"repository": os.environ.get("NEXUS_REPOSITORY", "raw-hosted")}
     while True:
-        page = fetch_json(f"{base}/service/rest/v1/search/assets?{urllib.parse.urlencode(query)}", headers)
-        yield from page["items"]
+        page = fetch_json(f"{base}/service/rest/v1/assets?{urllib.parse.urlencode(query)}", headers)
+        yield from (a for a in page["items"] if a["path"].rpartition("/")[2].startswith(BUNDLE_PREFIX))
         if not page.get("continuationToken"):
             return
         query["continuationToken"] = page["continuationToken"]

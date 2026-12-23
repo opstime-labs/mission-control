@@ -135,12 +135,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, JOBS[pid])
             return self.send(200, PIPES)
         if self.headers.get("Authorization") != AUTH: return self.send(401, {})
-        if u.path == "/service/rest/v1/search/assets":
-            files = dict(FILES)
+        if u.path == "/service/rest/v1/assets":
+            files = {**FILES, "sensor-gateway/gitlab-1/gateway.tar.gz": b"not a bundle"}
             if mode == "bad": files[N % ("azdo-3", 3)] = b"not a zip"
             names = sorted(files); start = int(q.get("continuationToken", ["0"])[0])   # one per page
             nxt = str(start + 1) if start + 1 < len(names) else None
-            return self.send(200, {"items": [{"path": n, "repository": "raw-hosted", "lastModified": "2026-12-22T12:00:00.000+00:00",
+            return self.send(200, {"items": [{"path": "/" + n, "repository": "raw-hosted", "lastModified": "2026-12-22T12:00:00.000+00:00",
                              "checksum": {"sha256": str(hash(n))}} for n in names[start:start + 1]], "continuationToken": nxt})
         path = u.path.removeprefix("/repository/raw-hosted/")
         self.send(200, FILES.get(path, b"not a zip"))
@@ -205,5 +205,8 @@ for q in queries:
 PY
 sql -f - < "${WORK}/panels.sql" >/dev/null || fail "a dashboard query failed"
 pass "$(($(wc -l < "${WORK}/panels.sql") - 1)) dashboard queries run as grafana_reader"
+if infra/metrics/check.sh > "${WORK}/check.log" 2>&1; then fail "check.sh passed although the last Nexus run failed"; fi
+grep -q 'FAIL  collector nexus' "${WORK}/check.log" || fail "check.sh did not name Nexus: $(cat "${WORK}/check.log")"
+echo ok > "${WORK}/mode"; collect >/dev/null || fail "last run"
 infra/metrics/check.sh >/dev/null || fail "check.sh at the end"
 echo "ALL PASSED"

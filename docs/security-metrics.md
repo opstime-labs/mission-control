@@ -104,7 +104,7 @@ Tested on 2026-12-23, in throwaway containers, not on the homelab:
 
 * `ci/tests/metrics-dashboard-test.sh`: the grants, the collector against a fake Nexus and GitLab (paging, retried jobs, rate limit, wrong password, broken bundle), the calculations with known answers, and every dashboard query as `grafana_reader`. No pipeline runs it.
 * DefectDojo 3.6.100 with made-up reports sent by the real `defectdojo-push.sh`: setup, `check.sh`, and Grafana 13.4.1 drawing every panel without a query error.
-* Nexus 3.70.1 with a browse-and-read account: listing and reading bundles.
+* Nexus 3.70.1 and 3.76.1 with a browse-and-read account: listing and reading bundles. Community Edition 3.99.2 refuses a search that starts with a wildcard, which failed on the homelab, so the collector lists the repository instead. Listing real bundles there was not tested in a throwaway container.
 * GitLab's real API: all 109 pipelines of `main` that ran, over several runs because of the rate limit. The computed duration of #140 (419 s) and #127 (394 s) equals GitLab's.
 
 Not tested yet: the homelab's own data, a Dependency-Track finding, and an upgrade of DefectDojo.

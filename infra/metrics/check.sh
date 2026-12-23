@@ -29,6 +29,14 @@ works "closures counted / excluded" "SELECT count(*) FILTER (WHERE excluded_beca
 works "scanner reports seen / expected" "SELECT count(last_report) || ' / ' || count(*) FROM metrics.last_reports()"
 works "evidence bundles, GitLab pipelines" "SELECT (SELECT count(*) FROM metrics.release_run) || ', ' || (SELECT count(*) FROM metrics.gitlab_pipeline)"
 works "collector"                   "SELECT source || ' ' || message FROM metrics.collector_run ORDER BY 1"
+for source in config nexus gitlab; do   # the last run of each must have worked; no row = it has not run yet
+  ok="$(as_reader "SELECT coalesce(last_success = last_attempt, false) FROM metrics.collector_run WHERE source = '${source}'")" || true
+  case "${ok}" in
+    t)  ;;
+    "") echo "NOTE  collector ${source}: has not run yet" ;;
+    *)  echo "FAIL  collector ${source}: the last run failed (docker compose logs metrics-collector)"; FAILED=1 ;;
+  esac
+done
 refused "API keys"                  "SELECT key FROM public.authtoken_token"
 refused "password hashes"           "SELECT password FROM public.auth_user"
 refused "sessions"                  "SELECT session_data FROM public.django_session"
