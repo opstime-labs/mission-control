@@ -1,5 +1,5 @@
 {
-  "_comment": "Closures in DefectDojo that were not fixes, so they must not count in the time to fix. Matched on the DefectDojo test title (SQL LIKE) the time the finding was closed (UTC) and, if ci_tool is given, that CI tool only. Every entry needs a reason.",
+  "_comment": "Closures in DefectDojo that were not fixes, so they must not count in the time to fix. Matched on the DefectDojo test title (SQL LIKE), the time the finding was closed (UTC) and, if ci_tool is given, that CI tool only. Every entry needs a reason.",
   "exclusions": [
     {
       "id": "image-digest-churn",
