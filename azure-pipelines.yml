@@ -555,6 +555,15 @@ stages:
         steps:
           - checkout: self
 
+          # Azure refuses an artifact name that this run already used, and this stage runs again when a stage
+          # before it is rerun, for example to approve a release that was rejected at first (MCO-76).
+          - bash: |
+              s="${SYSTEM_STAGEATTEMPT:-1}" j="${SYSTEM_JOBATTEMPT:-1}" suffix=""
+              if [ "$s.$j" != 1.1 ]; then suffix="-attempt-$s.$j"; fi
+              echo "##vso[task.setvariable variable=ATTEMPT_SUFFIX]$suffix"
+            name: AttemptSuffix
+            displayName: 'Name the Artifacts of a Rerun'
+
           - bash: ci/scripts/traceability/release-report.sh summary   # all logic shared by every CI tool
             displayName: 'Post Audit Summary (from real results)'
             env:
@@ -637,7 +646,7 @@ stages:
             condition: succeededOrFailed()
             inputs:
               targetPath: '$(Build.SourcesDirectory)/defectdojo'
-              artifact: 'defectdojo-push'
+              artifact: 'defectdojo-push$(ATTEMPT_SUFFIX)'
               publishLocation: 'pipeline'
             displayName: 'Publish DefectDojo Push Summary'
             continueOnError: true
@@ -646,6 +655,6 @@ stages:
             condition: succeededOrFailed()
             inputs:
               targetPath: '$(Build.SourcesDirectory)/release-report'
-              artifact: 'release-report'
+              artifact: 'release-report$(ATTEMPT_SUFFIX)'
               publishLocation: 'pipeline'
             displayName: 'Publish Audit Evidence'

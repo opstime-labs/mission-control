@@ -61,7 +61,9 @@ so it signs the manifest, not the zip). The job checks the signature against the
 | Azure DevOps | Yes, on `main` (Azure OIDC) | `raw-hosted/sensor-gateway/azdo-<build id>/` |
 | Jenkins | **No** (no Vault signer, same as its raw release); `MANIFEST.txt` says so | `raw-hosted/sensor-gateway/jenkins-<build number>/` |
 
-The zip is also kept as part of the `release-report` CI artifact (90 days). If the bundle cannot be
+The zip is also kept as part of the `release-report` CI artifact (90 days). On Azure DevOps a rerun adds
+its own, for example `release-report-attempt-2.1`. In Nexus the bundle of a rerun has the same name, so
+it replaces the first one: the CI artifact is then the only copy of the earlier result. If the bundle cannot be
 built, signed or uploaded, the audit summary job fails (Jenkins: build marked unstable), because
 evidence that was not stored is a failed audit record.
 
