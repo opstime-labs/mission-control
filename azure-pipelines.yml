@@ -261,6 +261,25 @@ stages:
               searchFolder: '$(Build.SourcesDirectory)/TestResults'
               failTaskOnFailedTests: true
 
+          # MCO-78: line and branch coverage on the run page (Code Coverage tab). Shown, not gated here.
+          # One folder level only: the trx logger keeps a second copy of the file deeper down.
+          # A failure here is a warning: the release goes on, and the evidence shows the build as DEGRADED.
+          - task: UseDotNet@2
+            displayName: 'Install .NET for the Coverage Publisher'
+            condition: succeededOrFailed()
+            continueOnError: true
+            inputs:
+              packageType: 'sdk'
+              version: '10.0.x'
+
+          - task: PublishCodeCoverageResults@2
+            displayName: 'Publish Code Coverage'
+            condition: succeededOrFailed()
+            continueOnError: true
+            inputs:
+              summaryFileLocation: '$(Build.SourcesDirectory)/TestResults/*/coverage.cobertura.xml'
+              pathToSources: '$(Build.SourcesDirectory)'   # tests ran in the builder container, under /workspace
+
           - publish: TestResults
             artifact: test-results-trx
             displayName: 'Publish TRX test results (for the evidence bundle)'

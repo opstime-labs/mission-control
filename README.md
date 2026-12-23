@@ -52,6 +52,7 @@ flowchart TB
 | C# SAST | SonarQube, Roslyn analyzers | Blocks on the quality gate or any compiler warning | Done | [pipelines](docs/pipelines.md) |
 | C code safety | cppcheck, clang-tidy, gcc `-fanalyzer`, ASan/UBSan, Valgrind | Blocks on any finding | Done | [C analysis](docs/c-static-analysis.md) |
 | Data-flow SAST | CodeQL (GitHub) | Reports only | Done | [C analysis](docs/c-static-analysis.md) |
+| Pattern SAST | GitLab SAST (GitLab) | Reports only | Added, first pipeline run pending | [GitLab SAST](docs/gitlab-sast.md) |
 | Image scan | Trivy, on the pushed digest, amd64 and arm64 | Blocks on HIGH/CRITICAL | Done | [CVEs](docs/vulnerability-scanning.md) |
 | SBOM | CycloneDX, signed onto the digest | Blocks deploy if missing | Done | [SBOM](docs/sbom.md) |
 | Signing and provenance | cosign, Vault transit, OIDC login | Blocks deploy if verification fails | Done | [signing](docs/signing.md), [keys](docs/signing-and-keys.md) |

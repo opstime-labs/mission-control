@@ -1,0 +1,51 @@
+# GitLab SAST (MCO-77)
+
+GitLab's own SAST analyzer runs in the `audit` stage as `semgrep-sast`. It reports only: the blocking SAST gates are SonarQube and the [C analyzers](c-static-analysis.md).
+
+**Status:** wired in and tested in a sandbox. Not yet run on the GitLab runner.
+
+## What runs
+
+| Question | Answer |
+| :--- | :--- |
+| Source | GitLab's managed template `Jobs/SAST.gitlab-ci.yml` |
+| Engine | Semgrep with GitLab's rules. It matches patterns inside one file |
+| Code | C#, C and Python, plus YAML. Not `tests/`, which holds the planted C bugs. No shell rules (ShellCheck covers those) |
+| Runner | The docker-executor scanner runner (tag `docker`): not privileged, no Docker socket, GitLab analyzer images only |
+| Result | `gl-sast-report.json`, copied to `gitlab-sast/`, then to the evidence bundle and to DefectDojo |
+| Turn off | Pipeline input `ENABLE_GITLAB_SAST=false` |
+
+GitLab shows SAST results in merge requests and a vulnerability report only on the Ultimate tier. This project is on Free, where the job gives a JSON file, so DefectDojo is the place to read and triage it. Data-flow analysis across files (GitLab Advanced SAST) is Ultimate too. Here CodeQL does that, on GitHub.
+
+## First results (2026-12-23, sandbox)
+
+The analyzer was built from GitLab's source (v6.48.0, Semgrep 1.189.0, rules v2.10.3), because the sandbox could not download the image. It scanned 47 files and found 3 things. All three look like false positives; a person still has to confirm that in DefectDojo.
+
+| Severity | Where | Rule | Why it is not a bug here |
+| :--- | :--- | :--- | :--- |
+| High | `infra/metrics/collector/collect.py:251` | SQL built from a string (CWE-89) | The table name comes from a fixed list of three names in the code |
+| Medium | `ci/scripts/traceability/diag-to-sarif.py:50` | XML parser (CWE-611) | It reads the report our own cppcheck run just wrote |
+| Medium | `src/native/sensor_hal.c:19` | `open()` can be a race (CWE-362) | The race needs a check before the `open()`; that check was removed in MCO-52. The rule flags every `open()` |
+
+A finding marked false positive in DefectDojo stays that way on the next push (tested).
+
+## On the 12 planted C bugs
+
+Same rule as in the [comparison](c-static-analysis.md): a finding must point at the BUG line.
+
+* It caught 3 of 12: heap overflow, format string, and the `access()`-then-`open()` race.
+* No other tool caught the race. With GitLab SAST the static tools together reach 11 of 12.
+* That hit is weak evidence. The rule flags any `open()`, so it also flags the fixed code in `sensor_hal.c`. It marks a place to review; it does not detect the race.
+
+## The other CI tools
+
+GitLab SAST needs GitLab. On the others:
+
+* **GitHub:** CodeQL.
+* **Azure DevOps:** Microsoft's native scanner is GitHub Advanced Security for Azure DevOps (CodeQL). It [works only with Azure Repos](https://learn.microsoft.com/en-us/azure/devops/repos/security/configure-github-advanced-security-features), and this code is on GitHub. It is also paid ([$30 per active committer a month](https://devblogs.microsoft.com/devops/github-secret-protection-and-github-code-security-for-azure-devops/) for Code Security). The free [Microsoft Security DevOps](https://github.com/microsoft/security-devops-azdevops) extension lists no C# or C source analyzer. Azure still runs the blocking SonarQube and C analyzer gates.
+* **Jenkins:** no native scanner; same SonarQube and C analyzer gates.
+
+## Limits
+
+* The template and the analyzer image (`semgrep:6`) are GitLab's and move with GitLab, unlike the other tools here, which are pinned by digest. A new rule can add a finding without a code change.
+* If the scanner runner is offline, `audit_summary` and `push_findings` wait for this job. Turn it off with the input.

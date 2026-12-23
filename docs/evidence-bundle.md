@@ -14,7 +14,7 @@ audit summary job, after `release-report.sh summary`:
 | `evidence/evidence.json` | CI tool, run ID and URL, branch, short **and full** commit SHA, Jira key, release tag, image ref and digest, raw release URL, outcome, result of every gate | `release-report.sh summary` |
 | `evidence/summary.txt` | The audit comment posted to Jira | `release-report.sh summary` |
 | `evidence/raw-release/` | The raw release's `.sha256` (+ `.sig`), CycloneDX SBOM, provenance (+ `.sig`) | Downloaded **from Nexus**: what was published, not a local copy |
-| `evidence/reports/<name>/` | `secret-scan`, `iac-scan`, `vuln-scan`, `lint-scan`, `licence-scan`, `image-scan`, `native-scan`, `TestResults` (TRX), `sbom` (image SBOMs), `dast-reports` (ZAP, with `zap-coverage.txt`: the endpoints it reached) | The jobs' CI artifacts |
+| `evidence/reports/<name>/` | `secret-scan`, `iac-scan`, `vuln-scan`, `lint-scan`, `licence-scan`, `image-scan`, `native-scan`, `gitlab-sast` (GitLab only), `TestResults` (TRX), `sbom` (image SBOMs), `dast-reports` (ZAP, with `zap-coverage.txt`: the endpoints it reached) | The jobs' CI artifacts |
 | `evidence/index.html` | One page per release: run, Jira key, full SHA, image, the pipeline gates coloured by result, every report folder linked (with its gate file) or listed as missing | Generated (`ci/scripts/lib/evidence_index.py`) |
 | `evidence/MANIFEST.txt` | What is included, **what is missing and why**, signing status | Generated |
 | `evidence/SHA256SUMS` | SHA-256 of every other file in the zip | Generated |
