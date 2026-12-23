@@ -44,12 +44,15 @@ echo "--> Build (zero warnings, deterministic)"
 dotnet build MissionControl.sln -c Release --no-restore \
   /p:TreatWarningsAsErrors=true /p:ContinuousIntegrationBuild=true /p:Deterministic=true
 
-echo "--> Test (TRX + OpenCover)"
+echo "--> Test (TRX + coverage: OpenCover for SonarQube, Cobertura for the CI tool; generated code left out)"
+# Azure's agent keeps its workspace between runs: coverage left from an older run would be merged in.
+rm -rf /workspace/TestResults || echo "WARNING: old TestResults could not be removed; coverage may include an older run" >&2
 mkdir -p /workspace/TestResults
 dotnet test tests/MissionControl.Tests/MissionControl.Tests.csproj -c Release --no-build \
   --logger "trx;LogFileName=test_results.trx" --results-directory /workspace/TestResults \
   --collect:"XPlat Code Coverage" \
-  -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+  -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover,cobertura \
+  'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile=**/*.g.cs'
 
 echo "--> SonarQube end (fails here if the quality gate fails)"
 dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
