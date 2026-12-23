@@ -7,6 +7,7 @@ Fills the PostgreSQL schema "metrics" (infra/metrics/db/schema.sql) with what De
   nexus    evidence.json out of every release evidence bundle: gate results, outcome, and whether a
            signature file is stored next to it (docs/evidence-bundle.md)
   gitlab   pipelines of main with their jobs, retried ones included, from GitLab's public API
+  github   the last 100 pipeline runs of main, from GitHub's public API
   config   the two files in /config: designed coverage, and closures that were not fixes
 
 Every source is read-only and collected on its own, so one that is down does not stop the others.
@@ -62,6 +63,12 @@ def text(value, limit=300):
     return " ".join(str("" if value is None else value).replace("\x00", "").split())[:limit]
 
 
+def link(value):
+    """A web link that is safe to show as one, or an empty string."""
+    url = text(value, 1000).replace(" ", "%20")
+    return url if url.startswith(("https://", "http://")) else ""
+
+
 # --- Nexus: evidence bundles -------------------------------------------------------------------
 
 def nexus_headers():
@@ -106,7 +113,8 @@ def collect_nexus(db):
     if not zips:
         # An account without the browse privilege gets an empty list, not an error.
         raise ValueError("Nexus lists no evidence bundle (is the account allowed to browse the repository?)")
-    known = {r[0]: (r[1], r[2]) for r in db.execute("SELECT asset_path, sha256, signature_stored FROM metrics.release_run")}
+    known = {r[0]: (r[1], r[2]) for r in db.execute("SELECT asset_path, sha256, signature_stored FROM metrics.release_run"
+                                                    " WHERE run_url IS NOT NULL")}
     new, bad = 0, []
     for path, asset in zips.items():
         sha, signed = asset["checksum"]["sha256"], path + ".sha256.sig" in assets
@@ -121,10 +129,10 @@ def collect_nexus(db):
             continue
         with db.transaction():
             db.execute("DELETE FROM metrics.release_run WHERE asset_path = %s", (path,))
-            db.execute("INSERT INTO metrics.release_run VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            db.execute("INSERT INTO metrics.release_run VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                        (path, sha, asset["lastModified"], text(ev.get("ci_tool")), text(ev.get("run_id")),
                         text(ev.get("release_tag")), text(ev.get("commit_full") or ev.get("commit")),
-                        text(ev.get("outcome")), signed))
+                        text(ev.get("outcome")), signed, link(ev.get("run_url"))))
             for gate, result in ev["gates"].items():
                 db.execute("INSERT INTO metrics.gate_result VALUES (%s,%s,%s)", (path, text(gate), text(result)))
         new += 1
@@ -189,6 +197,23 @@ def collect_gitlab(db):
     return f"ok: {len(pipelines)} pipelines, {len(todo)} new or changed"
 
 
+# --- GitHub: pipeline runs of main -----------------------------------------------------------------
+
+def collect_github(db):
+    base = f"{os.environ['GITHUB_API'].rstrip('/')}/repos/{os.environ['GITHUB_REPOSITORY']}"
+    workflow = urllib.parse.quote(os.environ.get("GITHUB_WORKFLOW_FILE", "mission-control-ci-cd.yml"), safe="")
+    # One request. A pull request from a fork can also have a branch called main: left out.
+    page = fetch_json(f"{base}/actions/workflows/{workflow}/runs?branch=main&exclude_pull_requests=true&per_page=100")
+    runs = [r for r in page["workflow_runs"] if r["event"] != "pull_request"]
+    with db.transaction():
+        db.execute("DELETE FROM metrics.github_run")
+        for r in runs:
+            db.execute("INSERT INTO metrics.github_run VALUES (%s,%s,%s,%s,%s)",
+                       (r["id"], r["run_number"], text(r["conclusion"] or r["status"]), r["run_started_at"],
+                        link(r["html_url"])))
+    return f"ok: {len(runs)} runs"
+
+
 # --- Config files ----------------------------------------------------------------------------------
 
 def load(name):
@@ -223,7 +248,7 @@ def collect_config(db):
 
 # --- Main ---------------------------------------------------------------------------------------------
 
-SOURCES = {"config": collect_config, "nexus": collect_nexus, "gitlab": collect_gitlab}
+SOURCES = {"config": collect_config, "nexus": collect_nexus, "gitlab": collect_gitlab, "github": collect_github}
 
 
 def collect():
@@ -252,7 +277,7 @@ def main():
         sys.exit(0 if collect() else 1)
     if sys.argv[1:]:
         sys.exit("usage: collect.py [--once]")
-    interval = max(60, int(os.environ.get("COLLECT_INTERVAL_SECONDS", "3600")))
+    interval = max(60, int(os.environ.get("COLLECT_INTERVAL_SECONDS", "900")))
     while True:
         try:
             collect()

@@ -28,8 +28,9 @@ works "open findings (Dependency-Track)" "SELECT count(*) FROM metrics.findings(
 works "closures counted / excluded" "SELECT count(*) FILTER (WHERE excluded_because IS NULL) || ' / ' || count(excluded_because) FROM metrics.closures()"
 works "scanner reports seen / expected" "SELECT count(last_report) || ' / ' || count(*) FROM metrics.last_reports()"
 works "evidence bundles, GitLab pipelines" "SELECT (SELECT count(*) FROM metrics.release_run) || ', ' || (SELECT count(*) FROM metrics.gitlab_pipeline)"
+works "latest run per CI tool"      "SELECT ci_tool || ' ' || status || coalesce(' ' || run, '') FROM metrics.latest_runs()"
 works "collector"                   "SELECT source || ' ' || message FROM metrics.collector_run ORDER BY 1"
-for source in config nexus gitlab; do   # the last run of each must have worked; no row = it has not run yet
+for source in config nexus gitlab github; do   # the last run of each must have worked; no row = it has not run yet
   ok="$(as_reader "SELECT coalesce(last_success = last_attempt, false) FROM metrics.collector_run WHERE source = '${source}'")" || true
   case "${ok}" in
     t)  ;;
