@@ -141,8 +141,13 @@ class H(BaseHTTPRequestHandler):
             def run(n, event, status, conclusion):
                 return {"id": n, "run_number": n, "event": event, "status": status, "conclusion": conclusion,
                         "run_started_at": f"2026-12-22T{n}:00:00Z", "html_url": f"https://github.example/{n}"}
-            return self.send(200, {"workflow_runs": [run(13, "pull_request", "completed", "failure"),
+            runs = [run(14, "push", "completed", "failure") | {"run_attempt": 2 if mode == "rerun" else 1}] if mode in ("rejected", "gate", "refused", "rerun") else []
+            return self.send(200, {"workflow_runs": runs + [run(13, "pull_request", "completed", "failure"),
                              run(12, "push", "waiting", None), run(11, "push", "completed", "success")]})
+        if u.path == "/github/repos/owner/repo/actions/runs/14/approvals":
+            if "Authorization" in self.headers: return self.send(400, {"error": "Nexus credentials sent to GitHub"})
+            if mode == "refused": return self.send(403, {})
+            return self.send(200, [{"state": "approved" if mode == "gate" else "rejected"}])
         if self.headers.get("Authorization") != AUTH: return self.send(401, {})
         if u.path == "/service/rest/v1/assets":
             files = {**FILES, "sensor-gateway/gitlab-1/gateway.tar.gz": b"not a bundle"}
@@ -181,6 +186,13 @@ out="$(collect)"; grep -q '3 bundles, 0 new' <<< "${out}" || fail "unchanged bun
 is "latest run per CI tool" "SELECT string_agg(ci_tool || '=' || status || coalesce(run, '') || ' ' || coalesce(url, ''), ',') FROM metrics.latest_runs()" \
   "GitLab=passed#3 https://gitlab.example/p,GitHub=waiting for approval#12 https://github.example/12,Azure DevOps=passed#4 http://ci.example/a%20b/4,Jenkins=passed#2 "
 is "GitHub's last passed run" "SELECT last_passed = '2026-12-22T11:00Z' FROM metrics.latest_runs() WHERE ci_tool = 'GitHub'" t
+for case in "rejected=review rejected" "gate=failed" "refused=failed" "rerun=failed"; do
+  echo "${case%%=*}" > "${WORK}/mode"
+  out="$(collect 2>&1)" || fail "GitHub run, ${case%%=*}: ${out}"
+  is "failed GitHub run, ${case%%=*}" "SELECT status FROM metrics.latest_runs() WHERE ci_tool = 'GitHub'" "${case#*=}"
+done
+echo ok > "${WORK}/mode"
+pass "a rejected release review on GitHub is not shown as a failed run"
 sql -c "UPDATE metrics.release_run SET run_url = NULL WHERE ci_tool = 'GitLab'"
 out="$(collect)"; grep -q '3 bundles, 1 new' <<< "${out}" || fail "a bundle stored before run_url existed was not read again: ${out}"
 sql -c "DELETE FROM metrics.release_run WHERE ci_tool = 'Jenkins'"

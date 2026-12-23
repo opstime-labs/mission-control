@@ -199,12 +199,30 @@ def collect_gitlab(db):
 
 # --- GitHub: pipeline runs of main -----------------------------------------------------------------
 
+def review_rejected(base, run):
+    """True if this failed run stopped because a person rejected its release review (MCO-76).
+
+    GitHub calls such a run failed. After a re-run the old answer still stands in the review history and
+    says nothing about the new attempt, so only first attempts count."""
+    if run["conclusion"] != "failure" or run.get("run_attempt") != 1:
+        return False
+    try:
+        reviews = fetch_json(f"{base}/actions/runs/{run['id']}/approvals")
+    except urllib.error.HTTPError as err:   # refused or rate limited: "failed" is still true
+        print(f"github: reviews of run #{run['run_number']} not read: HTTP {err.code}", file=sys.stderr, flush=True)
+        return False
+    return any(review["state"] == "rejected" for review in reviews)
+
+
 def collect_github(db):
     base = f"{os.environ['GITHUB_API'].rstrip('/')}/repos/{os.environ['GITHUB_REPOSITORY']}"
     workflow = urllib.parse.quote(os.environ.get("GITHUB_WORKFLOW_FILE", "mission-control-ci-cd.yml"), safe="")
-    # One request. A pull request from a fork can also have a branch called main: left out.
+    # One request, and one more if the newest run failed. A pull request from a fork can also have a branch called main: left out.
     page = fetch_json(f"{base}/actions/workflows/{workflow}/runs?branch=main&exclude_pull_requests=true&per_page=100")
     runs = [r for r in page["workflow_runs"] if r["event"] != "pull_request"]
+    newest = max(runs, key=lambda r: r["run_started_at"], default=None)   # the only one the dashboard names
+    if newest and review_rejected(base, newest):
+        newest["conclusion"] = "review rejected"
     with db.transaction():
         db.execute("DELETE FROM metrics.github_run")
         for r in runs:
