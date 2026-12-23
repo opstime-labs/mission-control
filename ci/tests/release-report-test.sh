@@ -4,6 +4,7 @@
 #   1. the report: rejected review, failed verify, failed deploy, cancelled, passed, lost markers
 #   2. the two real steps from azure-pipelines.yml, with stub scripts, print the markers that 1 expects
 #   3. the marker names in the audit stage match the job and step names
+#   4. a rerun of the audit stage gives its artifacts a new name; the first attempt keeps the plain name
 # Not covered: Azure itself handing the markers from one stage to the next.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -49,6 +50,14 @@ for step, var in (("VerifyVars", "VERIFY_RESULT"), ("DeployVars", "DEPLOY_RESULT
     assert got == want, f"{got} != {want}"
     with open(f"{step}.sh", "w", encoding="utf-8") as f:
         f.write(steps[step]["bash"])
+audit_steps = stages["AuditSummary"]["jobs"][0]["steps"]
+names = [s.get("name") for s in audit_steps]
+published = [i for i, s in enumerate(audit_steps) if s.get("task", "").startswith("PublishPipelineArtifact")]
+assert names.index("AttemptSuffix") < min(published)
+for i in published:
+    assert audit_steps[i]["inputs"]["artifact"].endswith("$(ATTEMPT_SUFFIX)"), audit_steps[i]["inputs"]["artifact"]
+with open("AttemptSuffix.sh", "w", encoding="utf-8") as f:
+    f.write(audit_steps[names.index("AttemptSuffix")]["bash"])
 PY
 pass "marker names match in azure-pipelines.yml"
 
@@ -64,4 +73,10 @@ for pair in "VerifyVars.sh ci/scripts/verify/verify-before-deploy.sh" "DeployVar
   stub "$script" 1; got="$(marker "$step")"; [ "$got" = started:1 ] || fail "$step on failure: $got"
   pass "$step: 'success' when the script passes; 'started' and a failed step when it fails"
 done
+for case in "1 1 " "2 1 -attempt-2.1" "1 2 -attempt-1.2"; do
+  read -r s j want <<< "$case"
+  got="$(SYSTEM_STAGEATTEMPT=$s SYSTEM_JOBATTEMPT=$j bash AttemptSuffix.sh)"
+  [ "$got" = "##vso[task.setvariable variable=ATTEMPT_SUFFIX]$want" ] || fail "attempt $s.$j: $got"
+done
+pass "artifacts of a rerun get their own name"
 echo "ALL PASSED"
