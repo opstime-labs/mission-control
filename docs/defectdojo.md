@@ -257,6 +257,8 @@ Not seen yet: the Jenkins push.
 
 ## 7. Limits
 
+* The [security metrics dashboard](security-metrics.md) reads DefectDojo's tables. After an upgrade of DefectDojo,
+  run its check (section 5 there).
 * Not a gate, by design: the scanners gate; DefectDojo tracks.
 * Dependency-Track: one test per release and platform, and every linked version keeps reporting
   (Dependency-Track 5.2.3 re-sends all linked projects each cycle, inactive ones too). A CVE fixed in

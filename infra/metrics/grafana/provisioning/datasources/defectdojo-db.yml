@@ -1,0 +1,19 @@
+# DefectDojo's PostgreSQL through the column-limited login grafana_reader (db/grants.sql).
+apiVersion: 1
+prune: true
+datasources:
+  - name: Security metrics (PostgreSQL)
+    uid: security-metrics-db
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: dd-postgres:5432
+    user: grafana_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: defectdojo
+      sslmode: disable        # container to container on one host, inside DefectDojo's network
+      postgresVersion: 1800
+      maxOpenConns: 10
+    secureJsonData:
+      password: $METRICS_READER_PASSWORD
