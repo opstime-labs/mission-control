@@ -9,6 +9,7 @@
     {"control": "C# SAST (SonarQube)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
     {"control": "C analysis (cppcheck, clang-tidy, gcc)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
     {"control": "Data-flow SAST (CodeQL)", "GitLab": "not available", "GitHub": "reports only", "Azure DevOps": "not available", "Jenkins": "not available"},
+    {"control": "Pattern SAST (GitLab SAST)", "GitLab": "reports only", "GitHub": "not available", "Azure DevOps": "not available", "Jenkins": "not available"},
     {"control": "Image scan (Trivy)", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "blocks"},
     {"control": "Image SBOM", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "not available"},
     {"control": "Signing and verification", "GitLab": "blocks", "GitHub": "blocks", "Azure DevOps": "blocks", "Jenkins": "not available"},
@@ -29,6 +30,7 @@
     {"test_title": "Trivy image linux/arm64", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
     {"test_title": "ZAP baseline (SIL ingress)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
     {"test_title": "CodeQL cpp", "ci_tools": ["GitHub"]},
-    {"test_title": "CodeQL csharp", "ci_tools": ["GitHub"]}
+    {"test_title": "CodeQL csharp", "ci_tools": ["GitHub"]},
+    {"test_title": "GitLab SAST (Semgrep)", "ci_tools": ["GitLab"]}
   ]
 }

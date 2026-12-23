@@ -32,6 +32,8 @@
 #                                        format those two parsers read)
 #   codeql/<language>.sarif              CodeQL Scan                 "CodeQL <language>"
 #                                        (not in the default list: codeql.yml pushes it on its own)
+#   gitlab-sast/gl-sast-report.json      GitLab SAST Report          "GitLab SAST (Semgrep)"
+#                                        (not in the default list: only GitLab has this job, MCO-77)
 #
 # Layout in DefectDojo (created on first push, auto_create_context):
 #   product type DEFECTDOJO_PRODUCT_TYPE (MissionControl) / product DEFECTDOJO_PRODUCT (mission-control)
@@ -108,6 +110,7 @@ want sonarqube    sonarqube-api.json       "SonarQube Scan"            "SonarQub
 want native-scan  cppcheck.xml             "Cppcheck Scan"             "cppcheck (src/native)"
 want native-scan  clang-tidy.txt           "SARIF"                     "clang-tidy (src/native)"
 want native-scan  gcc-analyzer.txt         "SARIF"                     "gcc -fanalyzer (src/native)"
+want gitlab-sast  gl-sast-report.json      "GitLab SAST Report"        "GitLab SAST (Semgrep)"
 if [ -n "${DIR[codeql]:-}" ]; then   # one test per CodeQL language (codeql-action writes <language>.sarif)
   found=no
   for f in "${DIR[codeql]}"/*.sarif; do

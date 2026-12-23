@@ -11,6 +11,10 @@ spec:
       type: boolean
       default: true
       description: "Also run GitLab's own Secret Detection analyzer (advisory). Runs on the docker-executor scanner runner tagged 'docker' (infra/ansible/setup_gitlab_runner.yml). The blocking gate is secret_scan (gitleaks)."
+    ENABLE_GITLAB_SAST:
+      type: boolean
+      default: true
+      description: "Also run GitLab SAST (advisory, reports only) on the docker-executor scanner runner tagged 'docker'. Turn off if that runner is offline. The blocking SAST gates are SonarQube and the C analyzers in build_and_test."
     ENABLE_TRIVY_SCAN:
       type: boolean
       default: true
@@ -98,9 +102,11 @@ variables:
   DEPLOY_SIL_AGENT_NAME: "sil-agent-01"
   DEPLOY_HOST_USER: "deployer"
 
-# GitLab's managed Secret Detection template (advisory; see secret_detection below).
+# GitLab's managed Secret Detection and SAST templates (both advisory; see secret_detection and
+# semgrep-sast below).
 include:
   - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/SAST.gitlab-ci.yml
 
 default:
   tags:
@@ -214,7 +220,38 @@ secret_detection:
     - if: $CI_COMMIT_BRANCH
 
 # ------------------------------------------------------------------------------
-# 1f. BUILDER IMAGE (MCO-53, MCO-54): its own CHILD pipeline, ci/builder.gitlab-ci.yml.
+# 1f. GITLAB SAST (MCO-77, advisory): GitLab's Semgrep-based analyzer with GitLab's own rules, over
+# the C#, C and Python code. Pattern matching inside one file, no data flow across files (that is
+# GitLab Advanced SAST, Ultimate only). See docs/gitlab-sast.md.
+# "sast" is the template's parent job: every analyzer job inherits stage, needs and tags from it.
+# The template's own stage, "test", does not exist here, so GitLab would reject the pipeline.
+# ------------------------------------------------------------------------------
+sast:
+  stage: audit
+  needs: []
+  tags: [docker]          # isolated scanner runner, same as secret_detection
+  variables:
+    # The template's default, written out: tests/ holds the 12 PLANTED C bugs (tests/c-seeded).
+    SAST_EXCLUDED_PATHS: "spec, test, tests, tmp"
+    SAST_SEMGREP_METRICS: "false"   # the analyzer sends usage metrics to Semgrep unless told not to
+
+# The only analyzer that applies here. Findings never fail it (the analyzer exits 0 with findings);
+# they go to the evidence bundle and to DefectDojo.
+semgrep-sast:
+  rules:
+    - if: '"$[[ inputs.ENABLE_GITLAB_SAST ]]" != "true"'
+      when: never
+    - if: $CI_COMMIT_BRANCH
+  after_script:
+    - if [ -s gl-sast-report.json ]; then mkdir -p gitlab-sast && cp gl-sast-report.json gitlab-sast/; fi   # own folder, like every other report
+  artifacts:                # the template's reports:sast stays (merged)
+    when: always
+    paths:
+      - gitlab-sast/
+    expire_in: 30 days
+
+# ------------------------------------------------------------------------------
+# 1g. BUILDER IMAGE (MCO-53, MCO-54): its own CHILD pipeline, ci/builder.gitlab-ci.yml.
 # The builder has a different lifecycle from the app (rare, tag-per-change), so its jobs live in
 # their own file and never appear in app pipelines. This bridge only starts it: on main when
 # infra/builder/** changes, or by hand. Same gates first: no signing for a commit that failed
@@ -506,6 +543,8 @@ audit_summary:
     - job: iac_scan
     - job: vuln_scan
     - job: lint_scan
+    - job: semgrep-sast       # gitlab-sast/; waits for it, never blocks on its result
+      optional: true
     - job: build_and_test
       optional: true
     - job: publish_artifacts
@@ -538,7 +577,8 @@ audit_summary:
     - export VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH" RELEASE_BLOB_PUBLIC_KEY="$CI_PROJECT_DIR/$RELEASE_BLOB_PUBLIC_KEY_PATH"
     - if [ "$CI_COMMIT_BRANCH" = "main" ]; then export SIGN_WITH_VAULT=true; fi   # Vault trusts main only
     - export EVIDENCE_VIEW_COPY=true   # keep evidence/ unzipped: GitLab Pages opens index.html from the artifacts
-    - ci/scripts/traceability/evidence-bundle.sh   # one signed zip per release (MCO-65)
+    # one signed zip per release (MCO-65): the default report folders plus GitLab's own SAST
+    - ci/scripts/traceability/evidence-bundle.sh secret-scan iac-scan vuln-scan lint-scan licence-scan image-scan native-scan gitlab-sast TestResults sbom dast-reports
     # Viewing link: opens in the browser when GitLab Pages is enabled on the instance, else downloads.
     - echo "EVIDENCE_PAGE_URL=${CI_JOB_URL}/artifacts/file/release-report/evidence/index.html"
   artifacts:
@@ -562,6 +602,8 @@ push_findings:
     - job: iac_scan
     - job: vuln_scan
     - job: lint_scan
+    - job: semgrep-sast        # gitlab-sast/
+      optional: true
     - job: build_and_test      # licence-scan/
       optional: true
     - job: build_and_push_image   # image-scan/digest-<platform>.json
@@ -581,7 +623,8 @@ push_findings:
       if [ -n "${SONAR_READ_TOKEN:-}" ]; then
         ci/scripts/traceability/sonar-export.sh || echo "WARNING: SonarQube export failed; pushing the other reports"
       fi
-    - ci/scripts/traceability/defectdojo-push.sh   # all logic shared by every CI tool
+    # the default report folders plus GitLab's own SAST
+    - ci/scripts/traceability/defectdojo-push.sh secret-scan iac-scan vuln-scan lint-scan licence-scan image-scan native-scan gitlab-sast dast-reports sonarqube
   artifacts:
     when: always
     paths:

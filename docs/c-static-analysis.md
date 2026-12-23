@@ -61,7 +61,7 @@ What the table says:
   what isn't memory corruption (format string, fd leak).
 * **ASan misses uninitialized reads.** That needs Valgrind or MSan. Valgrind misses stack overflows.
   This is why the build keeps both.
-* **Nothing caught 2 of 12:** an overflow inside one struct (ASan can't see it, because there is no
+* **None of these tools caught 2 of 12:** an overflow inside one struct (ASan can't see it, because there is no
   redzone between fields) and the `access()`-then-`open()` race. These need code review, or a
   pattern scanner such as flawfinder (not added).
 
@@ -86,6 +86,11 @@ and `cpp/non-constant-format`. So CodeQL works; it answers a different question.
 What this means for the pipeline: CodeQL **adds to** cppcheck, clang-tidy and `gcc -fanalyzer`; it
 does not replace them. The 0 alerts on `src/native/` in code scanning means "no tainted flows
 found", not "no memory bugs".
+
+### GitLab SAST on the same 12 bugs (2026-12-23)
+
+GitLab's Semgrep-based analyzer caught 3 of 12, including the `access()`-then-`open()` race that nothing else
+flagged. Why that hit is weak evidence, and how it was run: [GitLab SAST](gitlab-sast.md).
 
 ## 3. A real finding from the exercise
 

@@ -61,7 +61,7 @@ flowchart TB
     S1 --> S2 --> S3 --> S4 -- "scan reports and SBOMs" --> S5
 ```
 
-One arrow stands for the reports that every stage sends to DefectDojo. Not shown: the pre-commit hook, which runs gitleaks, ShellCheck and hadolint on staged files, and CodeQL, which runs on GitHub-hosted runners and reports only. In Jenkins, nothing is signed or verified.
+One arrow stands for the reports that every stage sends to DefectDojo. Not shown: the pre-commit hook, which runs gitleaks, ShellCheck and hadolint on staged files, CodeQL, which runs on GitHub-hosted runners and reports only, and [GitLab SAST](gitlab-sast.md), which runs in the GitLab pipeline and reports only. In Jenkins, nothing is signed or verified.
 
 ## DAST
 
