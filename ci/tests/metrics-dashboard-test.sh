@@ -5,7 +5,7 @@
 #   ci/tests/metrics-dashboard-test.sh     needs bash, docker, openssl, python3
 #
 # Starts one PostgreSQL container with the DefectDojo tables and columns the dashboard reads (made by
-# hand here), and a fake Nexus and GitLab on localhost. The collector image is built from
+# hand here), and a fake Nexus, GitLab and GitHub on localhost. The collector image is built from
 # infra/metrics/collector (needs PyPI), or set METRICS_COLLECTOR_IMAGE to one that is already built.
 #
 # What this does NOT cover: the real DefectDojo tables, a real Nexus and Grafana's own rendering.
@@ -106,10 +106,11 @@ def bundle(tool, run, **gates):
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w") as z:
         z.writestr("evidence/evidence.json", json.dumps({"ci_tool": tool, "run_id": run, "release_tag": run + "-abc",
-                   "commit_full": "abc", "outcome": "DEPLOYED AND VERIFIED", "gates": g}))
+                   "commit_full": "abc", "run_url": "http://ci.example/a b/" + run if tool != "Jenkins" else "javascript:alert(1)", "outcome": "DEPLOYED AND VERIFIED", "gates": g}))
     return b.getvalue()
 N = "sensor-gateway/%s/mission-control-evidence-%s-abc.zip"
 FILES = {N % ("gitlab-1", 1): bundle("GitLab", "1"), N % ("gitlab-1", 1) + ".sha256.sig": b"x",
+         N % ("azdo-4", 4): bundle("Azure DevOps", "4"),
          N % ("jenkins-2", 2): bundle("Jenkins", "2", sign_and_promote="NOT RUN")}
 PIPES = [{"id": 30 - i, "iid": 3 - i, "status": s, "created_at": "2026-12-22T10:00:00.000Z",
           "updated_at": "2026-12-22T11:00:00.000Z", "web_url": "https://gitlab.example/p"} for i, s in enumerate(["success", "skipped", "failed"])]
@@ -134,6 +135,14 @@ class H(BaseHTTPRequestHandler):
                 assert q["include_retried"] == ["true"]
                 return self.send(200, JOBS[pid])
             return self.send(200, PIPES)
+        if u.path == "/github/repos/owner/repo/actions/workflows/mission-control-ci-cd.yml/runs":
+            if "Authorization" in self.headers: return self.send(400, {"error": "Nexus credentials sent to GitHub"})
+            assert q["branch"] == ["main"]
+            def run(n, event, status, conclusion):
+                return {"id": n, "run_number": n, "event": event, "status": status, "conclusion": conclusion,
+                        "run_started_at": f"2026-12-22T{n}:00:00Z", "html_url": f"https://github.example/{n}"}
+            return self.send(200, {"workflow_runs": [run(13, "pull_request", "completed", "failure"),
+                             run(12, "push", "waiting", None), run(11, "push", "completed", "success")]})
         if self.headers.get("Authorization") != AUTH: return self.send(401, {})
         if u.path == "/service/rest/v1/assets":
             files = {**FILES, "sensor-gateway/gitlab-1/gateway.tar.gz": b"not a bundle"}
@@ -154,7 +163,8 @@ collect() {   # collect [nexus password]
     -e NO_PROXY=127.0.0.1 -e METRICS_DB_HOST=127.0.0.1 -e METRICS_DB_PORT="${PGPORT}" -e METRICS_DB_NAME=defectdojo \
     -e METRICS_DB_USER=metrics_writer -e METRICS_DB_PASSWORD="${WRITER}" -e NEXUS_URL="http://127.0.0.1:${PORT}" \
     -e NEXUS_USER=reader -e NEXUS_PASSWORD="${1:-nexus-pass}" -e GITLAB_API="http://127.0.0.1:${PORT}/gitlab" \
-    -e GITLAB_PROJECT=group/project "${IMAGE}" --once
+    -e GITLAB_PROJECT=group/project \
+    -e GITHUB_API="http://127.0.0.1:${PORT}/github" -e GITHUB_REPOSITORY=owner/repo "${IMAGE}" --once
 }
 is() { local got; got="$(sql -c "$2")"; [ "${got}" = "$3" ] || fail "$1: expected '$3', got '${got}'"; }
 
@@ -166,8 +176,16 @@ out="$(collect)" || fail "second run: ${out}"
 grep -q 'ok: 2 pipelines, 1 new' <<< "${out}" || fail "did not go on after the rate limit: ${out}"
 is "retried job kept" "SELECT count(*) FROM metrics.gitlab_job WHERE pipeline_id = 30 AND name = 'audit_gate'" 2
 is "duration: 1 + 4 minutes, the gap left out" "SELECT duration_s FROM metrics.gitlab_pipeline WHERE id = 30" 300
-is "bundles, signature stored or not" "SELECT string_agg(ci_tool || ' ' || signature_stored, ',' ORDER BY ci_tool) FROM metrics.release_run" "GitLab true,Jenkins false"
-out="$(collect)"; grep -q '2 bundles, 0 new' <<< "${out}" || fail "unchanged bundles read again: ${out}"
+is "bundles, signature stored or not" "SELECT string_agg(ci_tool || ' ' || signature_stored, ',' ORDER BY ci_tool) FROM metrics.release_run" "Azure DevOps false,GitLab true,Jenkins false"
+out="$(collect)"; grep -q '3 bundles, 0 new' <<< "${out}" || fail "unchanged bundles read again: ${out}"
+is "latest run per CI tool" "SELECT string_agg(ci_tool || '=' || status || coalesce(run, '') || ' ' || coalesce(url, ''), ',') FROM metrics.latest_runs()" \
+  "GitLab=passed#3 https://gitlab.example/p,GitHub=waiting for approval#12 https://github.example/12,Azure DevOps=passed#4 http://ci.example/a%20b/4,Jenkins=passed#2 "
+is "GitHub's last passed run" "SELECT last_passed = '2026-12-22T11:00Z' FROM metrics.latest_runs() WHERE ci_tool = 'GitHub'" t
+sql -c "UPDATE metrics.release_run SET run_url = NULL WHERE ci_tool = 'GitLab'"
+out="$(collect)"; grep -q '3 bundles, 1 new' <<< "${out}" || fail "a bundle stored before run_url existed was not read again: ${out}"
+sql -c "DELETE FROM metrics.release_run WHERE ci_tool = 'Jenkins'"
+is "a CI tool without a run" "SELECT status FROM metrics.latest_runs() WHERE ci_tool = 'Jenkins'" "no run recorded"
+pass "latest run per CI tool: status, link, unsafe link dropped, no run recorded"
 pass "collector: paging, retried jobs, duration, signatures, rate limit resumed, nothing read twice"
 
 echo bad > "${WORK}/mode"

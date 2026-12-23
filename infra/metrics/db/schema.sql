@@ -9,7 +9,8 @@
 -- DefectDojo upgrade.
 CREATE SCHEMA IF NOT EXISTS metrics;
 -- Dropped first because CREATE OR REPLACE cannot change a function's result columns.
-DROP FUNCTION IF EXISTS metrics.closures(), metrics.last_reports(), metrics.duplicates(), metrics.findings();
+DROP FUNCTION IF EXISTS metrics.closures(), metrics.last_reports(), metrics.duplicates(), metrics.findings(),
+  metrics.latest_runs();
 
 CREATE TABLE IF NOT EXISTS metrics.release_run (    -- one per evidence bundle in Nexus
   asset_path    text PRIMARY KEY,
@@ -22,6 +23,7 @@ CREATE TABLE IF NOT EXISTS metrics.release_run (    -- one per evidence bundle i
   outcome       text NOT NULL,
   signature_stored boolean NOT NULL                 -- a .sig file is next to the zip; not verified here
 );
+ALTER TABLE metrics.release_run ADD COLUMN IF NOT EXISTS run_url text;   -- NULL: bundle not read since the column exists
 CREATE TABLE IF NOT EXISTS metrics.gate_result (    -- the gates in that bundle's evidence.json
   asset_path    text NOT NULL REFERENCES metrics.release_run ON DELETE CASCADE,
   gate          text NOT NULL,
@@ -45,6 +47,13 @@ CREATE TABLE IF NOT EXISTS metrics.gitlab_job (     -- retried jobs included
   status        text NOT NULL,
   allow_failure boolean NOT NULL,
   created_at    timestamptz NOT NULL,
+  web_url       text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS metrics.github_run (     -- the last 100 pipeline runs of main
+  id            bigint PRIMARY KEY,
+  run_number    integer NOT NULL,
+  status        text NOT NULL,                      -- the result once it has completed
+  started_at    timestamptz NOT NULL,
   web_url       text NOT NULL
 );
 CREATE TABLE IF NOT EXISTS metrics.coverage_design (    -- config/coverage.json, "controls"
@@ -142,4 +151,38 @@ LANGUAGE sql STABLE AS $$
              JOIN public.dojo_test_import i ON i.test_id = t.id)
     ON t.title = x.test_title AND e.name = 'CI ' || x.ci_tool || ' main'
   GROUP BY x.test_title, x.ci_tool
+$$;
+
+-- Latest pipeline run of main per CI tool. GitLab and GitHub come from their public APIs. Azure DevOps
+-- and Jenkins need a login for that, so their last evidence bundle stands in: it is written at the
+-- end of a run, so a run in progress, or one that stopped before the bundle, is not seen.
+CREATE FUNCTION metrics.latest_runs()
+RETURNS TABLE (ci_tool text, status text, last_run timestamptz, last_passed timestamptz, run text, url text, source text)
+LANGUAGE sql STABLE AS $$
+  WITH runs AS (
+    SELECT 'GitLab' AS ci_tool, status AS raw, created_at AS at, '#' || iid AS run, web_url AS url
+    FROM metrics.gitlab_pipeline
+    UNION ALL
+    SELECT 'GitHub', status, started_at, '#' || run_number, web_url FROM metrics.github_run
+    UNION ALL
+    SELECT ci_tool, outcome, stored_at, '#' || run_id, run_url FROM metrics.release_run
+    WHERE ci_tool IN ('Azure DevOps', 'Jenkins')
+  ), named AS (
+    SELECT *, CASE WHEN raw IN ('success', 'DEPLOYED AND VERIFIED') THEN 'passed'
+                   WHEN raw IN ('failed', 'failure', 'FAILED', 'timed_out', 'startup_failure') THEN 'failed'
+                   WHEN raw IN ('canceled', 'canceling', 'cancelled') THEN 'cancelled'
+                   WHEN raw IN ('manual', 'waiting', 'action_required') THEN 'waiting for approval'
+                   WHEN raw IN ('running', 'in_progress') THEN 'running'
+                   WHEN raw IN ('created', 'pending', 'preparing', 'waiting_for_resource', 'scheduled',
+                                'queued', 'requested') THEN 'queued'
+                   ELSE lower(raw) END AS status
+    FROM runs
+  )
+  SELECT t.ci_tool, coalesce(l.status, 'no run recorded'), l.at,
+         (SELECT max(p.at) FROM named p WHERE p.ci_tool = t.ci_tool AND p.status = 'passed'),
+         l.run, l.url, t.source
+  FROM (VALUES (1, 'GitLab', 'GitLab API'), (2, 'GitHub', 'GitHub API'),
+               (3, 'Azure DevOps', 'last evidence bundle'), (4, 'Jenkins', 'last evidence bundle')) t (n, ci_tool, source)
+  LEFT JOIN LATERAL (SELECT * FROM named x WHERE x.ci_tool = t.ci_tool ORDER BY x.at DESC LIMIT 1) l ON true
+  ORDER BY t.n
 $$;

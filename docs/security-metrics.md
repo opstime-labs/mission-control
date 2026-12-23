@@ -1,12 +1,13 @@
 # Security metrics dashboard (MCO-75)
 
-One Grafana page on the homelab that answers four questions: do all scanners report, what is open, how fast is it fixed, and what did the gates do.
+One Grafana page on the homelab that answers five questions: did the pipelines pass, do all scanners report, what is open, how fast is it fixed, and what did the gates do.
 
 ```mermaid
 flowchart LR
     DD[("DefectDojo PostgreSQL<br/>findings, tests, imports")] -- "named columns only" --> G["Grafana :8093"]
-    N["Nexus<br/>evidence bundles"] --> C["Collector<br/>every hour"]
+    N["Nexus<br/>evidence bundles"] --> C["Collector<br/>every 15 minutes"]
     L["GitLab API<br/>jobs of main"] --> C
+    H["GitHub API<br/>runs of main"] --> C
     C --> M[("schema metrics<br/>same PostgreSQL")] --> G
 ```
 
@@ -16,6 +17,7 @@ Everything is in [`infra/metrics/`](../infra/metrics/): the compose file, the co
 
 | Panel | Source | How it is calculated |
 |---|---|---|
+| Latest run per CI tool | GitLab's and GitHub's public APIs; for Azure DevOps and Jenkins the last evidence bundle | Status, time and link of the newest run of `main`. Reading Azure DevOps or Jenkins directly needs a login, which this dashboard does not have. A bundle is written at the end of a run, so a run in progress, or one that stopped before the bundle, is not seen. A rejected release review shows as failed there |
 | Designed coverage | [`coverage.json`](../infra/metrics/config/coverage.json) | Written by hand from [pipelines](pipelines.md). A statement, not a measurement |
 | Measured coverage | DefectDojo import history | The last import of each expected scanner report, per CI tool. The percentage counts reports from the last 8 days, because Azure DevOps and Jenkins run weekly |
 | Open findings | DefectDojo | Active findings of `main`. Not duplicates, accepted risks or false positives |
@@ -59,7 +61,7 @@ On the homelab host, with DefectDojo running:
 5. Open `http://grafana.homelab.local:8093` as `admin`. The password is `GRAFANA_ADMIN_PASSWORD` in `.env`.
 6. Compare the counts that `check.sh` prints with DefectDojo's own open findings page (filter: active, not duplicate) before you quote a number.
 
-GitLab.com allows 60 requests an hour without a login, and the history needs one request per pipeline. The first two or three hours therefore show "rate limited, N pipelines left". It continues on its own, newest first.
+GitLab.com and GitHub each allow 60 requests an hour without a login. GitHub needs 4. On GitLab, the history needs one request per pipeline, so the first two or three hours show "rate limited, N pipelines left". It continues on its own, newest first.
 
 ## 4. Who can read what
 
@@ -89,7 +91,7 @@ A renamed column stops `setup-db.sh` with the name of the column; a changed mean
 
 ## 6. Limits
 
-* As of the last scan or the last hourly collection, not real time.
+* As of the last scan or the last collection (every 15 minutes), not real time.
 * Findings history starts on 2026-12-20, when DefectDojo went live. A mean over a few days and a few findings says little: read it with the number of fixes.
 * `main` only. Most blocked changes stop on GitHub pull requests, and those are not collected.
 * A failed GitLab job is a gate that blocked or a job that broke. The page links to the job and does not guess.
@@ -103,7 +105,7 @@ A renamed column stops `setup-db.sh` with the name of the column; a changed mean
 
 Tested on 2026-12-23, in throwaway containers, not on the homelab:
 
-* `ci/tests/metrics-dashboard-test.sh`: the grants, the collector against a fake Nexus and GitLab (paging, retried jobs, rate limit, wrong password, broken bundle), the calculations with known answers, and every dashboard query as `grafana_reader`. No pipeline runs it.
+* `ci/tests/metrics-dashboard-test.sh`: the grants, the collector against a fake Nexus, GitLab and GitHub (paging, retried jobs, rate limit, wrong password, broken bundle), the calculations with known answers, and every dashboard query as `grafana_reader`. No pipeline runs it.
 * DefectDojo 3.6.100 with made-up reports sent by the real `defectdojo-push.sh`: setup, `check.sh`, and Grafana 13.4.1 drawing every panel without a query error.
 * Nexus 3.70.1 and 3.76.1 with a browse-and-read account: listing and reading bundles. Community Edition 3.99.2 refuses a search that starts with a wildcard, which failed on the homelab, so the collector lists the repository instead.
 * GitLab's real API: all 109 pipelines of `main` that ran, over several runs because of the rate limit. The computed duration of #140 (419 s) and #127 (394 s) equals GitLab's.

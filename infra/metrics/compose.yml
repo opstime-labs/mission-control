@@ -46,7 +46,9 @@ services:
       NEXUS_PASSWORD: ${NEXUS_PASSWORD:-}
       GITLAB_API: ${GITLAB_API:-https://gitlab.com/api/v4}
       GITLAB_PROJECT: ${GITLAB_PROJECT:-opstime-labs/mission-control}   # public project: no token
-      COLLECT_INTERVAL_SECONDS: ${COLLECT_INTERVAL_SECONDS:-3600}
+      GITHUB_API: ${GITHUB_API:-https://api.github.com}
+      GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-opstime-labs/mission-control}   # public repository: no token
+      COLLECT_INTERVAL_SECONDS: ${COLLECT_INTERVAL_SECONDS:-900}   # both APIs allow 60 requests an hour without a login
     volumes:
       - ./config:/config:ro
     extra_hosts:

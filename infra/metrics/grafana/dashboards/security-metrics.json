@@ -110,7 +110,7 @@
     {
       "id": 2,
       "type": "row",
-      "title": "Security-tool coverage",
+      "title": "Pipelines",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -122,14 +122,223 @@
     },
     {
       "id": 3,
+      "type": "table",
+      "title": "Latest run on main, per CI tool",
+      "description": "Collected every 15 minutes, not live. GitLab and GitHub: start of the run, from their public APIs. Azure DevOps and Jenkins need a login for that, so their last evidence bundle is shown, with the time it was stored: a run in progress, or one that stopped early, is not seen there.",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "security-metrics-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "security-metrics-db"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT ci_tool AS \"CI tool\", status AS \"Status\", last_run AS \"Last run\", last_passed AS \"Last passed\", run AS \"Open run\", url AS \"url\", source AS \"Read from\" FROM metrics.latest_runs()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "filterable": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CI tool"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "passed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "failed": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "running": {
+                        "color": "blue",
+                        "index": 2
+                      },
+                      "queued": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "waiting for approval": {
+                        "color": "yellow",
+                        "index": 4
+                      },
+                      "cancelled": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "no run recorded": {
+                        "color": "text",
+                        "index": 6
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last run"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last passed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Open run"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this run",
+                    "url": "${__data.fields.url}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "url"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      }
+    },
+    {
+      "id": 4,
+      "type": "row",
+      "title": "Security-tool coverage",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 5,
       "type": "stat",
       "title": "Scanner reports, last 8 days",
       "description": "Each scanner that should report to DefectDojo, per CI tool. Azure DevOps and Jenkins run weekly, hence 8 days.",
       "gridPos": {
         "x": 0,
-        "y": 3,
+        "y": 11,
         "w": 6,
-        "h": 6
+        "h": 7
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -183,15 +392,15 @@
       }
     },
     {
-      "id": 4,
+      "id": 6,
       "type": "table",
       "title": "Data collection",
-      "description": "The collector runs every hour. Findings are read directly from DefectDojo.",
+      "description": "The collector runs every 15 minutes. Findings are read directly from DefectDojo.",
       "gridPos": {
         "x": 6,
-        "y": 3,
+        "y": 11,
         "w": 18,
-        "h": 6
+        "h": 7
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -254,13 +463,13 @@
       }
     },
     {
-      "id": 5,
+      "id": 7,
       "type": "table",
       "title": "Designed: what each control does per CI tool",
       "description": "From config/coverage.json in git, not measured.",
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 18,
         "w": 12,
         "h": 19
       },
@@ -362,13 +571,13 @@
       }
     },
     {
-      "id": 6,
+      "id": 8,
       "type": "table",
       "title": "Measured: last report each scanner sent",
       "description": "From DefectDojo's import history. Empty: this scanner is not expected on that CI tool.",
       "gridPos": {
         "x": 12,
-        "y": 9,
+        "y": 18,
         "w": 12,
         "h": 19
       },
@@ -470,26 +679,26 @@
       }
     },
     {
-      "id": 7,
+      "id": 9,
       "type": "row",
       "title": "Open findings (CI scanners, without duplicates)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 37,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 8,
+      "id": 10,
       "type": "stat",
       "title": "Critical",
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 38,
         "w": 3,
         "h": 4
       },
@@ -544,13 +753,13 @@
       }
     },
     {
-      "id": 9,
+      "id": 11,
       "type": "stat",
       "title": "High",
       "description": "",
       "gridPos": {
         "x": 3,
-        "y": 29,
+        "y": 38,
         "w": 3,
         "h": 4
       },
@@ -605,13 +814,13 @@
       }
     },
     {
-      "id": 10,
+      "id": 12,
       "type": "stat",
       "title": "Medium",
       "description": "",
       "gridPos": {
         "x": 6,
-        "y": 29,
+        "y": 38,
         "w": 3,
         "h": 4
       },
@@ -666,13 +875,13 @@
       }
     },
     {
-      "id": 11,
+      "id": 13,
       "type": "stat",
       "title": "Low",
       "description": "",
       "gridPos": {
         "x": 9,
-        "y": 29,
+        "y": 38,
         "w": 3,
         "h": 4
       },
@@ -727,13 +936,13 @@
       }
     },
     {
-      "id": 12,
+      "id": 14,
       "type": "stat",
       "title": "Accepted",
       "description": "Risk accepted in DefectDojo. These and false positives are not in the open counts.",
       "gridPos": {
         "x": 12,
-        "y": 29,
+        "y": 38,
         "w": 4,
         "h": 4
       },
@@ -788,13 +997,13 @@
       }
     },
     {
-      "id": 13,
+      "id": 15,
       "type": "stat",
       "title": "Dependency-Track",
       "description": "Open findings, kept apart: every old release keeps reporting its CVEs, so one CVE counts once per release and platform.",
       "gridPos": {
         "x": 16,
-        "y": 29,
+        "y": 38,
         "w": 4,
         "h": 4
       },
@@ -849,13 +1058,13 @@
       }
     },
     {
-      "id": 14,
+      "id": 16,
       "type": "stat",
       "title": "Duplicates",
       "description": "Copies DefectDojo recognised as duplicates. Mostly the same report sent by several CI tools.",
       "gridPos": {
         "x": 20,
-        "y": 29,
+        "y": 38,
         "w": 4,
         "h": 4
       },
@@ -910,13 +1119,13 @@
       }
     },
     {
-      "id": 15,
+      "id": 17,
       "type": "barchart",
       "title": "Open by scanner",
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 42,
         "w": 8,
         "h": 9
       },
@@ -1043,13 +1252,13 @@
       }
     },
     {
-      "id": 16,
+      "id": 18,
       "type": "timeseries",
       "title": "Open over time",
       "description": "Findings that are accepted today are left out for the whole period. A finding that was closed and came back counts as open throughout. Findings that were closed without a fix are included until they closed.",
       "gridPos": {
         "x": 8,
-        "y": 33,
+        "y": 42,
         "w": 16,
         "h": 9
       },
@@ -1171,26 +1380,26 @@
       }
     },
     {
-      "id": 17,
+      "id": 19,
       "type": "row",
       "title": "Remediation (closed findings that were really fixed)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 51,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 18,
+      "id": 20,
       "type": "stat",
       "title": "Median fix time",
       "description": "From first seen in DefectDojo to closed.",
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 52,
         "w": 4,
         "h": 4
       },
@@ -1246,13 +1455,13 @@
       }
     },
     {
-      "id": 19,
+      "id": 21,
       "type": "stat",
       "title": "Mean, MTTR",
       "description": "The mean moves a lot with few fixes: read it with the number of fixes.",
       "gridPos": {
         "x": 4,
-        "y": 43,
+        "y": 52,
         "w": 4,
         "h": 4
       },
@@ -1308,13 +1517,13 @@
       }
     },
     {
-      "id": 20,
+      "id": 22,
       "type": "stat",
       "title": "Fixes counted",
       "description": "The sample behind the two times.",
       "gridPos": {
         "x": 8,
-        "y": 43,
+        "y": 52,
         "w": 4,
         "h": 4
       },
@@ -1369,13 +1578,13 @@
       }
     },
     {
-      "id": 21,
+      "id": 23,
       "type": "stat",
       "title": "Not counted",
       "description": "Closed in DefectDojo for a reason other than a fix. The table below says why.",
       "gridPos": {
         "x": 12,
-        "y": 43,
+        "y": 52,
         "w": 4,
         "h": 4
       },
@@ -1430,13 +1639,13 @@
       }
     },
     {
-      "id": 22,
+      "id": 24,
       "type": "table",
       "title": "Time to fix by severity, in days",
       "description": "",
       "gridPos": {
         "x": 16,
-        "y": 43,
+        "y": 52,
         "w": 8,
         "h": 9
       },
@@ -1497,13 +1706,13 @@
       }
     },
     {
-      "id": 23,
+      "id": 25,
       "type": "table",
       "title": "Closures not counted, and why",
       "description": "From config/mttr-exclusions.json in git.",
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 56,
         "w": 16,
         "h": 5
       },
@@ -1553,13 +1762,13 @@
       }
     },
     {
-      "id": 24,
+      "id": 26,
       "type": "barchart",
       "title": "Opened and fixed per day",
       "description": "Closures that were not fixes are left out of both. Days are UTC.",
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 61,
         "w": 24,
         "h": 8
       },
@@ -1641,26 +1850,26 @@
       }
     },
     {
-      "id": 25,
+      "id": 27,
       "type": "row",
       "title": "Gate outcomes and releases",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 60,
+        "y": 69,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 26,
+      "id": 28,
       "type": "table",
       "title": "Gate results per release run",
       "description": "From evidence.json in each release's evidence bundle. Not run: switched off, skipped, cancelled, or an earlier gate failed. On Azure DevOps, rejecting the release review counts as failed in 6 and 7: verify and deploy are one job there. The audit gates run before this and are in the GitLab table.",
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 70,
         "w": 12,
         "h": 11
       },
@@ -1737,13 +1946,13 @@
       }
     },
     {
-      "id": 27,
+      "id": 29,
       "type": "barchart",
       "title": "Releases per week",
       "description": "Signed: the sign-and-promote gate passed. Jenkins cannot sign and promotes after the scan alone. Weeks start on Monday, UTC.",
       "gridPos": {
         "x": 12,
-        "y": 61,
+        "y": 70,
         "w": 12,
         "h": 11
       },
@@ -1823,13 +2032,13 @@
       }
     },
     {
-      "id": 28,
+      "id": 30,
       "type": "timeseries",
       "title": "GitLab pipeline duration",
       "description": "Successful pipelines of main. Running time only: the wait for approval is not included.",
       "gridPos": {
         "x": 0,
-        "y": 72,
+        "y": 81,
         "w": 12,
         "h": 9
       },
@@ -1879,13 +2088,13 @@
       }
     },
     {
-      "id": 29,
+      "id": 31,
       "type": "table",
       "title": "Failed jobs on GitLab main",
       "description": "Blocking jobs, retried ones included. A failure can be a gate that blocked or a job that broke: open the job to see. Most blocked changes stop earlier, on GitHub pull requests, which are not collected.",
       "gridPos": {
         "x": 12,
-        "y": 72,
+        "y": 81,
         "w": 12,
         "h": 9
       },
@@ -1953,25 +2162,25 @@
       }
     },
     {
-      "id": 30,
+      "id": 32,
       "type": "row",
       "title": "Finding titles (closed by default: not for public screenshots)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 90,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 31,
+          "id": 33,
           "type": "table",
           "title": "Oldest open findings",
           "description": "The ID opens the finding in DefectDojo. This is the only panel with finding titles.",
           "gridPos": {
             "x": 0,
-            "y": 82,
+            "y": 91,
             "w": 24,
             "h": 8
           },
