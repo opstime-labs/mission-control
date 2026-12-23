@@ -27,7 +27,7 @@ next month shows up on the release that contains the component, without rebuildi
 |---|---|---|
 | GitLab | job `track_sbom` (stage `release_gate`, after `sign_image`) | `allow_failure: true`; rule needs `$DTRACK_API_KEY` |
 | GitHub | step "Send SBOMs to Dependency-Track" in `container-security-and-publish` | `continue-on-error: true`; runs if the secret is set |
-| Azure | step "Send SBOMs to Dependency-Track" after "Publish SBOM" | `continueOnError: true`; skips if the variable is unset |
+| Azure | step "Send SBOMs to Dependency-Track" after "Publish SBOM" | `continueOnError: true`; skips if the variable is unset. A failed upload marks stage 4 orange, and the release review still starts (MCO-79) |
 | Jenkins | none | Jenkins produces no SBOM yet (`docs/sbom.md`, section 3) |
 
 ## 2. Homelab setup

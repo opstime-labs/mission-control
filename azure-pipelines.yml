@@ -433,8 +433,9 @@ stages:
       - BuildAndTest   # only for its result in the Jira comment
       - PublishRawRelease
       - SecurityAndContainerPublish
-    # Stage 3 may be skipped (parameter): then only the image is verified.
-    condition: and(eq(dependencies.AuditGate.result, 'Succeeded'), eq(dependencies.SecurityAndContainerPublish.result, 'Succeeded'), in(dependencies.PublishRawRelease.result, 'Succeeded', 'Skipped'), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/master'), ne('${{ parameters.DEPLOY_STRATEGY }}', 'SKIP'))
+    # Stage 3 may be skipped (parameter): then only the image is verified. Stage 4 is SucceededWithIssues when
+    # its one non-blocking step, the Dependency-Track upload, failed; every gate in it still fails the stage (MCO-79).
+    condition: and(eq(dependencies.AuditGate.result, 'Succeeded'), in(dependencies.SecurityAndContainerPublish.result, 'Succeeded', 'SucceededWithIssues'), in(dependencies.PublishRawRelease.result, 'Succeeded', 'Skipped'), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/master'), ne('${{ parameters.DEPLOY_STRATEGY }}', 'SKIP'))
     variables:
       TARGET_RELEASE_TAG: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.TARGET_RELEASE_TAG'] ]
       JIRA_KEY: $[ stageDependencies.AuditGate.AssertTraceability.outputs['AuditVars.JIRA_KEY'] ]
