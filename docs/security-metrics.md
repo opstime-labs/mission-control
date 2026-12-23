@@ -96,7 +96,8 @@ A renamed column stops `setup-db.sh` with the name of the column; a changed mean
 * "Signature stored" means a signature file is next to the bundle. The collector does not verify it; [`verify-evidence-bundle.sh`](../ci/scripts/verify/verify-evidence-bundle.sh) does.
 * A finding accepted today is left out of the whole open-over-time line, because the date it was accepted is not read.
 * Not a compliance report, and no alerts.
-* The "Oldest open findings" panel shows finding titles. Leave it out of public screenshots.
+* A release review rejected on Azure DevOps counts as failed in gates 6 and 7 (verified, deployed), because both report the result of one job there. No signature check failed in that case.
+* Finding titles are only in the last row, which is closed by default. Keep it closed in public screenshots.
 
 ## 7. What was tested, and what was not
 
@@ -104,7 +105,9 @@ Tested on 2026-12-23, in throwaway containers, not on the homelab:
 
 * `ci/tests/metrics-dashboard-test.sh`: the grants, the collector against a fake Nexus and GitLab (paging, retried jobs, rate limit, wrong password, broken bundle), the calculations with known answers, and every dashboard query as `grafana_reader`. No pipeline runs it.
 * DefectDojo 3.6.100 with made-up reports sent by the real `defectdojo-push.sh`: setup, `check.sh`, and Grafana 13.4.1 drawing every panel without a query error.
-* Nexus 3.70.1 and 3.76.1 with a browse-and-read account: listing and reading bundles. Community Edition 3.99.2 refuses a search that starts with a wildcard, which failed on the homelab, so the collector lists the repository instead. Listing real bundles there was not tested in a throwaway container.
+* Nexus 3.70.1 and 3.76.1 with a browse-and-read account: listing and reading bundles. Community Edition 3.99.2 refuses a search that starts with a wildcard, which failed on the homelab, so the collector lists the repository instead.
 * GitLab's real API: all 109 pipelines of `main` that ran, over several runs because of the rate limit. The computed duration of #140 (419 s) and #127 (394 s) equals GitLab's.
 
-Not tested yet: the homelab's own data, a Dependency-Track finding, and an upgrade of DefectDojo.
+On the homelab, 2026-12-23: `check.sh` passed; 43 evidence bundles (Nexus Community Edition) and 111 GitLab pipelines were collected.
+
+Not tested yet: a Dependency-Track finding, and an upgrade of DefectDojo.

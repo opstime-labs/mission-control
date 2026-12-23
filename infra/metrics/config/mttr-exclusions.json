@@ -6,7 +6,7 @@
       "test_title_like": "Trivy image %",
       "closed_from": "2026-12-20T00:00:00Z",
       "closed_to": "2026-12-21T14:00:00Z",
-      "reason": "The image digest was part of the finding's identity, so every build closed and re-created every CVE (fixed in PR 115)."
+      "reason": "Every build closed and re-created every image CVE, because the digest was in its identity (PR 115)."
     },
     {
       "id": "image-digest-churn-azure",
@@ -14,14 +14,14 @@
       "test_title_like": "Trivy image %",
       "closed_from": "2026-12-21T14:00:00Z",
       "closed_to": "2026-12-21T15:00:00Z",
-      "reason": "Same cause as image-digest-churn: Azure's first run after PR 115 (20261221.3) started at 14:40 UTC."
+      "reason": "The PR 115 change reached Azure later (run 20261221.3), so its old image CVEs closed then."
     },
     {
       "id": "licence-report-filter",
       "test_title_like": "Trivy licences %",
       "closed_from": "2026-12-22T14:51:00Z",
       "closed_to": "2026-12-23T06:00:00Z",
-      "reason": "PR 126 stopped sending LOW and test-only licence findings, so they closed without any change to a dependency."
+      "reason": "PR 126 stopped sending LOW and test-only licence findings; no dependency changed."
     }
   ]
 }

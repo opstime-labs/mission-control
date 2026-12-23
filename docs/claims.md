@@ -48,4 +48,5 @@ These exist in the repository, but there is no linked run to show for them yet. 
 | Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
 | Azure signs and verifies | Checked by the maintainer; no link recorded |
 | Jenkins runs the shared scripts | [`Jenkinsfile`](../Jenkinsfile); no green run recorded, and its DefectDojo push is unconfirmed |
+| A dashboard shows coverage, open findings, time to fix and gate outcomes | [`security-metrics.md`](security-metrics.md), [`infra/metrics/`](../infra/metrics/). Runs on the private homelab, so there is no public link. Seen by the maintainer on 2026-12-23: 41 of 54 expected scanner reports arrived (the other 13 are all of Jenkins), 73 fixes with a mean of 1.4 days and a median of 1.7, 70 of them Low. The history starts on 2026-12-20, so this is not a trend |
 | A Jira issue closes after a fix | Seen by the maintainer: [GitHub #223](https://github.com/opstime-labs/mission-control/actions/runs/51099719529) closed 68 ShellCheck findings in DefectDojo, then SEC-5 and SEC-6 moved to Done. There is no public link to the Jira issues |
