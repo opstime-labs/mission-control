@@ -69,11 +69,11 @@ Measured on real runs up to 2026-12-22; sources are in [`docs/claims.md`](docs/c
 * **0 HIGH or CRITICAL CVEs** in the shipped amd64 image, and 12 MEDIUM ones with no fix listed yet.
 * **About 6.5 minutes** of pipeline time from commit to verified deploy, not counting the wait for approval.
 
-**Security metrics in Grafana:** scanner coverage, open findings, time to fix (MTTR) and gate outcomes, read from DefectDojo, the evidence bundles and GitLab. How each number is calculated: [`docs/security-metrics.md`](docs/security-metrics.md).
+**Security metrics in Grafana:** latest pipeline runs, scanner coverage, open findings, time to fix (MTTR) and gate outcomes, read from DefectDojo, the evidence bundles, GitLab and GitHub. How each number is calculated: [`docs/security-metrics.md`](docs/security-metrics.md).
 
-<a href="docs/assets/security-metrics-dashboard.png"><img src="docs/assets/security-metrics-dashboard.png" width="640" alt="Grafana dashboard with 76% of the expected scanner reports, no open findings above Info, a mean time to fix of 1.4 days over 73 fixes, and pass rates per release gate"></a>
+<a href="docs/assets/security-metrics-dashboard.png"><img src="docs/assets/security-metrics-dashboard.png" width="640" alt="Grafana dashboard with the latest run per CI tool, 76% of the expected scanner reports, no open findings above Info, a mean time to fix of 1.4 days over 74 fixes, and pass rates per release gate"></a>
 
-Homelab data on 2026-12-23; click to enlarge. Zero open findings does not mean zero findings: 32 are accepted risks. The missing 24% is Jenkins, which has not sent reports to DefectDojo yet. Findings history starts on 2026-12-20, so the time to fix is a first measurement, not a trend.
+Homelab data on 2026-12-23; click to enlarge. Zero open findings does not mean zero findings: 31 are accepted risks. The missing 24% is Jenkins, which has not sent reports to DefectDojo yet. Findings history starts on 2026-12-20, so the time to fix is a first measurement, not a trend.
 
 ## Quick start
 
