@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Runs ON THE RASPBERRY PI: verify a signed firmware image, and install it only if it verifies (MCO-80).
+#
+#   fw-update.sh verify  <image>     check only, changes nothing, no root needed
+#   fw-update.sh install <image>     check, self-test, then switch to it (root)
+#   fw-update.sh status              what is installed
+#
+# Image: 64-byte Ed25519 signature | 1024-byte header (key=value text) | payload (tar.gz)
+# Order matters: the signature is checked first, over bytes at a fixed position. Nothing in the image is
+# parsed or unpacked before that.
+#
+# NOT hardware secure boot. This is a program on a running Linux system. Whoever is root on the Pi can
+# replace this script, the public key or the rollback counter. See docs/firmware-signing.md.
+#
+# Needs bash, openssl 3, coreutils, tar. Paths can be changed by env for tests:
+set -euo pipefail
+PUBKEY="${FW_PUBKEY:-/etc/mission-control-fw/firmware.pub}"        # installed by an admin, never by an image
+ROOT="${FW_ROOT:-/opt/mission-control-fw}"
+STATE="${FW_STATE:-/var/lib/mission-control-fw}"                   # rollback counter
+DT="${FW_DT_COMPATIBLE:-/proc/device-tree/compatible}"
+SIG_SIZE=64; HEADER_SIZE=1024
+PRODUCT=mission-control-sensor
+
+WORK=""
+trap '[ -z "${WORK}" ] || rm -rf "${WORK}"' EXIT
+refuse() { echo "REFUSED: $*" >&2; exit 1; }
+
+# field <name>: the value from the header. Only called after the signature is verified.
+field() {
+  local v
+  [ "$(grep -c "^$1=" "${WORK}/header")" = 1 ] || refuse "header field '$1' missing or repeated"
+  v="$(sed -n "s/^$1=//p" "${WORK}/header")"
+  [[ "$v" =~ $2 ]] || refuse "header field '$1' has an invalid value"
+  printf '%s' "$v"
+}
+
+min_security_version() {
+  local v=0
+  if [ -e "${STATE}/security_version" ]; then v="$(cat "${STATE}/security_version")"; fi
+  [[ "$v" =~ ^[0-9]{1,9}$ ]] || refuse "rollback counter is unreadable"   # fail closed
+  printf '%s' "$v"
+}
+
+verify_image() {   # verify_image <image>; leaves header + payload in ${WORK}, sets VERSION and SECVER
+  local image="$1" size want_size want_hash got_hash compatible product min
+  [ -f "$image" ] || refuse "no such file: $image"
+  [ -s "$PUBKEY" ] || refuse "no trusted public key at $PUBKEY"
+  size="$(stat -c %s "$image")"
+  [ "$size" -gt $((SIG_SIZE + HEADER_SIZE)) ] || refuse "file is too short to be a firmware image"
+  head -c "$SIG_SIZE" "$image" > "${WORK}/sig"
+  tail -c +$((SIG_SIZE + 1)) "$image" | head -c "$HEADER_SIZE" > "${WORK}/header" || true   # head closes the pipe early
+
+  # 1. Authentic: signed by our key?
+  openssl pkeyutl -verify -pubin -inkey "$PUBKEY" -rawin -in "${WORK}/header" -sigfile "${WORK}/sig" >/dev/null 2>&1 \
+    || refuse "signature is not valid for the trusted key"
+  # 2. Complete: is the payload the one the signed header describes? (size first: no extra bytes allowed)
+  [ "$(field format '^[a-z0-9-]+$')" = "mission-control-fw-v1" ] || refuse "unknown image format"
+  want_size="$(field payload_size '^[0-9]{1,10}$')"
+  [ "$size" -eq $((SIG_SIZE + HEADER_SIZE + want_size)) ] || refuse "file size does not match the signed header"
+  tail -c +$((SIG_SIZE + HEADER_SIZE + 1)) "$image" > "${WORK}/payload"
+  want_hash="$(field payload_sha256 '^[0-9a-f]{64}$')"
+  got_hash="$(sha256sum "${WORK}/payload" | cut -d' ' -f1)"
+  [ "$got_hash" = "$want_hash" ] || refuse "payload hash does not match the signed header"
+  # 3. Meant for this device?
+  product="$(field product '^[a-z0-9-]+$')"
+  [ "$product" = "$PRODUCT" ] || refuse "image is for product '$product'"
+  compatible="$(field compatible '^[a-z0-9,.-]+$')"
+  [ -r "$DT" ] || refuse "cannot read the board name from $DT"
+  tr '\0' '\n' < "$DT" > "${WORK}/board"
+  grep -Fxq -- "$compatible" "${WORK}/board" || refuse "image is for board '$compatible', this is '$(head -1 "${WORK}/board")'"
+  # 4. Not older than the last security fix? A validly signed old image is still an attack.
+  VERSION="$(field version '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')"
+  SECVER="$(field security_version '^[0-9]{1,9}$')"
+  min="$(min_security_version)"
+  [ "$((10#$SECVER))" -ge "$((10#$min))" ] || refuse "rollback: image has security version $SECVER, this device needs $min or higher"
+  echo "VERIFIED: $VERSION for $compatible, security version $SECVER (device minimum $min)"
+  echo "          payload sha256 $got_hash"
+  echo "          signed by key  $(openssl pkey -pubin -in "$PUBKEY" -outform DER | sha256sum | cut -c1-16)"
+}
+
+install_image() {
+  local release
+  umask 022
+  mkdir -p "$ROOT/releases" "$STATE"
+  # Copy first, then verify the copy: the original may sit in a folder another user can write to and could be
+  # swapped between check and use.
+  WORK="$(mktemp -d "$ROOT/.staging.XXXXXX")"
+  cp -- "$1" "${WORK}/image"
+  verify_image "${WORK}/image"
+
+  mkdir "${WORK}/root"
+  tar -xzf "${WORK}/payload" -C "${WORK}/root" --no-same-owner
+  "${WORK}/root/bin/sensor-selftest" || refuse "self-test failed on this device; nothing was changed"
+  echo "--> Self-test passed on $(uname -m)"
+
+  release="$ROOT/releases/$VERSION"
+  rm -rf "$release"
+  chmod 755 "${WORK}/root"
+  cp "${WORK}/header" "${WORK}/root/HEADER"
+  mv "${WORK}/root" "$release"
+  ln -s "releases/$VERSION" "${WORK}/current"
+  mv -T "${WORK}/current" "$ROOT/current"            # atomic: "current" is the old release or the new one
+  # Raise the counter last, so a failed install cannot lock out the working release.
+  printf '%s\n' "$((10#$SECVER))" > "$STATE/security_version.new"
+  mv "$STATE/security_version.new" "$STATE/security_version"
+  sync
+  echo "INSTALLED: $VERSION -> $ROOT/current"
+}
+
+case "${1:-}" in
+  verify)  [ $# -eq 2 ] || { echo "usage: $0 verify <image>" >&2; exit 2; }
+           WORK="$(mktemp -d)"; verify_image "$2" ;;
+  install) [ $# -eq 2 ] || { echo "usage: $0 install <image>" >&2; exit 2; }
+           if [ "$(id -u)" -ne 0 ] && [ -z "${FW_ROOT:-}" ]; then echo "install needs root" >&2; exit 2; fi
+           install_image "$2" ;;
+  status)  echo "installed: $(readlink "$ROOT/current" 2>/dev/null || echo none)"
+           echo "minimum security version: $(min_security_version)" ;;
+  *)       echo "usage: $0 verify <image> | install <image> | status" >&2; exit 2 ;;
+esac

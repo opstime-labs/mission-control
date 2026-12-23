@@ -2,7 +2,8 @@
 # One-time (idempotent) Vault setup for release signing. Run as a Vault admin, never from CI.
 #   - transit engine + non-exportable keys: Ed25519 "release-blob" (tarball manifest),
 #     ECDSA P-256 "cosign" (container image, used by cosign via hashivault://cosign)
-#   - policies ci-sign-release-blob, ci-sign-image (sign with that key, nothing else)
+#     Ed25519 "firmware" (firmware image header, MCO-80; GitLab role only)
+#   - policies ci-sign-release-blob, ci-sign-image, ci-sign-firmware (sign with that key, nothing else)
 #   - file audit device (every request logged, values HMAC'd)
 #   - JWT auth for GitLab CI: only protected `main` of ONE project can log in
 #   - optional JWT auth for GitHub Actions (second signer, same keys): only a push to `main` of
@@ -38,10 +39,13 @@ V write transit/keys/release-blob/config deletion_allowed=false >/dev/null   # n
 # ECDSA P-256: the key type tested with cosign v3.1.6 hashivault:// (ci/tests/vault-cosign-image-test.sh)
 V read transit/keys/cosign >/dev/null 2>&1 || V write -f transit/keys/cosign type=ecdsa-p256
 V write transit/keys/cosign/config deletion_allowed=false >/dev/null
+V read transit/keys/firmware >/dev/null 2>&1 || V write -f transit/keys/firmware type=ed25519
+V write transit/keys/firmware/config deletion_allowed=false >/dev/null
 
 echo "--> policy"
 V policy write ci-sign-release-blob - < "${HERE}/policies/ci-sign-release-blob.hcl"
 V policy write ci-sign-image - < "${HERE}/policies/ci-sign-image.hcl"
+V policy write ci-sign-firmware - < "${HERE}/policies/ci-sign-firmware.hcl"
 
 echo "--> audit log"
 V audit list 2>/dev/null | grep '^file/' >/dev/null || V audit enable file file_path=/vault/logs/audit.log
@@ -67,7 +71,7 @@ V write "auth/${JWT_PATH}/role/${ROLE}" - <<JSON
     "ref_type": "branch",
     "ref_protected": "true"
   },
-  "token_policies": ["ci-sign-release-blob", "ci-sign-image"],
+  "token_policies": ["ci-sign-release-blob", "ci-sign-image", "ci-sign-firmware"],
   "token_no_default_policy": true,
   "token_type": "batch",
   "token_ttl": "5m",

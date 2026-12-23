@@ -55,4 +55,4 @@ Tags are mutable: `:42-abc1234` can be re-pushed. A digest is the content hash o
 - `STANDALONE_SSH` deploy path still deploys by tag.
 - The image is pushed as `:<release>-candidate` only, before the digest scan. A failing scan or refused signing leaves an unsigned **candidate** in Nexus, but no release tag points at it. `promote-image.sh` verifies the signature, then points `:<release>` and `:latest` at the same digest (crane, no rebuild). Jenkins has no signer, so it promotes after the scan alone (`ALLOW_UNSIGNED_PROMOTE=true`, warned in the log). Old candidate tags are not cleaned up yet.
 - GitLab, GitHub Actions and Azure DevOps scan by digest and sign (same Vault keys, one OIDC role each; Azure's binding is weaker, see [signing-and-keys.md](signing-and-keys.md)). Jenkins scans by digest but doesn't sign: it has no OIDC identity Vault can trust.
-- This is artifact signing, not hardware secure boot.
+- This is artifact signing, not hardware secure boot. The firmware-style image for the Pi has its own key and its own check on the device: [firmware-signing.md](firmware-signing.md).

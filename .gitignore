@@ -42,6 +42,7 @@ id_deploy*
 vault_pass*
 publish_raw/
 release_dist/
+firmware_dist/
 dast-reports/
 
 # Local scan reports (CI uploads them as artifacts)
