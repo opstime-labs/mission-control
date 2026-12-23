@@ -17,6 +17,10 @@
 #                                                                   SucceededWithIssues|degraded,
 #                                                                   pending (RESULT_VERIFY only:
 #                                                                   runs later, right before deploy)
+#   RESULT_DEPLOY_JOB   optional, for a CI tool that verifies and deploys in one job (Azure): that
+#                       job's result. RESULT_VERIFY/RESULT_DEPLOY are then markers set by its steps:
+#                       "started", "success", or empty (the step never started, for example
+#                       because the release review was rejected)
 #   TRIVY_SCAN          true|false  (false -> scan reported as OFF even if the image job passed)
 #   IMAGE_REF           registry/repo@sha256:... (signed, deployed digest), optional
 #   RAW_ARTIFACT_URL    Nexus URL of the raw tarball, optional
@@ -52,6 +56,22 @@ S="$(norm "${RESULT_SIGN:-}")"
 V="$(norm "${RESULT_VERIFY:-}")"
 D="$(norm "${RESULT_DEPLOY:-}")"
 H="$(norm "${RESULT_HEALTH:-}")"
+if [ -n "${RESULT_DEPLOY_JOB:-}" ]; then
+  J="$(norm "$RESULT_DEPLOY_JOB")"
+  step_result() {   # <marker> -> result of one step inside the shared job
+    case "$J:$1" in
+      PASSED:success|FAILED:success|CANCELLED:success|DEGRADED:success) echo PASSED ;;
+      FAILED:|CANCELLED:)  echo "NOT RUN" ;;
+      *)                   echo "$J" ;;   # started but not finished, or a job without a usable marker
+    esac
+  }
+  # The job cannot pass without both steps, so a missing marker here means the CI file lost it.
+  if [ "$J" = PASSED ] && [ "${RESULT_VERIFY:-}:${RESULT_DEPLOY:-}" != success:success ]; then
+    echo "WARNING: the deploy job passed but its step markers are missing; using the job result." >&2
+  fi
+  V="$(step_result "${RESULT_VERIFY:-}")"
+  D="$(step_result "${RESULT_DEPLOY:-}")"
+fi
 TRIVY="$(printf %s "${TRIVY_SCAN:-true}" | tr '[:upper:]' '[:lower:]')"
 if [ "$TRIVY" != "true" ]; then T="OFF (TRIVY_SCAN=false)"; else T="$I"; fi
 

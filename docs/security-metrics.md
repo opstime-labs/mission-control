@@ -17,7 +17,7 @@ Everything is in [`infra/metrics/`](../infra/metrics/): the compose file, the co
 
 | Panel | Source | How it is calculated |
 |---|---|---|
-| Latest run per CI tool | GitLab's and GitHub's public APIs; for Azure DevOps and Jenkins the last evidence bundle | Status, time and link of the newest run of `main`. Reading Azure DevOps or Jenkins directly needs a login, which this dashboard does not have. A bundle is written at the end of a run, so a run in progress, or one that stopped before the bundle, is not seen. A rejected release review shows as failed there |
+| Latest run per CI tool | GitLab's and GitHub's public APIs; for Azure DevOps and Jenkins the last evidence bundle | Status, time and link of the newest run of `main`. Reading Azure DevOps or Jenkins directly needs a login, which this dashboard does not have. A bundle is written at the end of a run, so a run in progress, or one that stopped before the bundle, is not seen. A rejected release review shows as "review rejected" for GitHub, which itself calls that run failed, and as "not deployed" for Azure DevOps (as failed before MCO-76) |
 | Designed coverage | [`coverage.json`](../infra/metrics/config/coverage.json) | Written by hand from [pipelines](pipelines.md). A statement, not a measurement |
 | Measured coverage | DefectDojo import history | The last import of each expected scanner report, per CI tool. The percentage counts reports from the last 8 days, because Azure DevOps and Jenkins run weekly |
 | Open findings | DefectDojo | Active findings of `main`. Not duplicates, accepted risks or false positives |
@@ -61,7 +61,7 @@ On the homelab host, with DefectDojo running:
 5. Open `http://grafana.homelab.local:8093` as `admin`. The password is `GRAFANA_ADMIN_PASSWORD` in `.env`.
 6. Compare the counts that `check.sh` prints with DefectDojo's own open findings page (filter: active, not duplicate) before you quote a number.
 
-GitLab.com and GitHub each allow 60 requests an hour without a login. GitHub needs 4. On GitLab, the history needs one request per pipeline, so the first two or three hours show "rate limited, N pipelines left". It continues on its own, newest first.
+GitLab.com and GitHub each allow 60 requests an hour without a login. GitHub needs 4, or 8 while its newest run is a failed one. On GitLab, the history needs one request per pipeline, so the first two or three hours show "rate limited, N pipelines left". It continues on its own, newest first.
 
 ## 4. Who can read what
 
@@ -98,7 +98,7 @@ A renamed column stops `setup-db.sh` with the name of the column; a changed mean
 * "Signature stored" means a signature file is next to the bundle. The collector does not verify it; [`verify-evidence-bundle.sh`](../ci/scripts/verify/verify-evidence-bundle.sh) does.
 * A finding accepted today is left out of the whole open-over-time line, because the date it was accepted is not read.
 * Not a compliance report, and no alerts.
-* A release review rejected on Azure DevOps counts as failed in gates 6 and 7 (verified, deployed), because both report the result of one job there. No signature check failed in that case.
+* Azure DevOps runs before MCO-76 record a rejected release review as failed in gates 6 and 7 (verified, deployed), although no signature check failed. Their evidence is signed, so it stays as it is. Later runs record both as not run.
 * Finding titles are only in the last row, which is closed by default. Keep it closed in public screenshots.
 
 ## 7. What was tested, and what was not
