@@ -193,7 +193,8 @@ pass "open, accepted, duplicate, excluded and Dependency-Track findings are told
 python3 -I - infra/metrics/grafana/dashboards/security-metrics.json > "${WORK}/panels.sql" <<'PY'
 import json, re, sys
 d = json.load(open(sys.argv[1]))
-queries = [t["rawSql"] for p in d["panels"] for t in p.get("targets", [])] + [v["query"] for v in d["templating"]["list"] if v["type"] == "query"]
+panels = [q for p in d["panels"] for q in [p, *p.get("panels", [])]]   # a closed row holds its own panels
+queries = [t["rawSql"] for p in panels for t in p.get("targets", [])] + [v["query"] for v in d["templating"]["list"] if v["type"] == "query"]
 assert len(queries) > 15, len(queries)
 print("SET ROLE grafana_reader; SET default_transaction_read_only = on;")
 for q in queries:
