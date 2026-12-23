@@ -2,7 +2,7 @@
 
 GitLab's own SAST analyzer runs in the `audit` stage as `semgrep-sast`. It reports only: the blocking SAST gates are SonarQube and the [C analyzers](c-static-analysis.md).
 
-**Status:** wired in and tested in a sandbox. Not yet run on the GitLab runner.
+**Status:** live. First run: [pipeline #149](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3240882412), 2026-12-23. The [job](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937269) scanned 47 files and found 3 things, and [`push_findings`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937286) sent them to DefectDojo.
 
 ## What runs
 
@@ -17,9 +17,9 @@ GitLab's own SAST analyzer runs in the `audit` stage as `semgrep-sast`. It repor
 
 GitLab shows SAST results in merge requests and a vulnerability report only on the Ultimate tier. This project is on Free, where the job gives a JSON file, so DefectDojo is the place to read and triage it. Data-flow analysis across files (GitLab Advanced SAST) is Ultimate too. Here CodeQL does that, on GitHub.
 
-## First results (2026-12-23, sandbox)
+## First results (2026-12-23)
 
-The analyzer was built from GitLab's source (v6.48.0, Semgrep 1.189.0, rules v2.10.3), because the sandbox could not download the image. It scanned 47 files and found 3 things. All three look like false positives; a person still has to confirm that in DefectDojo.
+These details come from a sandbox run before the merge, with the analyzer built from GitLab's source (v6.48.0, Semgrep 1.189.0, rules v2.10.3). The pipeline run had the same rule checksum, file count and number of findings. All three look like false positives; a person still has to confirm that in DefectDojo.
 
 | Severity | Where | Rule | Why it is not a bug here |
 | :--- | :--- | :--- | :--- |

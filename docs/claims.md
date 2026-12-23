@@ -25,6 +25,7 @@ Reference runs, both of `main` on 2026-12-22:
 | The deploy uses the verified digest | [`blue_green` role](../ansible/roles/blue_green/tasks/main.yml); GitHub #214 `deploy-to-sil`. The SSH fallback still deploys by tag |
 | Release tags exist only after scan and signing | [`promote-image.sh`](../ci/scripts/release/promote-image.sh); GitHub #214 `container-security-and-publish`: "Promoted" follows "VERIFIED" |
 | Each release leaves a signed evidence bundle | [`evidence-bundle.md`](evidence-bundle.md); GitHub #214 `Release Evidence`: 54 files match, signature verified |
+| GitLab SAST runs in the GitLab pipeline and reports to DefectDojo | [`gitlab-sast.md`](gitlab-sast.md); [GitLab #149](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3240882412): [`semgrep-sast`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937269) and [`push_findings`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937286) |
 | Scan reports reach DefectDojo | GitHub #214 `Release Evidence`: 13 reports pushed |
 
 ## Numbers
@@ -44,7 +45,6 @@ These exist in the repository, but there is no linked run to show for them yet. 
 
 | Claim | What exists |
 | :--- | :--- |
-| GitLab SAST runs in the GitLab pipeline | [`gitlab-sast.md`](gitlab-sast.md): run in a sandbox with the analyzer built from source. To do: link the first pipeline that has it |
 | Automatic rollback and 503 fail-safe | [`verify-and-recover.sh`](../ci/scripts/deploy/verify-and-recover.sh), [`rollback.yml`](../ansible/rollback.yml), [`fail_safe.yml`](../ansible/fail_safe.yml). To do: record a failed deploy recovering |
 | Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
 | Azure signs and verifies | Checked by the maintainer; no link recorded |
