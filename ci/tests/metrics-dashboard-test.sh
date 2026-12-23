@@ -49,9 +49,9 @@ CREATE TABLE django_session (session_data text);
 CREATE TABLE dojo_jira_instance (password text);
 CREATE TABLE dojo_system_settings (slack_token text);
 INSERT INTO dojo_product VALUES (1,'mission-control'),(2,'other');
-INSERT INTO dojo_engagement VALUES (1,'CI GitLab main',1),(2,'CI GitHub main',1),(3,'Dependency-Track (continuous)',1),(4,'CI GitLab main',2),(5,'CI GitLab feature-x',1);
+INSERT INTO dojo_engagement VALUES (1,'CI GitLab main',1),(2,'CI GitHub main',1),(3,'Dependency-Track (continuous)',1),(4,'CI GitLab main',2),(5,'CI GitLab feature-x',1),(6,'CI Azure DevOps main',1);
 INSERT INTO dojo_test VALUES (1,'Trivy image linux/amd64',1),(2,'Trivy licences (NuGet)',1),(3,'gitleaks (git history)',2),
-  (4,'Dependency-Track sensor-gateway 1',3),(5,'Trivy image linux/amd64',4),(6,'Trivy image linux/amd64',5);
+  (4,'Dependency-Track sensor-gateway 1',3),(5,'Trivy image linux/amd64',4),(6,'Trivy image linux/amd64',5),(7,'Trivy image linux/amd64',6);
 INSERT INTO dojo_test_import VALUES (1,1,now()),(2,2,now()),(3,3,now() - interval '20 days'),(4,5,now());
 INSERT INTO dojo_finding (id,title,severity,date,active,is_mitigated,mitigated,duplicate,created,test_id) VALUES
   (1,'open','High','2026-12-22',true,false,NULL,false,'2026-12-22T00:00Z',1),
@@ -64,6 +64,8 @@ INSERT INTO dojo_finding (id,title,severity,date,active,is_mitigated,mitigated,d
   (8,'dependency-track, closed','High','2026-12-22',false,true,'2026-12-24T00:00Z',false,'2026-12-22T00:00Z',4),
   (9,'other product','Critical','2026-12-22',true,false,NULL,false,'2026-12-22T00:00Z',5),
   (10,'other branch','Critical','2026-12-22',true,false,NULL,false,'2026-12-22T00:00Z',6),
+  (13,'Azure churn, not a fix','High','2026-12-20',false,true,'2026-12-21T14:57Z',false,'2026-12-20T10:00Z',7),
+  (14,'GitLab at the same time: a fix','High','2026-12-20',false,true,'2026-12-21T14:57Z',false,'2026-12-20T14:57Z',1),
   (11,'accepted','Medium','2026-12-22',false,false,NULL,false,'2026-12-22T00:00Z',1),
   (12,'false positive','Medium','2026-12-22',false,false,NULL,false,'2026-12-22T00:00Z',1);
 UPDATE dojo_finding SET risk_accepted = true WHERE id = 11;
@@ -182,8 +184,8 @@ pass "collector: bad bundle and wrong password reported, other sources still col
 is "open findings"        "SELECT string_agg(id::text, ',') FROM metrics.findings() WHERE state = 'open' AND source_tool <> 'Dependency-Track'" 1
 is "accepted, false positive" "SELECT string_agg(state, ',' ORDER BY id) FROM metrics.findings() WHERE id IN (11, 12)" "accepted,not a finding"
 is "duplicates"           "SELECT count(*) FROM metrics.duplicates()" 1
-is "fixes and days"       "SELECT string_agg(id || '=' || days_to_fix::int, ',' ORDER BY id) FROM metrics.closures() WHERE excluded_because IS NULL" "2=1,3=3"
-is "closures that were not fixes" "SELECT string_agg(id::text, ',' ORDER BY id) FROM metrics.closures() WHERE excluded_because IS NOT NULL" "4,5"
+is "fixes and days"       "SELECT string_agg(id || '=' || days_to_fix::int, ',' ORDER BY id) FROM metrics.closures() WHERE excluded_because IS NULL" "2=1,3=3,14=1"
+is "closures that were not fixes" "SELECT string_agg(id::text, ',' ORDER BY id) FROM metrics.closures() WHERE excluded_because IS NOT NULL" "4,5,13"
 is "last report per tool" "SELECT string_agg(ci_tool, ',') FROM metrics.last_reports() WHERE test_title = 'gitleaks (git history)' AND last_report < now() - interval '8 days'" GitHub
 pass "open, accepted, duplicate, excluded and Dependency-Track findings are told apart; MTTR"
 

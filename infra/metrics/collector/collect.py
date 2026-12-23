@@ -213,8 +213,9 @@ def collect_config(db):
             for tool in row["ci_tools"]:
                 db.execute("INSERT INTO metrics.expected_report VALUES (%s,%s)", (row["test_title"], tool))
         for x in exclusions:
-            db.execute("INSERT INTO metrics.mttr_exclusion VALUES (%s,%s,%s,%s,%s)",
-                       (x["id"], x["test_title_like"], x["closed_from"], x["closed_to"], x["reason"]))
+            db.execute("INSERT INTO metrics.mttr_exclusion VALUES (%s,%s,%s,%s,%s,%s)",
+                       (x["id"], x["test_title_like"], x["closed_from"], x["closed_to"], x["reason"],
+                        x.get("ci_tool")))
     return f"ok: {len(coverage['expected_reports'])} scanner reports, {len(exclusions)} exclusions"
 
 

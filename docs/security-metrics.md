@@ -32,9 +32,9 @@ DefectDojo closes a finding when a scanner stops reporting it. Twice that had no
 * The image digest was part of a Trivy finding's identity, so every build closed all image CVEs and created them again (fixed in PR 115).
 * A filter stopped sending LOW and test-only licence findings, and 78 closed in one run (PR 126).
 
-Counted as fixes, both would make the time to fix look much better than it is. `mttr-exclusions.json` names each case by test title and time window, with a reason, and the dashboard shows how many were left out. **A change that makes a scanner report less needs an entry here.**
+Counted as fixes, both would make the time to fix look much better than it is. `mttr-exclusions.json` names each case by test title, time window and, where needed, CI tool, with a reason, and the dashboard shows how many were left out. **A change that makes a scanner report less needs an entry here.**
 
-The two windows were set from the GitHub and GitLab run times. The first Azure run after PR 115 was not checked: if it was later than 14:00 UTC on 2026-12-21, move `closed_to`.
+The windows come from the run times. Azure has its own entry for the first cause, because its first run after PR 115 started later (14:40 UTC on 2026-12-21) than those of GitHub and GitLab.
 
 ## 3. Setup
 

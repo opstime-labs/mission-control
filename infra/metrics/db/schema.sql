@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS metrics.mttr_exclusion (     -- config/mttr-exclusion
   test_title_like text NOT NULL,
   closed_from   timestamptz NOT NULL,
   closed_to     timestamptz NOT NULL,
-  reason        text NOT NULL
+  reason        text NOT NULL,
+  ci_tool       text                                -- NULL: every CI tool
 );
 CREATE TABLE IF NOT EXISTS metrics.collector_run (      -- last attempt per source
   source        text PRIMARY KEY,
@@ -122,6 +123,7 @@ LANGUAGE sql STABLE AS $$
          extract(epoch FROM f.closed_at - f.first_seen) / 86400.0,
          (SELECT x.reason FROM metrics.mttr_exclusion x
           WHERE f.test_title LIKE x.test_title_like
+            AND (x.ci_tool IS NULL OR x.ci_tool = f.source_tool)
             AND f.closed_at >= x.closed_from AND f.closed_at < x.closed_to
           ORDER BY x.id LIMIT 1)
   FROM metrics.findings() f
