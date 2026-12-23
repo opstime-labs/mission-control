@@ -19,6 +19,8 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>    
+    <!-- Writes the JUnit report that GitLab and the Jenkins junit step read; they cannot read TRX (MCO-78) -->
+    <PackageReference Include="JunitXml.TestLogger" Version="8.1.0" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

@@ -251,7 +251,7 @@ pipeline {
             }
             post {
                 always {
-                    junit allowEmptyResults: true, testResults: 'TestResults/*.trx'
+                    junit allowEmptyResults: true, testResults: 'TestResults/junit.xml'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'TestResults/*.trx'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'native-scan/*'
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'licence-scan/*'

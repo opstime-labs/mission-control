@@ -44,12 +44,14 @@ echo "--> Build (zero warnings, deterministic)"
 dotnet build MissionControl.sln -c Release --no-restore \
   /p:TreatWarningsAsErrors=true /p:ContinuousIntegrationBuild=true /p:Deterministic=true
 
-echo "--> Test (TRX + coverage: OpenCover for SonarQube, Cobertura for the CI tool; generated code left out)"
+echo "--> Test (TRX + JUnit results; coverage: OpenCover for SonarQube, Cobertura for the CI tool; generated code left out)"
+# TRX is for SonarQube, Azure and the evidence bundle; JUnit is what GitLab and the Jenkins junit step read.
 # Azure's agent keeps its workspace between runs: coverage left from an older run would be merged in.
 rm -rf /workspace/TestResults || echo "WARNING: old TestResults could not be removed; coverage may include an older run" >&2
 mkdir -p /workspace/TestResults
 dotnet test tests/MissionControl.Tests/MissionControl.Tests.csproj -c Release --no-build \
-  --logger "trx;LogFileName=test_results.trx" --results-directory /workspace/TestResults \
+  --logger "trx;LogFileName=test_results.trx" --logger "junit;LogFilePath=/workspace/TestResults/junit.xml" \
+  --results-directory /workspace/TestResults \
   --collect:"XPlat Code Coverage" \
   -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover,cobertura \
   'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile=**/*.g.cs'

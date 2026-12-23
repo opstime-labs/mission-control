@@ -10,7 +10,7 @@
 # Optional, for Docker-out-of-Docker agents (Jenkins controller in a container):
 #   HOST_WORKSPACE      the workspace path as the Docker HOST sees it (default: $PWD)
 #   DOCKER_NET_FLAGS    network/DNS flags for the builder (default: --network host)
-# Outputs in the repo root: TestResults/*.trx, publish_raw/, licence-scan/, .nuget_packages/
+# Outputs in the repo root: TestResults/ (TRX, JUnit, coverage), publish_raw/, licence-scan/, .nuget_packages/
 #   (owned by the calling user).
 set -euo pipefail
 : "${DOTNET_BUILDER_IMAGE:?}" "${SONAR_TOKEN:?}" "${SONAR_HOST_URL:?}" "${SONAR_PROJECT_KEY:?}"
