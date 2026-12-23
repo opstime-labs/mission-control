@@ -286,7 +286,7 @@ build_and_test:
   artifacts:
     when: always
     reports:
-      junit: TestResults/*.trx
+      junit: TestResults/junit.xml   # fills the Tests tab; GitLab cannot read TRX
       dotenv: result-build.env
     paths:
       - publish_raw/

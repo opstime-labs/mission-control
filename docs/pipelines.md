@@ -82,6 +82,7 @@ to crawl, and Swagger is off in Production, so ZAP reads the endpoint list from
 
 `build-and-test.sh` runs the xUnit API tests with coverage on all four tools. SonarQube reads the OpenCover file.
 Azure DevOps also shows line and branch coverage of the C# code on the run page (MCO-78).
+The results are written twice: TRX for SonarQube, Azure and the evidence bundle, and JUnit for the GitLab Tests tab and the Jenkins test report.
 
 * Measured in a sandbox on 2026-12-23: 9 tests, 93% of lines (94 of 101) and 60% of branches (6 of 10).
 * Not covered: the Kestrel hardening options (the tests use an in-memory server), the 503 path when the sensor library fails, and the fallback when `libsensor_hal.so` is missing.
