@@ -7,7 +7,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | `cosign.pub` | Container image signatures (by digest) | Vault transit key `cosign` (ECDSA P-256), non-exportable, used via `hashivault://cosign`. Fingerprint `f948d8d0e192d072` |
 | `cosign-l2-retired.pub` | Images signed before step 4 only. Not used by the pipeline | Retired: CI variables deleted |
 | `release-blob.pub` | Raw release tarball `.sig` | Vault transit key `release-blob`, non-exportable (Level 3). Fingerprint `79e3f770e9e3db2e` |
-| `firmware.pub` (added after the Vault bootstrap, MCO-80) | Firmware image header, in CI and on the Pi ([firmware-signing.md](../../docs/firmware-signing.md)) | Vault transit key `firmware`, non-exportable |
+| `firmware.pub` | Firmware image header, in CI and on the Pi ([firmware-signing.md](../../docs/firmware-signing.md)) | Vault transit key `firmware` (MCO-80), non-exportable. Fingerprint `31ed799759508140` |
 | `homelab-ca.crt` | TLS certificate of `vault.homelab.local` (CA SHA-256 `5A:04:6E:AE:51:89:78:2C...`) | CA private key kept offline (`infra/vault/README.md`) |
 | `release-blob-l2-retired.pub` | Tarballs signed before Level 3 only. Not used by the pipeline | Retired: CI variable deleted, private key destroyed |
 | `sil_known_hosts` | SSH host key of the SIL node, for deploy, rollback and fail-safe (`ci/scripts/lib/sil-access.sh`, ssh and Ansible) | `/etc/ssh/ssh_host_ed25519_key` on the Pi, never leaves it |
