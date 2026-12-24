@@ -43,6 +43,7 @@ parameters:
     values:
       - ANSIBLE
       - STANDALONE_SSH
+      - K3S
       - SKIP
   - name: DEPLOY_TARGET_HOST
     displayName: 'Target SIL Node IP / FQDN'
@@ -117,6 +118,10 @@ variables:
     value: 'deployer'
   - name: DEPLOY_HOST_IP
     value: '${{ parameters.DEPLOY_TARGET_HOST }}'
+  - name: DEPLOY_STRATEGY   # read by verify-and-recover.sh and release-report.sh
+    value: '${{ parameters.DEPLOY_STRATEGY }}'
+  - name: K3S_API_URL       # MCO-87; token = secret variable K3S_DEPLOY_TOKEN
+    value: 'https://10.0.0.182:6443'
   - name: INGRESS_PORT
     value: '${{ parameters.INGRESS_PORT }}'
   - name: HEALTH_CHECK_ENDPOINT
@@ -487,17 +492,19 @@ stages:
                     NEXUS_USER: $(NEXUS_USER)
                     NEXUS_PASS: $(NEXUS_PASS)
 
-                # Step C: Execute Ansible Blue/Green Cutover (pinned to the verified digest)
+                # Step C: Ansible Blue/Green Cutover, or a rolling deploy to K3s (MCO-87); both use the verified digest
                 - bash: |
                     set -euo pipefail
                     echo "##vso[task.setvariable variable=DEPLOY_RESULT;isOutput=true]started"
-                    ci/scripts/deploy/deploy-sil.sh ansible   # all logic shared by every CI tool
+                    # all logic shared by every CI tool
+                    if [ "${DEPLOY_STRATEGY:-ANSIBLE}" = K3S ]; then ci/scripts/deploy/deploy-k3s.sh; else ci/scripts/deploy/deploy-sil.sh ansible; fi
                     echo "##vso[task.setvariable variable=DEPLOY_RESULT;isOutput=true]success"
                   name: DeployVars
-                  displayName: 'Execute Ansible Deployment'
+                  displayName: 'Deploy (Ansible or K3s)'
                   env:
                     SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
                     ANSIBLE_VAULT_PASSWORD: $(ANSIBLE_VAULT_PASSWORD)
+                    K3S_DEPLOY_TOKEN: $(K3S_DEPLOY_TOKEN)
                     TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
                     IMAGE_DIGEST: $(IMAGE_DIGEST)
 
@@ -522,12 +529,13 @@ stages:
 
           - bash: |
               rc=0; ci/scripts/deploy/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
-              if [ "$rc" -eq 2 ]; then echo "##vso[task.logissue type=warning]Rolled back: SIL node is running DEGRADED on the previous baseline."; echo "##vso[task.complete result=SucceededWithIssues;]"; exit 0; fi
+              if [ "$rc" -eq 2 ]; then echo "##vso[task.logissue type=warning]Rolled back: the target is running DEGRADED on the previous baseline."; echo "##vso[task.complete result=SucceededWithIssues;]"; exit 0; fi
               exit "$rc"
             displayName: 'Execute Probe & Dynamic Recovery Ladder'
             env:
               SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
               ANSIBLE_VAULT_PASSWORD: $(ANSIBLE_VAULT_PASSWORD)
+              K3S_DEPLOY_TOKEN: $(K3S_DEPLOY_TOKEN)   # used only with DEPLOY_STRATEGY=K3S
               JIRA_USER: $(JIRA_USER)
               JIRA_TOKEN: $(JIRA_TOKEN)
               JIRA_ISSUE: $(JIRA_KEY)

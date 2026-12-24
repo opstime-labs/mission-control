@@ -11,6 +11,7 @@ Checked against the Trivy docs and a local run on 2026-12-18.
 | Files in this repo | Scanned? | Why |
 |---|---|---|
 | `Dockerfile`, `infra/builder/Dockerfile` | **Yes** | Trivy's Docker checks (27 checks per file) |
+| `infra/k3s/*.yaml` | **Yes** (MCO-87) | Trivy's Kubernetes checks: pod hardening, RBAC. Not the image: the manifest holds a placeholder for it |
 | `infra/control-plane/docker-compose.yml` | **No** | Docker Compose is not a Trivy config type |
 | `ansible/**` | **No** (in practice) | Trivy's Ansible support only checks cloud modules (AWS S3); this repo has none |
 | CI files, shell scripts | No | Not IaC types; covered by review and the secret scan |
@@ -27,6 +28,13 @@ Do not claim Compose or Ansible misconfiguration coverage. Closing that gap need
 | DS-0026 (no `HEALTHCHECK`) | LOW | `infra/builder/Dockerfile` | Below the gate. Short-lived build container, not a service. |
 
 The deployed image (`./Dockerfile`) passes all HIGH/CRITICAL checks: it runs as non-root `$APP_UID`.
+
+Kubernetes manifests (2026-12-24, MCO-87): no HIGH or CRITICAL. Three findings below the gate, left open on purpose:
+
+| ID | Severity | Why it stays |
+|---|---|---|
+| KSV-0048 (role may change workloads) | MEDIUM | Deploying is what the CI account is for. It is limited to DaemonSets in one namespace, and the image policy limits what they can run |
+| KSV-0020, KSV-0021 (user and group id below 10000) | LOW | 1654 is the non-root user of the .NET chiseled images, and it owns the application files |
 
 ## 3. The gate
 

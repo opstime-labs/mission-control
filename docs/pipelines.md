@@ -27,7 +27,7 @@ All four share one mini PC, so only one runs on every change.
 | Sign and promote | `sign-image.sh`, `attest-sbom.sh`, `promote-image.sh` | Vault login refused, signature not valid. Release tags move only after this |
 | Verify | `verify-before-deploy.sh` | Any missing or invalid signature, SBOM or provenance, or a tampered input that is accepted |
 | Approval | Tool-specific | A person must approve; the Jira comment shows each gate's real result |
-| Deploy | `deploy-sil.sh` | Pre-flight checks or slot health check. See [deployment and recovery](deployment-and-recovery.md) |
+| Deploy | `deploy-sil.sh`, or [`deploy-k3s.sh`](k3s-deployment.md) (not in Jenkins) | Pre-flight checks or slot health check. See [deployment and recovery](deployment-and-recovery.md) |
 | Probe and recover | `verify-and-recover.sh` | An unhealthy service, or a ZAP scan that reaches no endpoint. ZAP findings report only, unless `ZAP_POLICY=enforce`. See [DAST](#dast) |
 | Evidence | `release-report.sh`, `evidence-bundle.sh` | Bundle not built, signed or stored |
 | Findings | `defectdojo-push.sh`, `dtrack-upload.sh` | Never blocks |

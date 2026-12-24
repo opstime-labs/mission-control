@@ -14,6 +14,8 @@ The [`blue_green` role](../ansible/roles/blue_green/tasks/main.yml) does this:
 
 An SSH-only script ([`deploy.sh`](../infra/scripts/deploy.sh)) is the fallback. It deploys by tag, not by digest.
 
+`DEPLOY_STRATEGY=K3S` deploys to the K3s cluster instead: see [deploying to K3s](k3s-deployment.md). The rest of this page is about the Ansible path.
+
 ## Recover
 
 | Level | Trigger | Action | Code |

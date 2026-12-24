@@ -3,6 +3,9 @@
 # MISSION-CONTROL SIL TARGET NODE TEARDOWN & SANITIZATION SCRIPT
 # Target: Raspberry Pi 400 (Debian ARM64 SIL Simulation Node)
 # Standard: IEEE 828 / Controlled Goods Node Baseline Reset
+# Usage: teardown-sil.sh [--remove-k3s]
+#   A node that runs k3s-agent stays in its cluster (MCO-87). --remove-k3s takes it out: stops and disables
+#   K3s and deletes its network interfaces, as this script always did before.
 # ==============================================================================
 set -euo pipefail
 
@@ -23,6 +26,17 @@ if [[ "${EUID}" -ne 0 ]]; then
     log_fatal "This sanitization script modifies kernel packet filters and systemd units. Run as root or with sudo."
 fi
 
+REMOVE_K3S=false
+case "${1:-}" in
+    "") ;;
+    --remove-k3s) REMOVE_K3S=true ;;
+    *) log_fatal "Unknown option: $1 (usage: teardown-sil.sh [--remove-k3s])" ;;
+esac
+# A node that is not in a cluster can still have leftovers of one: clean those up as before.
+if ! systemctl is-enabled --quiet k3s-agent 2>/dev/null && ! systemctl is-active --quiet k3s-agent 2>/dev/null; then
+    REMOVE_K3S=true
+fi
+
 log_info "Initiating deterministic teardown on SIL target host: $(hostname) ($(uname -m))"
 
 # ------------------------------------------------------------------------------
@@ -32,12 +46,11 @@ log_info "1. Terminating local daemons, supervisors, and conflicting web servers
 
 SERVICES_TO_STOP=(
     "sil-watchdog.service"
-    "k3s"
-    "k3s-agent"
     "nginx"
     "apache2"
     "lighttpd"
 )
+if [[ "${REMOVE_K3S}" == true ]]; then SERVICES_TO_STOP+=("k3s" "k3s-agent"); fi
 
 for svc in "${SERVICES_TO_STOP[@]}"; do
     if systemctl is-active --quiet "${svc}" 2>/dev/null; then
@@ -79,24 +92,28 @@ log_success "Container execution namespace sterilized."
 # ------------------------------------------------------------------------------
 log_info "3. Dismantling virtual network bridges and stale SDN interfaces..."
 
-INTERFACES_TO_UNLINK=(
-    "cni0"
-    "flannel.1"
-    "tunl0"
-    "kube-ipvs0"
-)
+if [[ "${REMOVE_K3S}" == true ]]; then
+    INTERFACES_TO_UNLINK=(
+        "cni0"
+        "flannel.1"
+        "tunl0"
+        "kube-ipvs0"
+    )
 
-for iface in "${INTERFACES_TO_UNLINK[@]}"; do
-    if ip link show "${iface}" >/dev/null 2>&1; then
-        ip link set "${iface}" down 2>/dev/null || true
-        ip link delete "${iface}" 2>/dev/null || true
-        log_warn "Unlinked virtual network interface: ${iface}"
-    fi
-done
+    for iface in "${INTERFACES_TO_UNLINK[@]}"; do
+        if ip link show "${iface}" >/dev/null 2>&1; then
+            ip link set "${iface}" down 2>/dev/null || true
+            ip link delete "${iface}" 2>/dev/null || true
+            log_warn "Unlinked virtual network interface: ${iface}"
+        fi
+    done
 
-# Purge leftover CNI network configuration and IPAM allocation states
-rm -rf /var/lib/cni/ /etc/cni/net.d/*
-log_success "Host SDN and CNI allocation tables purged."
+    # Purge leftover CNI network configuration and IPAM allocation states
+    rm -rf /var/lib/cni/ /etc/cni/net.d/*
+    log_success "Host SDN and CNI allocation tables purged."
+else
+    log_info "k3s-agent is in use on this node: keeping its interfaces (--remove-k3s removes them)."
+fi
 
 # ------------------------------------------------------------------------------
 # 4. FLUSH POLLUTED IPTABLES CHAINS & RESTORE DOCKER NAT FORWARDING
@@ -121,6 +138,10 @@ iptables -t raw -X
 # Restart Docker daemon to reconstruct clean DOCKER, DOCKER-ISOLATION, and NAT chains
 log_info "Restarting Docker daemon to reconstruct pristine bridge routing..."
 systemctl restart docker
+if [[ "${REMOVE_K3S}" == false ]]; then
+    log_info "Restarting k3s-agent so that it writes its packet filter rules again..."
+    systemctl restart k3s-agent
+fi
 log_success "Kernel packet filter stack restored to baseline."
 
 # ------------------------------------------------------------------------------

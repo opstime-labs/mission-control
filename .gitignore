@@ -40,6 +40,7 @@ Thumbs.db
 id_rsa*
 id_deploy*
 vault_pass*
+.k3s-secrets.*
 publish_raw/
 release_dist/
 firmware_dist/
