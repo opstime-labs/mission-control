@@ -2,7 +2,7 @@
 
 `DEPLOY_STRATEGY=K3S` deploys the verified image to labelled nodes of the homelab K3s cluster (MCO-87). `ANSIBLE` stays the default, and both can run on the same Raspberry Pi: the Ansible ingress uses port 8085, K3s uses 30085.
 
-**Status:** in use on one real node, a Raspberry Pi 400 (arm64). [GitLab #166](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3244810137) updated it to a new release and passed the health probe and the ZAP scan. Rollback, the refused images and several nodes at once are tested only on a throwaway 3-node cluster in Docker (K3s v1.36.4+k3s1, amd64).
+**Status:** in use on one real node, a Raspberry Pi 400 (arm64). [GitLab #169](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3244988659) updated it to a new release and passed the health probe and the ZAP scan. Rollback, the refused images and several nodes at once are tested only on a throwaway 3-node cluster in Docker (K3s v1.36.4+k3s1, amd64).
 
 ## How a deploy works
 
