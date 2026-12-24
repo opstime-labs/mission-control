@@ -1,0 +1,2 @@
+# Third-party source is compared by SHA-256 (src/native/check-third-party.cmake), so Git must not change line endings.
+src/native/third_party/** -text
