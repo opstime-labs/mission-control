@@ -103,7 +103,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**As of the last scan, not real time.** `main` only. Findings history starts on 2026-12-20, when DefectDojo went live. This page shows what the pipelines did; it is not a compliance statement. [How each number is calculated](https://github.com/opstime-labs/mission-control/blob/main/docs/security-metrics.md)"
+        "content": "**As of the last scan, not real time.** `main` only. Findings history starts on 2026-12-20, when DefectDojo went live. This page shows what the pipelines did; it is not a compliance statement. [How each number is calculated](https://github.com/opstime-labs/mission-control/blob/main/docs/security-metrics.md) · [Container health](/d/container-health)"
       },
       "transparent": true
     },

@@ -50,7 +50,7 @@ These exist in the repository, but there is no linked run to show for them yet. 
 | :--- | :--- |
 | Automatic rollback and 503 fail-safe | [`verify-and-recover.sh`](../ci/scripts/deploy/verify-and-recover.sh), [`rollback.yml`](../ansible/rollback.yml), [`fail_safe.yml`](../ansible/fail_safe.yml). To do: record a failed deploy recovering |
 | A failed K3s release rolls back, the CI account is least-privilege, and the cluster refuses other images | [`k3s-deployment.md`](k3s-deployment.md); [`k3s-deploy-test.sh`](../ci/tests/k3s-deploy-test.sh) passes on a throwaway cluster (amd64). No rollback has happened on the Raspberry Pi |
-| Grafana shows restarts, status and use against the limit for the pods in K3s | [`container-health.md`](container-health.md); [`container-health-test.sh`](../ci/tests/container-health-test.sh) passes on a throwaway node (amd64). Not yet run on the homelab |
+| Grafana shows restarts, status and use against the limit for the pods in K3s | [`container-health.md`](container-health.md), with a homelab screenshot of 2026-12-24; [`container-health-test.sh`](../ci/tests/container-health-test.sh) passes on a throwaway node (amd64) |
 | Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
 | Azure signs and verifies | Checked by the maintainer; no link recorded |
 | Jenkins runs the shared scripts | [`Jenkinsfile`](../Jenkinsfile); no green run recorded, and its DefectDojo push is unconfirmed |
