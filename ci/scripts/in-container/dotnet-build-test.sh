@@ -35,11 +35,13 @@ dotnet format whitespace MissionControl.sln --verify-no-changes --no-restore -v 
 dotnet format style MissionControl.sln --verify-no-changes --no-restore -v minimal
 
 echo "--> SonarQube begin (quality gate is waited on at 'end')"
+# skipJreProvisioning: use the image's Java, which we scan and sign, not one downloaded from the server (MCO-83).
 dotnet-sonarscanner begin /k:"$SONAR_PROJECT_KEY" \
   /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN" \
   /d:sonar.cs.vstest.reportsPaths="/workspace/TestResults/*.trx" \
   /d:sonar.cs.opencover.reportsPaths="/workspace/TestResults/**/coverage.opencover.xml" \
-  /d:sonar.qualitygate.wait=true /d:sonar.scanner.scanAll=false
+  /d:sonar.qualitygate.wait=true /d:sonar.scanner.scanAll=false \
+  /d:sonar.scanner.skipJreProvisioning=true
 
 echo "--> Build (zero warnings, deterministic)"
 dotnet build MissionControl.sln -c Release --no-restore \
