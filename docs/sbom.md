@@ -25,10 +25,12 @@ advisories (non-blocking; see `docs/dependency-track.md`).
   ...), the .NET runtime, and the app's NuGet packages (`*.deps.json`).
 * **Added by us:** `sensor_hal` (`/app/libsensor_hal.so`, built from `src/native`), version =
   git commit, hash = the file in the image. Trivy cannot see it because it has no package
-  metadata. It has no third-party C dependencies; it links only glibc, which is listed as
-  `libc6`. A formal `dependencies` edge `sensor_hal -> libc6` (that platform's purl) is
-  added, so Dependency-Track and similar tools draw it. No C library in the SBOM = the script
+  metadata. It links glibc, which is listed as `libc6`. A formal `dependencies` edge
+  `sensor_hal -> libc6` (that platform's purl) is added, so Dependency-Track and similar tools draw it. No C library in the SBOM = the script
   fails, and the deploy gate also requires the edge.
+* **Third-party C code in that library:** `cJSON`, copied from the reviewed inventory
+  `src/native/third_party/dependencies.cdx.json` with licence, purl, CPE and file hashes, and the edge
+  `sensor_hal -> cJSON`. The deploy gate refuses an SBOM without it. See `docs/native-dependencies.md`.
 
 ## 3. Limits (say these plainly)
 
@@ -36,8 +38,7 @@ advisories (non-blocking; see `docs/dependency-track.md`).
   controller image is not known to have `python3`, which the scripts use for JSON.
 * The SBOM lists what is in the image. It does not list build tools (SDK, cmake, gcc in the build
   stage).
-* If we ever add a third-party C library, Trivy will not see it either. It needs a package manager
-  lock file (Conan, vcpkg) or a manual entry like the one for `sensor_hal`.
+* Trivy cannot see third-party C code, so those entries come from the inventory, not from the binary.
 * No transparency log (Rekor): private registry, same choice as the image signature.
 
 ## 4. Tests
@@ -48,6 +49,7 @@ advisories (non-blocking; see `docs/dependency-track.md`).
 * An image without the library is refused.
 * Verify fails with no attestation, fails with one platform missing, passes with both, and fails
   with a different key.
+* A signed SBOM that leaves out cJSON is refused.
 
 It does not test the docker runners or the Vault key: those first run on main. The Vault
 signing path itself is covered by `vault-cosign-image-test.sh`.

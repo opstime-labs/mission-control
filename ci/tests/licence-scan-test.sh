@@ -31,7 +31,7 @@ else fail "no packages folder: rc=${rc}"; fi
 mkdir -p .nuget_packages && cp -R "${NUGET_PACKAGES_SRC}/." .nuget_packages/
 if scan; then pass "repo passes"
 else cat licence-scan/licence-gate.txt; fail "repo failed"; fi
-for f in licence-full.json licence-findings.json licence-report.txt licence-gate.txt; do
+for f in licence-full.json licence-findings.json licence-native.json licence-report.txt licence-gate.txt; do
   [ -s "licence-scan/${f}" ] || fail "report ${f} missing"
 done
 if grep -q "^xunit.abstractions .*exception, expires" licence-scan/licence-report.txt; then pass "reports written; licenseUrl-only package passes only through its exception"
@@ -48,6 +48,20 @@ sed 's/^  - HIGH$/  - LOW/' ci/trivy-licence.yaml > low.yaml
 LICENCE_FINDINGS_CONFIG=low.yaml scan || fail "scan with LOW severity"
 if [ -z "$(findings)" ]; then pass "ignored licences stay out even with LOW enabled"
 else fail "license.ignored has no effect"; fi
+
+# 1d. C libraries (MCO-81): cJSON is on the report; a wrong or forbidden licence fails.
+MF=src/native/third_party/dependencies.cdx.json
+if grep -Eq "^cJSON +1\.7\.19 +MIT .* ok " licence-scan/licence-report.txt; then pass "cJSON checked: MIT in the manifest and in its files"
+else fail "cJSON not in the report"; fi
+cp "${MF}" keep.json
+sed -i 's/"id": "MIT"/"id": "GPL-3.0-only"/' "${MF}"
+if scan; then fail "C library with GPL-3.0-only passed"; fi
+if gate_has "not in allow list: cJSON"; then pass "C library declared GPL-3.0-only fails"; else fail "C library GPL message"; fi
+sed 's/"id": "MIT"/"id": "Apache-2.0"/' keep.json > "${MF}"
+if scan; then fail "wrong declared licence passed"; fi
+if gate_has "manifest says Apache-2.0, the source files say MIT"; then pass "allowed but wrong licence in the manifest fails"
+else fail "licence mismatch message"; fi
+cp keep.json "${MF}"
 
 # 2. Expired exception: fails.
 if LICENCE_GATE_TODAY=2099-01-01 scan; then fail "expired exception passed"; fi

@@ -3,7 +3,7 @@
 Passes only if: it is an in-toto Statement v1 with a SLSA v1 predicate; its one subject names
 the expected release file and carries the SHA-256 of THIS tarball; it lists the SBOM byproduct
 and that SHA-256 matches THIS SBOM file; the SBOM is CycloneDX and lists the first-party
-sensor_hal component; and the builder image is recorded by digest.
+sensor_hal component and the third-party C code in it (MCO-81); and the builder image is recorded by digest.
 
 usage: check_provenance.py <provenance.json> <tarball> <sbom.cdx.json> <expected_name>
 """
@@ -11,6 +11,12 @@ import hashlib
 import json
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I leaves it out
+import native_deps  # noqa: E402
+
+MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "../../../src/native/third_party/dependencies.cdx.json")
 
 
 def sha256(path):
@@ -52,6 +58,9 @@ def main(prov_path, tarball, sbom, expected):
         fail("SBOM is not CycloneDX")
     if not any(c.get("name") == "sensor_hal" for c in bom.get("components", [])):
         fail("SBOM does not list the first-party sensor_hal component")
+    absent = native_deps.missing_from(bom, MANIFEST)
+    if absent:
+        fail(f"SBOM does not list third-party C code in libsensor_hal.so: {', '.join(absent)}")
     deps = pred.get("buildDefinition", {}).get("resolvedDependencies", [])
     builder = [d for d in deps if d.get("name") == "builder-image" and d.get("digest", {}).get("sha256")]
     commit = [d for d in deps if d.get("digest", {}).get("gitCommit")]

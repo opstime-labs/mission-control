@@ -3,7 +3,7 @@
 # compiler never runs in a job that can log in to Vault: ci/scripts/sign/sign-firmware.sh.
 #
 # Out (firmware_dist/): <name>.header   1024 bytes of key=value text, newline padded. This is what gets signed.
-#                       <name>.payload  tar.gz with the aarch64 binaries; its size and SHA-256 are in the header.
+#                       <name>.payload  tar.gz with the aarch64 binaries and licence notices; its size and SHA-256 are in the header.
 # Env: TARGET_RELEASE_TAG  required; becomes the firmware version
 #      FW_CONF             default infra/firmware/firmware.conf
 #      OUT_DIR             default firmware_dist
@@ -27,10 +27,10 @@ docker buildx build --builder default --progress plain "${CACHE_ARGS[@]}" -f inf
   --build-arg "FW_MAX_GLIBC=${FW_MAX_GLIBC}" --output "type=local,dest=${WORK}/root" .
 
 echo "=== FIRMWARE: PACK ==="
-chmod 755 "${WORK}/root" "${WORK}/root/bin" "${WORK}/root/lib" "${WORK}/root/bin/sensor-selftest"
-chmod 644 "${WORK}/root/lib/libsensor_hal.so"
+chmod 755 "${WORK}/root" "${WORK}/root/bin" "${WORK}/root/lib" "${WORK}/root/licenses" "${WORK}/root/bin/sensor-selftest"
+chmod 644 "${WORK}/root/lib/libsensor_hal.so" "${WORK}/root/licenses/cJSON.txt"
 tar --sort=name --mtime="@${EPOCH}" --owner=0 --group=0 --numeric-owner --format=ustar \
-  -C "${WORK}/root" -cf - bin lib | gzip -n -9 > "${OUT_DIR}/${NAME}.payload"
+  -C "${WORK}/root" -cf - bin lib licenses | gzip -n -9 > "${OUT_DIR}/${NAME}.payload"
 
 HEADER="${OUT_DIR}/${NAME}.header"
 cat > "${HEADER}" <<EOF

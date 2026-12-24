@@ -64,6 +64,7 @@ mkdir -p "${A}"/{secret-scan-report,iac-scan-report,vuln-scan-report,lint-scan-r
 echo '[]' > "${A}/secret-scan-report/gitleaks-report.json"
 echo '{"Results":[]}' > "${A}/iac-scan-report/iac-full.json"
 echo '{"Results":[]}' > "${A}/vuln-scan-report/vuln-full.json"
+echo '{"Results":[]}' > "${A}/vuln-scan-report/native-full.json"
 echo '[]' > "${A}/lint-scan-report/hadolint-full.json"
 echo '{"comments":[{"file":"a.sh","line":3,"level":"style","code":2086,"message":"Double quote"}]}' > "${A}/lint-scan-report/shellcheck-full.json"
 for f in digest-linux-amd64 digest-linux-arm64 candidate-linux-amd64; do echo '{"Results":[]}' > "${A}/image-scan-report/${f}.json"; done
@@ -119,10 +120,11 @@ calls() { python3 -I -c "import json,sys; c=json.load(open('${WORK}/calls.json')
 
 # 1. Every present report pushed once, to the right parser and test title.
 run "${MAP[@]}" || { cat "${WORK}/out.txt"; fail "push should pass"; }
-[ "$(calls 'len(c)')" = 14 ] || { cat "${WORK}/out.txt"; fail "expected 14 uploads, got $(calls 'len(c)')"; }
+[ "$(calls 'len(c)')" = 15 ] || { cat "${WORK}/out.txt"; fail "expected 15 uploads, got $(calls 'len(c)')"; }
 EXPECT="Gitleaks Scan|gitleaks (git history)
 Trivy Scan|Trivy IaC (config)
 Trivy Scan|Trivy dependencies (NuGet lock files)
+Trivy Scan|Trivy dependencies (C libraries)
 Hadolint Dockerfile check|hadolint (Dockerfiles)
 ShellCheck Scan|ShellCheck (ci and infra scripts)
 ZAP Scan|ZAP baseline (SIL ingress)
@@ -136,7 +138,7 @@ Trivy Scan|Trivy image linux/amd64
 Trivy Scan|Trivy image linux/arm64"
 [ "$(calls '"\n".join(x["scan_type"]+"|"+x["test_title"] for x in c)')" = "${EXPECT}" ] || fail "parser/test mapping"
 [ "$(calls 'any("candidate" in x["file_name"] or "gate" in x["file_name"] for x in c)')" = False ] || fail "candidate or gate file pushed"
-pass "14 reports -> 14 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
+pass "15 reports -> 15 tests: right parser and title; pushed digest per platform only (no candidate, no gate file)"
 
 # 2. Run metadata and reimport settings on every push.
 [ "$(calls 'all(x["engagement_name"]=="CI GitHub main" and x["product_name"]=="mission-control" and x["product_type_name"]=="MissionControl" and x["version"]=="v9.9.9" and x["build_id"]=="77" and x["branch_tag"]=="main" and x["commit_hash"].startswith("abcabcabcabc") and x["auto_create_context"]=="true" and x["close_old_findings"]=="true" and x["verified"]=="false" for x in c)')" = True ] || fail "metadata"
@@ -189,7 +191,7 @@ mkdir -p "${A}/licence-scan-report"
 echo '{"Results":[{"Target":"full"}]}' > "${A}/licence-scan-report/licence-full.json"
 echo '{"Results":[{"Target":"filtered"}]}' > "${A}/licence-scan-report/licence-findings.json"
 run licence-scan="${A}/licence-scan-report" || fail "licence push should pass"
-[ "$(calls '[(x["test_title"], x["file_name"], "filtered" in x["file_body"]) for x in c[14:]]')" = "[('Trivy licences (NuGet)', 'licence-findings.json', True)]" ] || fail "licence report pushed"
+[ "$(calls '[(x["test_title"], x["file_name"], "filtered" in x["file_body"]) for x in c[15:]]')" = "[('Trivy licences (NuGet)', 'licence-findings.json', True)]" ] || fail "licence report pushed"
 rm -r "${A}/licence-scan-report"
 pass "licences: only the filtered findings file is pushed"
 

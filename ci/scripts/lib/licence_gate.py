@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""NuGet licence gate (MCO-63). Reads Trivy's licence JSON and ci/licence-policy.json.
+"""Licence gate for NuGet packages (MCO-63) and vendored C libraries (MCO-81), against ci/licence-policy.json.
 
-    licence_gate.py <trivy.json> <policy.json> <report.txt> <gate.txt>
+    licence_gate.py <trivy.json> <policy.json> <report.txt> <gate.txt> [<native manifest> <native-trivy.json>]
 
 Trivy (fs --scanners license --list-all-pkgs) reads each package's licence from the .nuspec in
 the restored NuGet packages folder. It only understands SPDX expressions: a package that uses the
 deprecated licenseUrl (or an embedded licence file) is listed with NO licence and Trivy reports
 nothing for it. This gate treats that as UNKNOWN and fails, unless the package+version has a
 hand-checked exception in the policy. So a package we cannot read can never pass silently.
+
+C libraries: the licence declared in third_party/dependencies.cdx.json must be on the same allow list, and
+Trivy must recognise that same licence in the text of the library's own files. So a wrong entry in the
+hand-kept file fails, and so does a library whose licence text is missing.
 
 Exit 0 = every package allowed; 1 = at least one package failed; 2 = bad input.
 """
@@ -16,6 +20,9 @@ import json
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I leaves it out
+import native_deps  # noqa: E402
 
 TOKEN = re.compile(r"\(|\)|[^\s()]+")
 
@@ -78,14 +85,44 @@ def allowed(node, allow):
     return any(results) if op == "OR" else all(results)
 
 
+def ids(node):
+    return {node.lower()} if isinstance(node, str) else set().union(*(ids(p) for p in node[1]))
+
+
+def native_rows(manifest, trivy_path, allow):
+    """One row per vendored C library: declared licence allowed, and found by Trivy in the source files."""
+    with open(trivy_path, encoding="utf-8") as f:
+        results = json.load(f).get("Results") or []
+    found = [lic for r in results for lic in r.get("Licenses") or [] if lic.get("FilePath")]
+    rows = []
+    for comp in native_deps.load(manifest):
+        folder = os.path.basename(native_deps.props(comp).get("mission-control:source", ""))
+        # The scan starts in the third_party folder, so paths look like "cjson/LICENSE".
+        in_files = {lic["Name"] for lic in found if lic["FilePath"].split("/")[0] == folder}
+        declared = native_deps.licence_of(comp)
+        try:
+            if not declared:
+                status = "FAIL licence UNKNOWN (none in the manifest)"
+            elif not allowed(parse(declared), allow):
+                status = "FAIL licence not in allow list"
+            elif ids(parse(declared)) != {n.lower() for n in in_files}:
+                status = f"FAIL manifest says {declared}, the source files say {', '.join(sorted(in_files)) or 'nothing'}"
+            else:
+                status = "ok"
+        except ValueError as err:
+            status = f"FAIL {err}"
+        rows.append((comp["name"], comp["version"], declared or "UNKNOWN", "manifest + licence text", status, manifest))
+    return rows
+
+
 def main(argv):
     args = argv[1:]
-    if len(args) != 4:
+    if len(args) not in (4, 6):
         print(__doc__, file=sys.stderr)
         return 2
     # LICENCE_GATE_TODAY (YYYY-MM-DD) is for the test of expired exceptions only.
     today = datetime.date.fromisoformat(os.environ.get("LICENCE_GATE_TODAY") or datetime.date.today().isoformat())
-    trivy_path, policy_path, report_path, gate_path = args
+    trivy_path, policy_path, report_path, gate_path = args[:4]
 
     with open(trivy_path, encoding="utf-8") as f:
         trivy = json.load(f)
@@ -128,16 +165,22 @@ def main(argv):
             if status != "ok":
                 failures.append(rows[-1])
 
+    nuget_count = len(rows)
+    if len(args) == 6:
+        rows += native_rows(args[4], args[5], allow)
+        failures += [r for r in rows[nuget_count:] if r[4] != "ok"]
+
     unused = sorted(f"{k[0]} {k[1]}" for k in exceptions if k not in used)
-    header = ["PACKAGE", "VERSION", "LICENCE", "SOURCE", "STATUS", "LOCK FILE"]
+    header = ["PACKAGE", "VERSION", "LICENCE", "SOURCE", "STATUS", "LISTED IN"]
     widths = [max(len(str(r[i])) for r in rows + [header]) for i in range(len(header))]
 
     def fmt(r):
         return "  ".join(str(c).ljust(w) for c, w in zip(r, widths)).rstrip()
 
     with open(report_path, "w", encoding="utf-8") as f:
-        f.write(f"NuGet licence report (MCO-63). Policy: {policy_path}. Allowed: {', '.join(policy['allowed'])}\n")
-        f.write(f"{len(rows)} package entries (direct + transitive, per lock file).\n\n")
+        f.write(f"Licence report: NuGet packages (MCO-63), C libraries (MCO-81). Policy: {policy_path}. Allowed: {', '.join(policy['allowed'])}\n")
+        f.write(f"{nuget_count} NuGet package entries (direct + transitive, per lock file), "
+                f"{len(rows) - nuget_count} C libraries.\n\n")
         f.write(fmt(header) + "\n")
         for r in sorted(rows, key=lambda r: (r[5], r[0].lower())):
             f.write(fmt(r) + "\n")
@@ -147,7 +190,7 @@ def main(argv):
             f.write(f"{r[4]}: {r[0]} {r[1]} ({r[2]}) in {r[5]}\n")
         for u in unused:
             f.write(f"WARNING exception not used (package gone or now has an SPDX licence): {u}\n")
-        if not rows:
+        if not nuget_count:
             f.write("FAIL no NuGet packages found: no lock files, or Trivy did not see them\n")
             failures.append(None)
         verdict = "FAIL" if failures else "PASS"

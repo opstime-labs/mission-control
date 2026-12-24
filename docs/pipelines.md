@@ -20,7 +20,7 @@ All four share one mini PC, so only one runs on every change.
 | Stage | Script | What stops it |
 | :--- | :--- | :--- |
 | Traceability | `traceability-gate.sh` (GitLab) | A commit subject without a Jira key, or a key that doesn't exist. The ports use a looser inline check: a key anywhere in the branch, title or last 5 commits |
-| Audit scans | `secret-scan.sh`, `iac-scan.sh`, `vuln-scan.sh`, `lint-scan.sh` | A new secret, HIGH/CRITICAL findings, lint warnings |
+| Audit scans | `secret-scan.sh`, `iac-scan.sh`, `vuln-scan.sh`, `lint-scan.sh` | A new secret, HIGH/CRITICAL findings, changed or unlisted third-party C code, lint warnings |
 | Build and test | `build-and-test.sh` | Builder image not verified, lock file drift, unapproved licence, any compiler warning, C finding, memory error, failed test, SonarQube gate |
 | Raw release | `publish-raw.sh` | Signing or upload failure. Publishes tarball, checksums, SBOM and provenance |
 | Container | `container-build-publish.sh`, `scan-image-digest.sh` | HIGH/CRITICAL in the local candidate or in the pushed digest, per platform |
@@ -40,7 +40,7 @@ Which tool runs where, and whether it can stop a release.
 flowchart TB
     subgraph S1["1. Before build: blocks"]
         direction LR
-        A1["gitleaks<br/>full Git history"] ~~~ A2["Trivy<br/>Dockerfiles, NuGet CVEs"] ~~~ A3["hadolint, ShellCheck<br/>Dockerfiles, scripts"]
+        A1["gitleaks<br/>full Git history"] ~~~ A2["Trivy<br/>Dockerfiles, NuGet and C library CVEs"] ~~~ A3["hadolint, ShellCheck<br/>Dockerfiles, scripts"]
     end
     subgraph S2["2. Build and test in a signed builder image: blocks"]
         direction LR

@@ -231,8 +231,8 @@ sast:
   needs: []
   tags: [docker]          # isolated scanner runner, same as secret_detection
   variables:
-    # The template's default, written out: tests/ holds the 12 PLANTED C bugs (tests/c-seeded).
-    SAST_EXCLUDED_PATHS: "spec, test, tests, tmp"
+    # The template's default (tests/ holds the 12 PLANTED C bugs), plus the C code we did not write (MCO-81).
+    SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, src/native/third_party"
     SAST_SEMGREP_METRICS: "false"   # the analyzer sends usage metrics to Semgrep unless told not to
 
 # The only analyzer that applies here. Findings never fail it (the analyzer exits 0 with findings);

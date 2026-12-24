@@ -12,7 +12,7 @@ GitLab cross-compiles the C code for the Pi, packs it into one image, and signs 
 | :--- | :--- |
 | 0 to 63 | Ed25519 signature of the header |
 | 64 to 1087 | Header: `key=value` text, padded to 1024 bytes |
-| 1088 to end | Payload: tar.gz with `lib/libsensor_hal.so` and `bin/sensor-selftest` (aarch64) |
+| 1088 to end | Payload: tar.gz with `lib/libsensor_hal.so`, `bin/sensor-selftest` (aarch64) and `licenses/` |
 
 The header holds the payload's size and SHA-256, so one small signature covers the whole file. It also names the product, the board, the version, the Git commit and a security version.
 

@@ -16,6 +16,7 @@
 #   secret-scan/gitleaks-report.json     Gitleaks Scan               "gitleaks (git history)"
 #   iac-scan/iac-full.json               Trivy Scan                  "Trivy IaC (config)"
 #   vuln-scan/vuln-full.json             Trivy Scan                  "Trivy dependencies (NuGet lock files)"
+#   vuln-scan/native-full.json           Trivy Scan                  "Trivy dependencies (C libraries)"
 #   licence-scan/licence-findings.json   Trivy Scan                  "Trivy licences (NuGet)"
 #                                        (HIGH/CRITICAL only, no tests/: ci/trivy-licence.yaml, MCO-70)
 #   lint-scan/hadolint-full.json         Hadolint Dockerfile check   "hadolint (Dockerfiles)"
@@ -102,6 +103,7 @@ want() {   # want <folder name> <file in it> <scan type> <test title>
 want secret-scan  gitleaks-report.json     "Gitleaks Scan"             "gitleaks (git history)"
 want iac-scan     iac-full.json            "Trivy Scan"                "Trivy IaC (config)"
 want vuln-scan    vuln-full.json           "Trivy Scan"                "Trivy dependencies (NuGet lock files)"
+want vuln-scan    native-full.json         "Trivy Scan"                "Trivy dependencies (C libraries)"
 want licence-scan licence-findings.json    "Trivy Scan"                "Trivy licences (NuGet)"
 want lint-scan    hadolint-full.json       "Hadolint Dockerfile check" "hadolint (Dockerfiles)"
 want lint-scan    shellcheck-full.json     "ShellCheck Scan"           "ShellCheck (ci and infra scripts)"

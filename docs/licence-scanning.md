@@ -1,7 +1,8 @@
-# NuGet licence gate (MCO-63)
+# Licence gate: NuGet packages (MCO-63) and C libraries (MCO-81)
 
 Every NuGet package in a `packages.lock.json` (direct and transitive, API and test project) must
-have a licence on the allow list in `ci/licence-policy.json`. Anything else fails the build job.
+have a licence on the allow list in `ci/licence-policy.json`. Anything else fails the build job. The same
+list applies to third-party C code: see `docs/native-dependencies.md`.
 
 | | |
 |---|---|
@@ -42,7 +43,8 @@ exception with an expiry.
 |---|---|
 | `licence-full.json` | Trivy output, unfiltered: every package with its licences. The gate reads this |
 | `licence-findings.json` | Trivy output filtered by `ci/trivy-licence.yaml`. DefectDojo gets this (section 4.1) |
-| `licence-report.txt` | One line per package: licence, source (nuspec or exception), status, lock file |
+| `licence-native.json` | Trivy output for the C libraries: the licence it reads in their files |
+| `licence-report.txt` | One line per package or C library: licence, source (nuspec, exception or manifest), status, lock file |
 | `licence-gate.txt` | FAIL lines, warnings, and `RESULT=PASS` (or `FAIL`) with package and failure counts |
 
 ### 4.1 What DefectDojo gets (MCO-70)
@@ -64,7 +66,7 @@ A second Trivy run with `ci/trivy-licence.yaml` now writes the DefectDojo report
 
 * Licence data is what the package author declared in the `.nuspec`. Nobody checks that the code
   inside matches it. This is a policy gate, not legal review.
-* Native code (`libsensor_hal.so`) and the base image's OS packages are not covered here.
+* The base image's OS packages are not covered here.
 * The vulnerability side of the backlog item is covered twice already: Trivy on the lock files in the
   audit stage (`docs/vulnerability-scanning.md`) and NuGet Audit in every restore
   (`NuGetAuditMode=all`, NU1901-NU1904 as errors in `Directory.Build.props`). `dotnet list package

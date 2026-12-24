@@ -14,7 +14,8 @@ bash /workspace/ci/scripts/in-container/native-static-analysis.sh   # reports in
 
 echo "--> [Native gate] ASan/UBSan sanitizer harness"
 gcc -g -O1 -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer \
-  src/native/test_sensor_hal.c src/native/sensor_hal.c -o /tmp/test_sensor_hal_asan
+  -isystem src/native/third_party/cjson \
+  src/native/test_sensor_hal.c src/native/sensor_hal.c src/native/third_party/cjson/cJSON.c -o /tmp/test_sensor_hal_asan
 /tmp/test_sensor_hal_asan
 
 echo "--> [Native gate] CMake build + Valgrind leak check"

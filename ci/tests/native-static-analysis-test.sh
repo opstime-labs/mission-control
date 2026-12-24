@@ -22,6 +22,7 @@ pass "src/native: 0 findings, each report has a header and RESULT: PASS; cppchec
 
 mkdir -p "${WORK}/bad"
 cp "${ROOT}"/src/native/*.c "${ROOT}"/src/native/*.h "${WORK}/bad/"
+cp -R "${ROOT}/src/native/third_party" "${WORK}/bad/"
 # Planted: heap overflow (CWE-122) in a helper, the kind of bug a HAL change could add.
 cat >> "${WORK}/bad/sensor_hal.c" <<'C'
 

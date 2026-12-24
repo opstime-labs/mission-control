@@ -5,7 +5,7 @@
 set -euo pipefail
 OUT="${1:?usage: firmware-cross-build.sh <output dir>}"
 : "${FW_MAX_GLIBC:?}"
-mkdir -p "${OUT}/bin" "${OUT}/lib"
+mkdir -p "${OUT}/bin" "${OUT}/lib" "${OUT}/licenses"
 
 echo "--> Cross-compile for aarch64: $(aarch64-linux-gnu-gcc --version | head -1)"
 cmake -S src/native -B /tmp/fw-build -DCMAKE_BUILD_TYPE=Release \
@@ -13,6 +13,7 @@ cmake -S src/native -B /tmp/fw-build -DCMAKE_BUILD_TYPE=Release \
 cmake --build /tmp/fw-build
 aarch64-linux-gnu-strip -o "${OUT}/lib/libsensor_hal.so" /tmp/fw-build/libsensor_hal.so
 aarch64-linux-gnu-strip -o "${OUT}/bin/sensor-selftest" /tmp/fw-build/test_sensor_hal
+cp src/native/third_party/cjson/LICENSE "${OUT}/licenses/cJSON.txt"   # MIT: the notice travels with the binary
 
 # readelf output goes to a file first: grep -q on a pipe can fail the writer under pipefail.
 fail() { echo "FIRMWARE CHECK FAILED: $1" >&2; exit 1; }

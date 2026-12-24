@@ -14,6 +14,9 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 mkdir -p "${REPORT_DIR}"
 REPORT_DIR="$(cd "${REPORT_DIR}" && pwd)"
 mapfile -t SOURCES < <(find "${NATIVE_DIR}" -maxdepth 1 -name '*.c' | sort)
+# Third-party source (third_party/) is not analysed: this gate is for our own code. Its headers are found
+# as system headers, so findings inside them do not count. Third-party code gets the CVE gate instead.
+INCLUDES=(); for d in "${NATIVE_DIR}"/third_party/*/; do [ ! -d "$d" ] || INCLUDES+=(-isystem "${d%/}"); done
 [ "${#SOURCES[@]}" -gt 0 ] || { echo "No C sources in ${NATIVE_DIR}" >&2; exit 2; }
 
 # Same tool settings as ci/tests/c-seeded-compare.sh, so the comparison describes this gate.
@@ -55,7 +58,7 @@ cppcheck "${XML_ARGS[@]}" --xml --output-file="${REPORT_DIR}/cppcheck.xml" "${SO
 
 echo "--> [Native static 2/3] clang-tidy (clang-analyzer, bugprone, cert)"
 TIDY_RC=0
-clang-tidy --quiet "${SOURCES[@]}" --checks="${TIDY_CHECKS}" --warnings-as-errors='*' -- -std=c11 \
+clang-tidy --quiet "${SOURCES[@]}" --checks="${TIDY_CHECKS}" --warnings-as-errors='*' -- -std=c11 "${INCLUDES[@]}" \
   > "${REPORT_DIR}/clang-tidy.raw" 2>&1 || TIDY_RC=$?
 grep -v 'warnings generated\|^\[[0-9]*/[0-9]*\] Processing' "${REPORT_DIR}/clang-tidy.raw" \
   > "${REPORT_DIR}/clang-tidy.findings" || true
@@ -68,7 +71,7 @@ echo "--> [Native static 3/3] gcc -fanalyzer"
 GCC_RC=0
 : > "${REPORT_DIR}/gcc-analyzer.findings"
 for f in "${SOURCES[@]}"; do
-  gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -c "${f}" -o /dev/null \
+  gcc -std=c11 -Wall -Wextra -Werror -fanalyzer "${INCLUDES[@]}" -c "${f}" -o /dev/null \
     >> "${REPORT_DIR}/gcc-analyzer.findings" 2>&1 || GCC_RC=1
 done
 write_report gcc-analyzer "$(gcc --version | head -1)" "gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -c <file>" "${GCC_RC}"
