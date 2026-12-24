@@ -46,8 +46,8 @@ sudo infra/k3s/prepare-node.sh
 On `homelab-node1`:
 
 ```bash
-infra/k3s/setup-cluster.sh apply rpi-400          # asks for a Nexus user; add rpi-node once it is Ready
-infra/k3s/setup-cluster.sh ca > ci/keys/k3s-server-ca.crt    # public; commit it in a pull request
+infra/k3s/setup-cluster.sh apply rpi-400          # asks for a Nexus user; name more nodes to add them
+infra/k3s/setup-cluster.sh ca > ci/keys/k3s-server-ca.crt    # public; only after a new cluster: commit it in a pull request
 infra/k3s/setup-cluster.sh token                  # secret; paste it only into the CI settings
 ```
 
@@ -58,8 +58,8 @@ Store the token as `K3S_DEPLOY_TOKEN`: in GitLab a masked and protected CI/CD va
 ```bash
 kubectl -n mission-control get pods -o wide                         # one pod per labelled node
 curl http://10.0.0.163:30085/health
-kubectl label node rpi-node mission-control/sensor-gateway=true     # add a node
-kubectl label node rpi-node mission-control/sensor-gateway-         # take a node out
+kubectl label node <node> mission-control/sensor-gateway=true       # add a node
+kubectl label node <node> mission-control/sensor-gateway-           # take a node out
 infra/k3s/setup-cluster.sh revoke                                   # makes every CI token invalid
 kubectl delete -f infra/k3s/platform.yaml                           # removes everything this target added
 ```
