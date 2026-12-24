@@ -126,6 +126,21 @@ app.MapGet("/api/sensors/health", () =>
     });
 });
 
+// The same reading, serialized to JSON by the native library itself (cJSON, MCO-81).
+app.MapGet("/api/sensors/telemetry", () =>
+{
+    uint seq = Interlocked.Increment(ref sequenceCounter);
+    if (NativeSensorHal.read_sensor_frame("/dev/i2c-1", seq, out SensorFrame frame) != 0
+        || NativeSensorHal.ToJson(in frame) is not { } json)
+    {
+        return Results.Problem(
+            detail: "Native sensor HAL returned non-zero status.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    return Results.Bytes(json, "application/json");
+});
+
 app.UseAuthorization();
 app.MapControllers();
 

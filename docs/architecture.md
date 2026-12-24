@@ -43,8 +43,8 @@ CodeQL is the exception: it runs on GitHub-hosted runners and needs no homelab s
 
 | Part | What it is |
 | :--- | :--- |
-| `src/MissionControl.Api` | .NET 10 web API: health endpoints and a sensor endpoint |
-| `src/native` | C library called through P/Invoke. It checks that the I2C device opens and returns fixed, simulated values |
+| `src/MissionControl.Api` | .NET 10 web API: health endpoints and two sensor endpoints |
+| `src/native` | C library called through P/Invoke. It checks that the I2C device opens and returns fixed, simulated values, also as JSON written with [cJSON](native-dependencies.md) |
 | `Dockerfile` | Multi-stage build to an Ubuntu Chiseled image: no shell, no package manager, non-root user |
 
 The app is small on purpose. The pipeline around it is the project.

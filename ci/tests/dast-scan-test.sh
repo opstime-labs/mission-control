@@ -36,7 +36,7 @@ class Zap:
             {"requestHeader": "", "responseHeader": ""}])
 hook.zap_pre_shutdown(Zap)
 got = open(work + "/cov.txt").read().split("\n")
-assert got == ["covered /health", "covered /healthz", "missed /weatherforecast", "missed /api/sensors/health", ""], got
+assert got == ["covered /health", "covered /healthz", "missed /weatherforecast", "missed /api/sensors/health", "missed /api/sensors/telemetry", ""], got
 EOF_PY
 then pass "hook: 2xx is covered; 404, 503 and empty answers are not"; else fail "coverage hook"; fi
 

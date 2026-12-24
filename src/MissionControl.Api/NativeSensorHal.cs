@@ -38,4 +38,16 @@ internal static partial class NativeSensorHal
     [LibraryImport("sensor_hal", StringMarshalling = StringMarshalling.Utf8)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int read_sensor_frame(string devicePath, uint seq, out SensorFrame outFrame);
+
+    [LibraryImport("sensor_hal")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int sensor_frame_to_json(in SensorFrame frame, Span<byte> json, nuint jsonSize);
+
+    // The frame as UTF-8 JSON, written by the C library (cJSON). Null if the library refuses.
+    internal static byte[]? ToJson(in SensorFrame frame)
+    {
+        Span<byte> buffer = stackalloc byte[256];
+        int length = sensor_frame_to_json(in frame, buffer, (nuint)buffer.Length);
+        return length < 0 ? null : buffer[..length].ToArray();
+    }
 }

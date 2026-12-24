@@ -19,6 +19,12 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+    <!-- MIT requires the notice to travel with the binary (cJSON is linked into libsensor_hal.so) -->
+    <Content Include="../native/third_party/cjson/LICENSE">
+      <Link>licenses/cJSON.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
   <Target Name="BuildNativeSensorHal" BeforeTargets="AssignTargetPaths">

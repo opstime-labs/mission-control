@@ -19,6 +19,7 @@
     {"test_title": "gitleaks (git history)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
     {"test_title": "Trivy IaC (config)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
     {"test_title": "Trivy dependencies (NuGet lock files)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
+    {"test_title": "Trivy dependencies (C libraries)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
     {"test_title": "Trivy licences (NuGet)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
     {"test_title": "hadolint (Dockerfiles)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},
     {"test_title": "ShellCheck (ci and infra scripts)", "ci_tools": ["GitLab", "GitHub", "Azure DevOps", "Jenkins"]},

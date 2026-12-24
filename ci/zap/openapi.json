@@ -36,6 +36,15 @@
           "503": { "description": "Sensor HAL failed", "content": { "application/problem+json": {} } }
         }
       }
+    },
+    "/api/sensors/telemetry": {
+      "get": {
+        "summary": "Sensor reading as JSON written by the native HAL",
+        "responses": {
+          "200": { "description": "Sensor telemetry", "content": { "application/json": {} } },
+          "503": { "description": "Sensor HAL failed", "content": { "application/problem+json": {} } }
+        }
+      }
     }
   }
 }

@@ -51,8 +51,9 @@ jobs:
       - name: Build native library (C)
         if: matrix.language == 'c-cpp'
         run: |
-          gcc -std=c11 -Wall -Wextra -fPIC -shared -o /tmp/libsensor_hal.so src/native/sensor_hal.c
-          gcc -std=c11 -Wall -Wextra -o /tmp/test_sensor_hal src/native/test_sensor_hal.c src/native/sensor_hal.c
+          SRC="src/native/sensor_hal.c src/native/third_party/cjson/cJSON.c -Isrc/native/third_party/cjson"
+          gcc -std=c11 -Wall -Wextra -fPIC -shared -o /tmp/libsensor_hal.so $SRC
+          gcc -std=c11 -Wall -Wextra -o /tmp/test_sensor_hal src/native/test_sensor_hal.c $SRC
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4

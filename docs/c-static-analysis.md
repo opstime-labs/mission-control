@@ -22,6 +22,8 @@ Any finding from any tool fails the build.
 clang-tidy's `insecureAPI.DeprecatedOrUnsafeBufferHandling` check is off: it flags every
 `memset`/`memcpy` ("use `memset_s`"), which is noise, not a finding.
 
+Third-party code in `src/native/third_party` is not analysed here (`docs/native-dependencies.md`).
+
 First run on `src/native`: **0 findings** from all three.
 
 Reports go to `native-scan/` (a CI artifact once wired): `cppcheck.txt`, `clang-tidy.txt`,

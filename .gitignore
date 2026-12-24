@@ -61,3 +61,6 @@ release-report/
 /sonarqube/
 ci-artifacts/
 builder.env
+
+# Python bytecode (ci/scripts/lib)
+__pycache__/

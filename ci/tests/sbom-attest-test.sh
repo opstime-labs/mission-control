@@ -43,7 +43,9 @@ assert native["hashes"][0]["content"] == sys.argv[2], "hash mismatch"
 assert "musl" in names, "OS packages missing"
 libc = [c["bom-ref"] for c in bom["components"] if c["name"] == "musl"][0]
 edge = [d for d in bom["dependencies"] if d["ref"] == native["bom-ref"]]
-assert edge and edge[0]["dependsOn"] == [libc], "sensor_hal -> C library edge missing"
+cjson = [c for c in bom["components"] if c["name"] == "cJSON"][0]
+assert cjson["purl"] == "pkg:github/davegamble/cjson@v1.7.19" and cjson["cpe"] and cjson["licenses"], "cJSON identifiers"
+assert edge and edge[0]["dependsOn"] == [cjson["bom-ref"], libc], "sensor_hal -> cJSON and C library edges missing"
 PY
 done
 pass "SBOM per platform: OS packages + libsensor_hal.so (hash of the file in the image, edge to the C library)"
@@ -87,4 +89,20 @@ SBOM_PLATFORMS=linux/amd64 SBOM_REQUIRE_NATIVE=false "${S}/verify/verify-sbom.sh
 if SBOM_PLATFORMS=linux/amd64 "${S}/verify/verify-sbom.sh" "${NOLIB}" good.pub >/dev/null 2>&1; then
   fail "nolib SBOM passed where the native lib is required"; fi
 pass "image without native lib: SBOM + attest + verify with SBOM_REQUIRE_NATIVE=false; refused by default"
+
+# 8. A signed SBOM that leaves out the third-party C code: refused (MCO-81).
+python3 -I - sbom/sbom-linux-amd64.cdx.json nocjson.cdx.json <<'PY'
+import json, sys
+bom = json.load(open(sys.argv[1]))
+ref = [c["bom-ref"] for c in bom["components"] if c["name"] == "cJSON"][0]
+bom["components"] = [c for c in bom["components"] if c["name"] != "cJSON"]
+for d in bom["dependencies"]:
+    d["dependsOn"] = [r for r in d.get("dependsOn", []) if r != ref]
+json.dump(bom, open(sys.argv[2], "w"))
+PY
+OLD="${REG}/t/app@$(crane digest "${REG}/t/app:amd64")"
+COSIGN_KEY=good.key "${S}/sbom/attest-sbom.sh" "${OLD}" nocjson.cdx.json >/dev/null 2>&1 || fail "attest (no cJSON) failed"
+if OUT="$(SBOM_PLATFORMS=linux/amd64 "${S}/verify/verify-sbom.sh" "${OLD}" good.pub 2>&1)"; then fail "SBOM without cJSON verified"; fi
+[[ "${OUT}" == *"does not list third-party C code"*"cJSON 1.7.19"* ]] || fail "SBOM without cJSON: wrong reason: ${OUT}"
+pass "signed SBOM without the third-party C library is refused"
 echo "ALL CHECKS PASSED"

@@ -1,7 +1,14 @@
 #include "sensor_hal.h"
+#include "cJSON.h"
 #include <fcntl.h>
+#include <limits.h>
 #include <stddef.h>
+#include <string.h>
 #include <unistd.h>
+
+/* CVE-2026-16554 in cJSON 1.7.19 needs a 32-bit size_t. It is accepted in .trivyignore.yaml because
+   we only build for 64-bit targets, so a 32-bit build must not compile. MCO-81. */
+_Static_assert(sizeof(size_t) >= 8, "64-bit targets only: see CVE-2026-16554 in .trivyignore.yaml");
 
 int read_sensor_frame(const char* device_path, uint32_t seq, sensor_frame_t* out_frame) {
     if (out_frame == NULL) {
@@ -24,4 +31,27 @@ int read_sensor_frame(const char* device_path, uint32_t seq, sensor_frame_t* out
     }
 
     return 0;
+}
+
+int sensor_frame_to_json(const sensor_frame_t* frame, char* out, size_t out_size) {
+    if (frame == NULL || out == NULL || out_size == 0 || out_size > INT_MAX) {
+        return -1;
+    }
+
+    cJSON* json = cJSON_CreateObject();
+    if (json == NULL) {
+        return -1;
+    }
+
+    int length = -1;
+    if (cJSON_AddNumberToObject(json, "sequenceId", frame->sequence_id) != NULL &&
+        cJSON_AddNumberToObject(json, "temperatureC", frame->temperature_mc / 1000.0) != NULL &&
+        cJSON_AddNumberToObject(json, "busVoltageV", frame->bus_voltage_mv / 1000.0) != NULL &&
+        cJSON_AddBoolToObject(json, "hardwarePresent", frame->hardware_present == 1) != NULL &&
+        cJSON_PrintPreallocated(json, out, (int)out_size, 0)) {
+        length = (int)strlen(out);
+    }
+
+    cJSON_Delete(json);
+    return length;
 }

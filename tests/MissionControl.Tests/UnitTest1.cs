@@ -87,11 +87,29 @@ public class MissionControlApiTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal(3.3, root.GetProperty("busVoltageV").GetDouble(), precision: 1);
     }
 
+    [Fact]
+    public async Task GetSensorTelemetryReturnsJsonWrittenByTheNativeLibrary()
+    {
+        var response = await _client.GetAsync(new Uri("/api/sensors/telemetry", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+
+        Assert.True(root.GetProperty("sequenceId").GetUInt32() >= 1);
+        Assert.Equal(42.5, root.GetProperty("temperatureC").GetDouble(), precision: 3);
+        Assert.Equal(3.3, root.GetProperty("busVoltageV").GetDouble(), precision: 3);
+        Assert.False(root.GetProperty("hardwarePresent").GetBoolean());
+    }
+
     [Theory]
     [InlineData("/health")]
     [InlineData("/healthz")]
     [InlineData("/weatherforecast")]
     [InlineData("/api/sensors/health")]
+    [InlineData("/api/sensors/telemetry")]
     [InlineData("/no-such-path")]
     public async Task EveryResponseHasSecurityHeaders(string path)
     {
