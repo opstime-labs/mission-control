@@ -34,6 +34,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+echo "=== Node addresses"
+# A Pi with IPv6 has two internal addresses, and kubectl prints both on one line (GitLab #163).
+# shellcheck disable=SC2329  # called by k3s-access.sh in place of the real docker
+node_urls() (
+  docker() { printf '10.0.0.163 2607:fea8::1979\n2607:fea8::2 10.0.0.164\n'; }
+  export K3S_API_URL=https://unused K3S_DEPLOY_TOKEN=unused K3S_CA_FILE=ci/keys/k3s-server-ca.crt
+  . ci/scripts/lib/k3s-access.sh; k3s_node_urls
+)
+[ "$(node_urls | paste -sd' ')" = "http://10.0.0.163:30085 http://10.0.0.164:30085" ] || { node_urls; fail "node URLs"; }
+pass "a node with an IPv4 and an IPv6 address gives one valid URL"
+
 echo "=== Registry and test releases"
 docker network create "$P" >/dev/null
 # User "ci", password "lab-test": only for this registry, which lives as long as the test.
