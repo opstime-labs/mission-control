@@ -24,6 +24,7 @@ bundle, on `main`. It sends each report to DefectDojo's `reimport-scan` API with
 | `secret-scan/gitleaks-report.json` (redacted) | Gitleaks Scan | gitleaks (git history) |
 | `iac-scan/iac-full.json` | Trivy Scan | Trivy IaC (config) |
 | `vuln-scan/vuln-full.json` | Trivy Scan | Trivy dependencies (NuGet lock files) |
+| `vuln-scan/native-full.json` | Trivy Scan | Trivy dependencies (C libraries) |
 | `licence-scan/licence-findings.json` (HIGH/CRITICAL, no `tests/`: `ci/trivy-licence.yaml`) | Trivy Scan | Trivy licences (NuGet) |
 | `lint-scan/hadolint-full.json` | Hadolint Dockerfile check | hadolint (Dockerfiles) |
 | `lint-scan/shellcheck-full.json` | ShellCheck Scan | ShellCheck (ci and infra scripts) |

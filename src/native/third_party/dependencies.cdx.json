@@ -1,0 +1,34 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "properties": [
+      { "name": "mission-control:about", "value": "Third-party C source compiled into libsensor_hal.so. Hand-kept, checked by ci/scripts/lib/native_deps.py. How to add or upgrade a library: docs/native-dependencies.md" }
+    ]
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:github/davegamble/cjson@v1.7.19",
+      "type": "library",
+      "name": "cJSON",
+      "version": "1.7.19",
+      "description": "JSON for the native sensor telemetry. Unmodified upstream cJSON.c and cJSON.h, linked statically into libsensor_hal.so. cJSON_Utils is not included.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "copyright": "Copyright (c) 2009-2017 Dave Gamble and cJSON contributors",
+      "purl": "pkg:github/davegamble/cjson@v1.7.19",
+      "cpe": "cpe:2.3:a:davegamble:cjson:1.7.19:*:*:*:*:*:*:*",
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/DaveGamble/cJSON", "comment": "tag v1.7.19, commit c859b25da02955fef659d658b8f324b5cde87be3" }
+      ],
+      "properties": [
+        { "name": "mission-control:origin", "value": "third-party, vendored source" },
+        { "name": "mission-control:source", "value": "src/native/third_party/cjson" },
+        { "name": "mission-control:sha256:cJSON.c", "value": "298581a04a36c0165da4b0aade235c23088cb2faa58651d720ea2f3706ed0b0d" },
+        { "name": "mission-control:sha256:cJSON.h", "value": "25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee" },
+        { "name": "mission-control:sha256:LICENSE", "value": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c" },
+        { "name": "mission-control:advisories", "value": "debian-14:cjson" }
+      ]
+    }
+  ]
+}

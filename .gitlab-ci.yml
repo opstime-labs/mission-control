@@ -31,6 +31,10 @@ spec:
       type: boolean
       default: true
       description: "Build and push multi-architecture (amd64/arm64) Ubuntu Chiseled OCI image to Nexus registry"
+    ENABLE_FIRMWARE:
+      type: boolean
+      default: false
+      description: "Build and sign the Raspberry Pi firmware image even if no firmware file changed (main only). A push that changes one always does."
     DEPLOY_STRATEGY:
       type: string
       default: "ANSIBLE"
@@ -82,7 +86,7 @@ variables:
   REGISTRY_HOST: "nexus.homelab.local:8082"
   IMAGE_NAME: "mission-control/sensor-gateway"
   NEXUS_RAW_BASE: "http://nexus.homelab.local:8081/repository/raw-hosted"
-  DOTNET_BUILDER_IMAGE: "nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r6@sha256:468081cc358b1f9e20cf4cab1e60d3144a1dcd25b9d56427e48fac84bd06bb44"
+  DOTNET_BUILDER_IMAGE: "nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar12.2.0-r7@sha256:714e46f6569a5e4985169d4fd379eaf8594939fe99244d1c774b63160ecf622a"
   SONAR_HOST_URL: "http://nexus.homelab.local:9000"
   SONAR_PROJECT_KEY: "mission-control-api"
   DTRACK_URL: "http://dtrack.homelab.local:8091"    # Dependency-Track API (MCO-61); key = masked DTRACK_API_KEY
@@ -231,8 +235,8 @@ sast:
   needs: []
   tags: [docker]          # isolated scanner runner, same as secret_detection
   variables:
-    # The template's default, written out: tests/ holds the 12 PLANTED C bugs (tests/c-seeded).
-    SAST_EXCLUDED_PATHS: "spec, test, tests, tmp"
+    # The template's default (tests/ holds the 12 PLANTED C bugs), plus the C code we did not write (MCO-81).
+    SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, src/native/third_party"
     SAST_SEMGREP_METRICS: "false"   # the analyzer sends usage metrics to Semgrep unless told not to
 
 # The only analyzer that applies here. Findings never fail it (the analyzer exits 0 with findings);
@@ -300,12 +304,31 @@ build_and_test:
 # firmware_build cross-compiles src/native for aarch64 and packs it, unsigned. firmware_sign is a separate
 # job, so the compiler never runs where a Vault ID token exists. firmware_sign and firmware_verify_on_pi are
 # further down and exist only once the public key is pinned in Git. Not hardware secure boot: see docs/firmware-signing.md.
+#
+# They run when a push changes one of the files below, or with ENABLE_FIRMWARE=true (MCO-84). "push" is
+# in the rule because "changes" is always true in pipelines without a push (started by hand, scheduled).
 # ==============================================================================
+.firmware_inputs: &firmware_inputs
+  - src/native/**/*
+  - infra/firmware/**/*
+  - ci/keys/firmware.pub
+  - ci/scripts/auth/vault-login.sh
+  - ci/scripts/build/firmware-image.sh
+  - ci/scripts/in-container/firmware-cross-build.sh
+  - ci/scripts/release/publish-firmware.sh
+  - ci/scripts/sign/sign-firmware.sh
+  - ci/scripts/sign/vault-sign-blob.sh
+  - ci/scripts/verify/tamper-test-firmware.sh
+  - ci/scripts/verify/verify-firmware.sh
+  - ci/scripts/verify/verify-firmware-on-pi.sh
+
 firmware_build:
   stage: build_and_test
   needs: [audit_gate, build_and_test]   # same stage, but after it: its C gates cover this source
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes: *firmware_inputs
+    - if: '$CI_COMMIT_BRANCH == "main" && "$[[ inputs.ENABLE_FIRMWARE ]]" == "true"'
   script:
     - ci/scripts/build/firmware-image.sh
   artifacts:
@@ -421,7 +444,10 @@ firmware_sign:
   stage: release_gate
   needs: [audit_gate, firmware_build]
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes: *firmware_inputs
+      exists: [ci/keys/firmware.pub]
+    - if: '$CI_COMMIT_BRANCH == "main" && "$[[ inputs.ENABLE_FIRMWARE ]]" == "true"'
       exists: [ci/keys/firmware.pub]
   id_tokens:
     VAULT_ID_TOKEN:
@@ -575,7 +601,12 @@ firmware_verify_on_pi:
   stage: verify
   needs: [audit_gate, firmware_sign]
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes: *firmware_inputs
+      exists: [ci/keys/firmware.pub]
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH == "main" && "$[[ inputs.ENABLE_FIRMWARE ]]" == "true"'
       exists: [ci/keys/firmware.pub]
       when: manual
       allow_failure: true

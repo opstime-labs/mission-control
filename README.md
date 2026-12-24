@@ -47,7 +47,7 @@ flowchart TB
 | :--- | :--- | :--- | :--- | :--- |
 | Traceability | Jira lookup | Blocks a commit without an existing issue | Done | [pipelines](docs/pipelines.md) |
 | Secret scanning | gitleaks | Blocks, full history; also a pre-commit hook | Done | [secrets](docs/secret-scanning-findings.md) |
-| Dependency CVEs and licences | Trivy, NuGet lock files | Blocks on HIGH/CRITICAL or an unapproved licence | Done | [CVEs](docs/vulnerability-scanning.md), [licences](docs/licence-scanning.md) |
+| Dependency CVEs and licences | Trivy, NuGet lock files and third-party C code | Blocks on HIGH/CRITICAL or an unapproved licence | Done | [CVEs](docs/vulnerability-scanning.md), [licences](docs/licence-scanning.md), [C code](docs/native-dependencies.md) |
 | Dockerfile and shell checks | Trivy config, hadolint, ShellCheck | Blocks | Done | [IaC](docs/iac-scanning.md), [lint](docs/linting.md) |
 | C# SAST | SonarQube, Roslyn analyzers | Blocks on the quality gate or any compiler warning | Done | [pipelines](docs/pipelines.md) |
 | C code safety | cppcheck, clang-tidy, gcc `-fanalyzer`, ASan/UBSan, Valgrind | Blocks on any finding | Done | [C analysis](docs/c-static-analysis.md) |

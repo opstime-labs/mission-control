@@ -1,3 +1,28 @@
 # Accepted HIGH/CRITICAL findings. Every entry needs a statement and an expired_at date.
-# None right now. Keep the file: container-build-publish.sh always passes it to Trivy.
-vulnerabilities: []
+# Keep the file, also when empty: container-build-publish.sh always passes it to Trivy.
+#
+# cJSON 1.7.19 is the latest release and has no fixed version (checked 2026-12-24, MCO-81). None of these
+# CVEs can be reached in our build, and the build itself enforces the reason given in each statement.
+# "purls" is the name the scan uses (docs/native-dependencies.md). It limits the entry to this library and
+# version, so an upgrade needs a new review.
+vulnerabilities:
+  - id: CVE-2026-16554
+    purls: ["pkg:deb/debian/cjson@1.7.19-1"]
+    expired_at: 2027-03-31
+    statement: Needs a 32-bit size_t. We build for 64-bit only; _Static_assert in sensor_hal.c stops a 32-bit build.
+  - id: CVE-2026-67216
+    purls: ["pkg:deb/debian/cjson@1.7.19-1"]
+    expired_at: 2027-03-31
+    statement: In cJSON_Compare, which we never call. The linker drops it; check-symbols.cmake fails the build if it is there.
+  - id: CVE-2026-29036
+    purls: ["pkg:deb/debian/cjson@1.7.19-1"]
+    expired_at: 2027-03-31
+    statement: In cJSON_Utils.c, which is not in this repository. native_deps.py refuses unlisted files; check-symbols.cmake checks the library.
+  - id: CVE-2026-67215
+    purls: ["pkg:deb/debian/cjson@1.7.19-1"]
+    expired_at: 2027-03-31
+    statement: Applying a JSON Patch, in cJSON_Utils.c, which is not in this repository. Same checks as CVE-2026-29036.
+  - id: CVE-2026-87933
+    purls: ["pkg:deb/debian/cjson@1.7.19-1"]
+    expired_at: 2027-03-31
+    statement: In cJSON_Utils.c, which is not in this repository. Same checks as CVE-2026-29036.

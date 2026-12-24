@@ -14,7 +14,8 @@ bash /workspace/ci/scripts/in-container/native-static-analysis.sh   # reports in
 
 echo "--> [Native gate] ASan/UBSan sanitizer harness"
 gcc -g -O1 -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer \
-  src/native/test_sensor_hal.c src/native/sensor_hal.c -o /tmp/test_sensor_hal_asan
+  -isystem src/native/third_party/cjson \
+  src/native/test_sensor_hal.c src/native/sensor_hal.c src/native/third_party/cjson/cJSON.c -o /tmp/test_sensor_hal_asan
 /tmp/test_sensor_hal_asan
 
 echo "--> [Native gate] CMake build + Valgrind leak check"
@@ -34,11 +35,13 @@ dotnet format whitespace MissionControl.sln --verify-no-changes --no-restore -v 
 dotnet format style MissionControl.sln --verify-no-changes --no-restore -v minimal
 
 echo "--> SonarQube begin (quality gate is waited on at 'end')"
+# skipJreProvisioning: use the image's Java, which we scan and sign, not one downloaded from the server (MCO-83).
 dotnet-sonarscanner begin /k:"$SONAR_PROJECT_KEY" \
   /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN" \
   /d:sonar.cs.vstest.reportsPaths="/workspace/TestResults/*.trx" \
   /d:sonar.cs.opencover.reportsPaths="/workspace/TestResults/**/coverage.opencover.xml" \
-  /d:sonar.qualitygate.wait=true /d:sonar.scanner.scanAll=false
+  /d:sonar.qualitygate.wait=true /d:sonar.scanner.scanAll=false \
+  /d:sonar.scanner.skipJreProvisioning=true
 
 echo "--> Build (zero warnings, deterministic)"
 dotnet build MissionControl.sln -c Release --no-restore \

@@ -2,7 +2,8 @@
 
 cosign has already checked each signature against the pinned key. This checks the content:
 every expected platform has an SBOM for this exact digest that lists the first-party
-sensor_hal library with a SHA-256 and its dependency edge (to the C library). Exit 1 otherwise.
+sensor_hal library with a SHA-256 and its dependency edges: the C library and every third-party C
+library in src/native/third_party (MCO-81). Exit 1 otherwise.
 
 usage: sbom_check_attestations.py <att.jsonl> <sha256:digest> <out-dir or ""> <platform>...
 """
@@ -10,6 +11,12 @@ import base64
 import json
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I leaves it out
+import native_deps  # noqa: E402
+
+MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "../../../src/native/third_party/dependencies.cdx.json")
 
 # REQUIRE_NATIVE=false (env): an image without our native library, e.g. the builder image.
 REQUIRE_NATIVE = os.environ.get("REQUIRE_NATIVE", "true") != "false"
@@ -52,6 +59,9 @@ def main(att_path, digest, out_dir, platforms):
         fail(f"no signed SBOM {what}for: {' '.join(missing)}")
     for p in platforms:
         bom = found[p]
+        absent = native_deps.missing_from(bom, MANIFEST) if REQUIRE_NATIVE else []
+        if absent:
+            fail(f"the {p} SBOM does not list third-party C code in libsensor_hal.so: {', '.join(absent)}")
         lib = ", includes libsensor_hal.so" if REQUIRE_NATIVE else ""
         print(f"    {p}: {len(bom.get('components', []))} components, signed{lib}")
         if out_dir:

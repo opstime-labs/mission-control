@@ -84,7 +84,7 @@ variables:
   - name: NEXUS_RAW_BASE
     value: 'http://nexus.homelab.local:8081/repository/raw-hosted'
   - name: DOTNET_BUILDER_IMAGE
-    value: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar9.0.1-r6@sha256:468081cc358b1f9e20cf4cab1e60d3144a1dcd25b9d56427e48fac84bd06bb44'
+    value: 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar12.2.0-r7@sha256:714e46f6569a5e4985169d4fd379eaf8594939fe99244d1c774b63160ecf622a'
   - name: SONAR_HOST_URL
     value: 'http://nexus.homelab.local:9000'
   - name: SONAR_PROJECT_KEY

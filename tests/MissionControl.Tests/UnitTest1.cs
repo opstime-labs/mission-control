@@ -2,6 +2,8 @@ namespace MissionControl.Tests;
 
 using System.Net;
 using System.Text.Json;
+using MissionControl.Api;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
@@ -87,11 +89,40 @@ public class MissionControlApiTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal(3.3, root.GetProperty("busVoltageV").GetDouble(), precision: 1);
     }
 
+    [Fact]
+    public async Task GetSensorTelemetryReturnsJsonWrittenByTheNativeLibrary()
+    {
+        var response = await _client.GetAsync(new Uri("/api/sensors/telemetry", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+
+        Assert.True(root.GetProperty("sequenceId").GetUInt32() >= 1);
+        Assert.Equal(42.5, root.GetProperty("temperatureC").GetDouble(), precision: 3);
+        Assert.Equal(3.3, root.GetProperty("busVoltageV").GetDouble(), precision: 3);
+        Assert.False(root.GetProperty("hardwarePresent").GetBoolean());
+    }
+
+    [Fact]
+    public void TelemetryIsUnavailableWhenTheNativeLibraryRefuses()
+    {
+        // Too small for the JSON: the C library must refuse, not write a cut-off text.
+        byte[]? json = NativeSensorHal.ReadJson("/dev/i2c-1", 1, bufferSize: 8);
+
+        Assert.Null(json);
+        var problem = Assert.IsType<ProblemHttpResult>(SensorResponses.Telemetry(json));
+        Assert.Equal(503, problem.StatusCode);
+    }
+
     [Theory]
     [InlineData("/health")]
     [InlineData("/healthz")]
     [InlineData("/weatherforecast")]
     [InlineData("/api/sensors/health")]
+    [InlineData("/api/sensors/telemetry")]
     [InlineData("/no-such-path")]
     public async Task EveryResponseHasSecurityHeaders(string path)
     {

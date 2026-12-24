@@ -10,7 +10,7 @@ GitLab's own SAST analyzer runs in the `audit` stage as `semgrep-sast`. It repor
 | :--- | :--- |
 | Source | GitLab's managed template `Jobs/SAST.gitlab-ci.yml` |
 | Engine | Semgrep with GitLab's rules. It matches patterns inside one file |
-| Code | C#, C and Python, plus YAML. Not `tests/`, which holds the planted C bugs. No shell rules (ShellCheck covers those) |
+| Code | C#, C and Python, plus YAML. Not `tests/`, which holds the planted C bugs, or `src/native/third_party/`. No shell rules (ShellCheck covers those) |
 | Runner | The docker-executor scanner runner (tag `docker`): not privileged, no Docker socket, GitLab analyzer images only |
 | Result | `gl-sast-report.json`, copied to `gitlab-sast/`, then to the evidence bundle and to DefectDojo |
 | Turn off | Pipeline input `ENABLE_GITLAB_SAST=false` |

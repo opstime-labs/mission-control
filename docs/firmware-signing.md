@@ -12,7 +12,7 @@ GitLab cross-compiles the C code for the Pi, packs it into one image, and signs 
 | :--- | :--- |
 | 0 to 63 | Ed25519 signature of the header |
 | 64 to 1087 | Header: `key=value` text, padded to 1024 bytes |
-| 1088 to end | Payload: tar.gz with `lib/libsensor_hal.so` and `bin/sensor-selftest` (aarch64) |
+| 1088 to end | Payload: tar.gz with `lib/libsensor_hal.so`, `bin/sensor-selftest` (aarch64) and `licenses/` |
 
 The header holds the payload's size and SHA-256, so one small signature covers the whole file. It also names the product, the board, the version, the Git commit and a security version.
 
@@ -25,6 +25,8 @@ The signature sits at a fixed position, so the Pi checks it before it parses or 
 | `firmware_build` | Cross-compiles with `aarch64-linux-gnu-gcc` in [`infra/firmware/Dockerfile`](../infra/firmware/Dockerfile). Fails unless the binaries are aarch64, PIE/PIC, full RELRO, have no executable stack and need glibc 2.36 or older. Runs the self-test under QEMU. Has no access to Vault |
 | `firmware_sign` | Vault signs the header (key `firmware`), then five changed copies must be refused, then upload to Nexus |
 | `firmware_verify_on_pi` | Started by hand. The Pi checks the real image and must refuse a changed copy |
+
+**When they run (MCO-84).** On `main`, when a push changes a firmware input: the C code, `infra/firmware/`, the public key or a firmware script (the list is `.firmware_inputs` in [`.gitlab-ci.yml`](../.gitlab-ci.yml)). Other pushes skip all three jobs, because the deployed container doesn't use this image. To run them anyway, start a pipeline on `main` with the input `ENABLE_FIRMWARE=true`. Do that after a firmware change whose pipeline was cancelled or failed before `firmware_sign`, because the next push doesn't build it again. Do it also after changing the firmware jobs in `.gitlab-ci.yml`, which isn't on the list.
 
 The last two jobs appear only when `ci/keys/firmware.pub` exists. The signing key is separate from `release-blob` and `cosign`, so a token for those can't sign something the Pi accepts as firmware.
 
