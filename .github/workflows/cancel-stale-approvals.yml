@@ -1,0 +1,46 @@
+# Cancels runs of main that have waited more than a day for the release approval (MCO-82).
+# Why it must force-cancel: see the header of the script.
+#
+# GitHub-hosted: needs only the GitHub API, no homelab access or secrets. Manual runs are a dry run
+# unless you untick the box.
+name: "Cancel stale approvals"
+
+on:
+  schedule:
+    - cron: '37 7 * * *'   # daily, 07:37 UTC
+  workflow_dispatch:
+    inputs:
+      DRY_RUN:
+        description: "Only list the runs, cancel nothing"
+        type: boolean
+        default: true
+      MAX_AGE_HOURS:
+        description: "Cancel runs that have waited longer than this many hours"
+        type: string
+        default: "24"
+
+permissions: {}
+
+concurrency:
+  group: cancel-stale-approvals
+
+jobs:
+  cancel:
+    if: github.ref == 'refs/heads/main'   # a manual run on another branch would run that branch's script
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write   # cancel runs
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cancel runs that waited too long
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.DRY_RUN }}   # false on the schedule
+          MAX_AGE_HOURS: ${{ inputs.MAX_AGE_HOURS || '24' }}
+        run: ci/scripts/release/cancel-stale-approvals.sh
