@@ -26,6 +26,29 @@ if build "${WORK}/bad"; then fail "a call to cJSON_Compare was built"; fi
 if grep -q "cJSON_Compare is in" "${WORK}/log"; then pass "a call to cJSON_Compare fails the build (CVE-2026-67216)"
 else cat "${WORK}/log"; fail "cJSON_Compare: wrong reason"; fi
 
+# Third-party source that is not the approved one (MCO-86).
+refused() {   # refused <what> <text the log must contain>
+  if build "${WORK}/tp"; then fail "$1 was built"; fi
+  if [[ "$(tr -s '\n ' ' ' < "${WORK}/log")" == *"$2"* ]]; then pass "$1 stops the build"
+  else cat "${WORK}/log"; fail "$1: wrong reason"; fi
+}
+fresh() { rm -rf "${WORK}/tp"; cp -R "${ROOT}/src/native" "${WORK}/tp"; }
+fresh; echo '/* x */' >> "${WORK}/tp/third_party/cjson/cJSON.c"
+refused "a changed cJSON.c" "is not the approved file"
+fresh; rm "${WORK}/tp/third_party/cjson/LICENSE"
+refused "a missing licence file" "is approved but missing"
+fresh; echo 'int x;' > "${WORK}/tp/third_party/cjson/cJSON_Utils.c"
+refused "an unlisted file" "cJSON_Utils.c is not in"
+rebuild() { cmake --build "${WORK}/build" > "${WORK}/log" 2>&1; }
+fresh; build "${WORK}/tp" || { cat "${WORK}/log"; fail "unchanged copy"; }
+rebuild || { cat "${WORK}/log"; fail "unchanged rebuild"; }
+echo '/* x */' >> "${WORK}/tp/third_party/cjson/cJSON.h"
+if rebuild; then fail "a plain rebuild compiled a changed header"; fi
+fresh; build "${WORK}/tp" || fail "unchanged copy"
+echo 'int x;' > "${WORK}/tp/third_party/new.c"
+if rebuild; then fail "a plain rebuild ignored an unlisted file"; fi
+pass "a plain rebuild checks again: changed header and new file are refused"
+
 # A stripped library cannot be checked, so it must not pass.
 if build "${ROOT}/src/native" -DCMAKE_SHARED_LINKER_FLAGS=-s; then fail "a stripped library passed the symbol check"; fi
 if grep -q "cannot read the cJSON symbols" "${WORK}/log"; then pass "a library without symbols fails instead of passing unchecked"

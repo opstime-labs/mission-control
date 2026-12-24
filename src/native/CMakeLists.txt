@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.19)   # 3.19: string(JSON) in check-third-party.cmake
 project(sensor_hal C)
 
 set(CMAKE_C_STANDARD 11)
@@ -11,7 +11,8 @@ add_compile_options(-Wall -Wextra -Werror -fstack-protector-strong
                     -fvisibility=hidden -ffunction-sections -fdata-sections)
 add_link_options(-Wl,--gc-sections)
 
-# Third-party C source, pinned in third_party/dependencies.cdx.json (MCO-81)
+# Third-party C source, pinned in third_party/dependencies.cdx.json (MCO-81). Not the approved files: no build.
+include(check-third-party.cmake)
 add_library(cjson OBJECT third_party/cjson/cJSON.c)
 
 # Shared library for .NET P/Invoke runtime binding
