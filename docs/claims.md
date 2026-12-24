@@ -28,6 +28,7 @@ Reference runs, both of `main` on 2026-12-22:
 | Each release leaves a signed evidence bundle | [`evidence-bundle.md`](evidence-bundle.md); GitHub #214 `Release Evidence`: 54 files match, signature verified |
 | GitLab SAST runs in the GitLab pipeline and reports to DefectDojo | [`gitlab-sast.md`](gitlab-sast.md); [GitLab #149](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3240882412): [`semgrep-sast`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937269) and [`push_findings`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937286) |
 | The firmware image is signed in Vault, and the Raspberry Pi accepts it and refuses a changed copy. Not hardware secure boot | [`firmware-signing.md`](firmware-signing.md); GitLab #155: [`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19281069751) (5 changed copies refused) and [`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19281069757) |
+| The verified digest can be deployed to a K3s node (Raspberry Pi 400, arm64) with a rolling update | [`k3s-deployment.md`](k3s-deployment.md); [GitLab #166](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3244810137): [`deploy_k3s`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19297467162) replaced the release of #163, and [`verify_and_recover`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19297467163) passed the health probe and the ZAP scan |
 | Scan reports reach DefectDojo | GitHub #214 `Release Evidence`: 13 reports pushed |
 
 ## Numbers
@@ -48,7 +49,7 @@ These exist in the repository, but there is no linked run to show for them yet. 
 | Claim | What exists |
 | :--- | :--- |
 | Automatic rollback and 503 fail-safe | [`verify-and-recover.sh`](../ci/scripts/deploy/verify-and-recover.sh), [`rollback.yml`](../ansible/rollback.yml), [`fail_safe.yml`](../ansible/fail_safe.yml). To do: record a failed deploy recovering |
-| The verified digest can be deployed to K3s, with rollback, a least-privilege CI account and an image policy | [`k3s-deployment.md`](k3s-deployment.md); [`k3s-deploy-test.sh`](../ci/tests/k3s-deploy-test.sh) passes on a throwaway cluster (amd64). Not yet run on the Raspberry Pi nodes |
+| A failed K3s release rolls back, the CI account is least-privilege, and the cluster refuses other images | [`k3s-deployment.md`](k3s-deployment.md); [`k3s-deploy-test.sh`](../ci/tests/k3s-deploy-test.sh) passes on a throwaway cluster (amd64). No rollback has happened on the Raspberry Pi |
 | Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
 | Azure signs and verifies | Checked by the maintainer; no link recorded |
 | Jenkins runs the shared scripts | [`Jenkinsfile`](../Jenkinsfile); no green run recorded, and its DefectDojo push is unconfirmed |
