@@ -4,7 +4,7 @@ GitLab cross-compiles the C code for the Pi, packs it into one image, and signs 
 
 **This is not hardware secure boot.** It is a signed update, checked by a program on a running Linux system. Section 5 says what that does and doesn't protect.
 
-**Status (2026-12-23):** built and tested locally, including an install on emulated ARM Debian 12. Not yet done: create the Vault key, run it in GitLab, run it on the real Pi.
+**Status (2026-12-24):** built and tested locally, including an install on emulated ARM Debian 12. The Vault key exists and its public key is pinned in `ci/keys/firmware.pub`. Not yet done: a signed image from a real GitLab run, and the check on the real Pi.
 
 ## 1. Image format
 
