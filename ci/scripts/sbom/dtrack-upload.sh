@@ -13,10 +13,15 @@
 # Trivy (scan-image-digest.sh) is the release gate; Dependency-Track is the monitor that keeps
 # re-checking stored SBOMs when new advisories appear. The pipelines run this step non-blocking.
 #
+# VEX (MCO-85): if the SBOM lists a third-party C library, the accepted CVEs of that library go along as
+# CycloneDX VEX statements, made from .trivyignore.yaml by ci/scripts/lib/make_vex.py. Dependency-Track marks
+# those findings NOT_AFFECTED with our reason and suppresses them. It applies a VEX only to findings that
+# exist, so this runs after the SBOM is processed, and again for every release.
+#
 # Env:
 #   DTRACK_URL      API base URL, e.g. http://dtrack.homelab.local:8091           required
 #   DTRACK_API_KEY  service-account API key (BOM_UPLOAD, PROJECT_CREATION_UPLOAD,  required
-#                   VIEW_PORTFOLIO). Read from env, written to a 600 curl config, never on argv.
+#                   VIEW_PORTFOLIO, VULNERABILITY_ANALYSIS_UPDATE for the VEX). Read from env, written to a 600 curl config, never on argv.
 #   DTRACK_UI_URL   web UI base URL, for the project links in the log (optional)
 #   DTRACK_TAGS     comma-separated tags for new projects (default mission-control)
 #   DTRACK_TIMEOUT  seconds to wait for each BOM to be processed (default 300)
@@ -63,6 +68,41 @@ api_get() {   # api_get <path> <out>  -> HTTP status on stdout
   curl -sS -K "${CURL_CONF}" -o "$2" -w '%{http_code}' "${URL}$1"
 }
 
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+IGNOREFILE="${TRIVY_IGNOREFILE:-${ROOT}/.trivyignore.yaml}"
+MANIFEST="${ROOT}/src/native/third_party/dependencies.cdx.json"
+
+wait_processed() {   # wait_processed <token>  -> status on stdout (v5: COMPLETED/FAILED; v4: empty; TIMEOUT)
+  local deadline=$(( SECONDS + TIMEOUT )) code
+  while :; do
+    code="$(api_get "/api/v1/event/token/$1" "${WORK}/event.json")" || code=000
+    if [ "${code}" = "200" ] && [ "$(json "${WORK}/event.json" 'd.get("processing")')" = "False" ]; then
+      json "${WORK}/event.json" 'd.get("status")'; return
+    fi
+    [ "${SECONDS}" -lt "${deadline}" ] || { echo TIMEOUT; return; }
+    sleep 3
+  done
+}
+
+send_vex() {   # send_vex <sbom> <project uuid>
+  local count code token status
+  count="$(python3 -I "${ROOT}/ci/scripts/lib/make_vex.py" write "${IGNOREFILE}" "${MANIFEST}" "$1" "${WORK}/vex.json")" || return 1
+  [ "${count}" -gt 0 ] || return 0   # no third-party C library in this SBOM, or nothing accepted
+  [ -n "$2" ] || { echo "    VEX: no project UUID" >&2; return 1; }
+  code="$(curl -sS -K "${CURL_CONF}" -o "${WORK}/vex-resp.json" -w '%{http_code}' -X POST "${URL}/api/v1/vex" \
+    --form-string "project=$2" -F "vex=@${WORK}/vex.json;type=application/json")" || code=000
+  case "${code}" in
+    200) ;;
+    403) echo "    VEX refused (403): the service account needs VULNERABILITY_ANALYSIS_UPDATE (docs/dependency-track.md, section 4)" >&2; return 1 ;;
+    *)   echo "    VEX refused: HTTP ${code}: $(head -c 500 "${WORK}/vex-resp.json" 2>/dev/null)" >&2; return 1 ;;
+  esac
+  token="$(json "${WORK}/vex-resp.json" 'd["token"]')"
+  [ -n "${token}" ] || { echo "    VEX: no processing token in the response" >&2; return 1; }
+  status="$(wait_processed "${token}")"
+  case "${status}" in COMPLETED|"") ;; *) echo "    VEX processing ${status} (token ${token})" >&2; return 1 ;; esac
+  echo "    VEX: ${count} \"not affected\" statement(s) sent and processed"
+}
+
 FAILED=0
 for f in "$@"; do
   [ -s "$f" ] || { echo "dtrack-upload.sh: $f missing or empty" >&2; exit 2; }
@@ -89,15 +129,7 @@ for f in "$@"; do
   [ -n "${token}" ] || { echo "    no processing token in the response" >&2; FAILED=1; continue; }
 
   # Wait until Dependency-Track has processed the BOM (v5 reports PENDING/RUNNING/COMPLETED/FAILED).
-  deadline=$(( SECONDS + TIMEOUT )); status=""
-  while :; do
-    code="$(api_get "/api/v1/event/token/${token}" "${WORK}/event.json")" || code=000
-    if [ "${code}" = "200" ] && [ "$(json "${WORK}/event.json" 'd.get("processing")')" = "False" ]; then
-      status="$(json "${WORK}/event.json" 'd.get("status")')"; break
-    fi
-    [ "${SECONDS}" -lt "${deadline}" ] || { status="TIMEOUT"; break; }
-    sleep 3
-  done
+  status="$(wait_processed "${token}")"
   case "${status}" in
     COMPLETED|"") ;;   # "" = processing finished on a server that does not report a status (v4)
     *) echo "    processing ${status} (token ${token})" >&2; FAILED=1; continue ;;
@@ -115,6 +147,7 @@ for f in "$@"; do
     summary="$(json "${WORK}/metrics.json" '"%s components, findings: critical %s, high %s, medium %s, low %s, unassigned %s" % (d.get("components"), d["critical"], d["high"], d["medium"], d["low"], d.get("unassigned"))')"
   fi
   echo "    processed: ${summary}"
+  send_vex "$f" "${uuid}" || FAILED=1   # after the summary: the metrics above still count what the VEX suppresses
   if [ -n "${DD_ENGAGEMENT}" ]; then   # MCO-66: Dependency-Track pushes this version's findings to DefectDojo
     if [ -z "${uuid}" ]; then echo "    DefectDojo link: no project UUID" >&2; FAILED=1
     else

@@ -5,24 +5,38 @@
 # CVEs can be reached in our build, and the build itself enforces the reason given in each statement.
 # "purls" is the name the scan uses (docs/native-dependencies.md). It limits the entry to this library and
 # version, so an upgrade needs a new review.
+#
+# "vex" is not a Trivy key. ci/scripts/lib/make_vex.py sends these entries to Dependency-Track as VEX
+# statements ("not affected, because ..."), and needs the CycloneDX justification for each C library entry (MCO-85).
 vulnerabilities:
   - id: CVE-2026-16554
+    vex: requires_environment
     purls: ["pkg:deb/debian/cjson@1.7.19-1"]
     expired_at: 2027-03-31
     statement: Needs a 32-bit size_t. We build for 64-bit only; _Static_assert in sensor_hal.c stops a 32-bit build.
   - id: CVE-2026-67216
+    vex: code_not_present
     purls: ["pkg:deb/debian/cjson@1.7.19-1"]
     expired_at: 2027-03-31
     statement: In cJSON_Compare, which we never call. The linker drops it; check-symbols.cmake fails the build if it is there.
   - id: CVE-2026-29036
+    vex: code_not_present
     purls: ["pkg:deb/debian/cjson@1.7.19-1"]
     expired_at: 2027-03-31
     statement: In cJSON_Utils.c, which is not in this repository. native_deps.py refuses unlisted files; check-symbols.cmake checks the library.
   - id: CVE-2026-67215
+    vex: code_not_present
     purls: ["pkg:deb/debian/cjson@1.7.19-1"]
     expired_at: 2027-03-31
     statement: Applying a JSON Patch, in cJSON_Utils.c, which is not in this repository. Same checks as CVE-2026-29036.
   - id: CVE-2026-87933
+    vex: code_not_present
+    purls: ["pkg:deb/debian/cjson@1.7.19-1"]
+    expired_at: 2027-03-31
+    statement: In cJSON_Utils.c, which is not in this repository. Same checks as CVE-2026-29036.
+  # MEDIUM, so the gate would pass without it. It is here for the VEX: Dependency-Track reports every severity.
+  - id: CVE-2026-67217
+    vex: code_not_present
     purls: ["pkg:deb/debian/cjson@1.7.19-1"]
     expired_at: 2027-03-31
     statement: In cJSON_Utils.c, which is not in this repository. Same checks as CVE-2026-29036.

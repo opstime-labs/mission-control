@@ -61,6 +61,12 @@ def advisory_source(comp):
     return match.groups() if match else None
 
 
+def advisory_purl(comp, version=None):
+    """The name Trivy knows the library by (see "query" above), without the distro qualifier."""
+    source = advisory_source(comp) or sys.exit(f"{comp.get('name')}: no {ADVISORY_PROP}")
+    return f"pkg:deb/debian/{source[1]}@{version or comp['version']}-1"
+
+
 def header_version(folder):
     """x.y.z from <NAME>_VERSION_MAJOR/MINOR/PATCH in the headers, or None if they have no such defines."""
     for name in sorted(os.listdir(folder)):
@@ -125,14 +131,15 @@ def check(manifest):
 def query(manifest, out, probe=False):
     components, edges = [], []
     for comp in load(manifest):
-        release, package = advisory_source(comp) or sys.exit(f"{comp.get('name')}: no {ADVISORY_PROP}")
-        version = ("0" if probe else comp["version"]) + "-1"
+        name = advisory_purl(comp, "0" if probe else None)
+        release, package = advisory_source(comp)
         distro = f"debian-{release}"
         if distro not in [e["ref"] for e in edges]:
             components.append({"bom-ref": distro, "type": "operating-system", "name": "debian", "version": release})
             edges.append({"ref": distro, "dependsOn": []})
-        purl = f"pkg:deb/debian/{package}@{version}?distro={distro}"
-        components.append({"bom-ref": purl, "type": "library", "name": package, "version": version, "purl": purl})
+        purl = f"{name}?distro={distro}"
+        components.append({"bom-ref": purl, "type": "library", "name": package, "version": name.split("@")[1],
+                           "purl": purl})
         next(e for e in edges if e["ref"] == distro)["dependsOn"].append(purl)
     if len(edges) > 1:
         sys.exit("every library must use the same Debian release (Trivy reads one OS per SBOM)")

@@ -69,6 +69,8 @@ echo 'vulnerabilities: []' > .trivyignore.yaml
 scan_fails "cJSON without the accepted CVEs fails the gate" "CVE-2026-67216"
 sed 's/expired_at: .*/expired_at: 2020-01-01/' keep.yaml > .trivyignore.yaml
 scan_fails "expired acceptances fail the gate" "CVE-2026-67216"
+sed '/ vex: /d' keep.yaml > .trivyignore.yaml
+scan_fails "accepted cJSON CVE without a VEX justification fails" "'vex' must be one of"
 cp keep.yaml .trivyignore.yaml
 
 # An older cJSON: the acceptances are for 1.7.19 only, and CVE-2025-57052 comes back.
