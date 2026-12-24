@@ -6,7 +6,7 @@
 #   ci/tests/dtrack-upload-test.sh        needs bash, curl, python3. No Docker, no network.
 #
 # What this does NOT cover: a real Dependency-Track. That was run by hand against 5.2.3 from
-# infra/control-plane/docker-compose.yml (docs/dependency-track.md, section 5).
+# infra/control-plane/docker-compose.yml (docs/dependency-track.md, section 6).
 set -euo pipefail
 S="$(cd "$(dirname "$0")/../scripts" && pwd)"
 WORK="$(mktemp -d)"; PORT="${TEST_DTRACK_PORT:-18091}"
@@ -30,6 +30,11 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authed(): return
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode(errors="replace")
+        if self.path == "/api/v1/vex":   # MCO-85
+            open(sys.argv[2] + "/vex.txt", "w").write(body)
+            mode = open(sys.argv[2] + "/mode").read().strip()
+            if mode == "vex403": return self.send(403, {})
+            return self.send(200, {"token": "tok-failed" if mode == "vexfailed" else "tok-v5"})
         open(sys.argv[2] + "/last-upload.txt", "w").write(body)
         if "projectName" not in body or "CycloneDX" not in body:
             return self.send(400, {"error": "bad request"})
@@ -136,7 +141,44 @@ run "${AMD}" || fail "upload without engagement id"
 [ ! -f "${WORK}/props.txt" ] || fail "properties set without an engagement id"
 pass "DefectDojo link: engagementId + per-release testTitle + verified=false set; 409 = already linked; 403 hint; no id = no link"
 
-# 7. Unreachable server -> exit 1.
+# 8. VEX (MCO-85): only for an SBOM with a third-party C library, made from the real .trivyignore.yaml.
+[ ! -f "${WORK}/vex.txt" ] || fail "VEX sent for an SBOM without a C library"
+ROOT="$(cd "${S}/../.." && pwd)"
+NATIVE="${WORK}/sbom/sbom-linux-arm64.cdx.json"; cp "${ROOT}/src/native/third_party/dependencies.cdx.json" "${NATIVE}"
+run "${NATIVE}" || { cat "${WORK}/out.txt"; fail "upload with VEX should pass"; }
+grep -q '6 "not affected" statement(s) sent and processed' "${WORK}/out.txt" || fail "VEX log line"
+python3 -I - "${WORK}/vex.txt" <<'PY' || fail "VEX content"
+import json, sys
+body = open(sys.argv[1]).read()
+assert 'name="project"' in body and "11111111-2222-3333-4444-555555555555" in body
+vex = json.loads(body[body.index('{"bomFormat"') if '{"bomFormat"' in body else body.index("{\n"):body.rindex("}") + 1])
+assert [c["name"] for c in vex["components"]] == ["cJSON"] and vex["components"][0]["cpe"]
+for v in vex["vulnerabilities"]:
+    assert v["analysis"]["state"] == "not_affected" and v["analysis"]["justification"] and v["analysis"]["detail"]
+    assert v["affects"] == [{"ref": vex["components"][0]["bom-ref"]}]
+assert "CVE-2026-67216" in [v["id"] for v in vex["vulnerabilities"]]
+PY
+IG="${WORK}/ignore.yaml"
+sed '0,/expired_at: .*/s//expired_at: 2020-01-01/' "${ROOT}/.trivyignore.yaml" > "${IG}"
+TRIVY_IGNOREFILE="${IG}" run "${NATIVE}" || fail "one expired entry should pass"
+grep -q '5 "not affected"' "${WORK}/out.txt" || fail "expired entry must not be in the VEX"
+pass "VEX: sent for the C library with our reasons, not for other SBOMs, and without expired entries"
+for change in '0,/ vex: .*/s// vex: because/' '0,/ vex: .*/{/ vex: /d}' '0,/ statement: .*/s// statement: >-/' '0,/ expired_at: .*/s// expired_at: soon/'; do
+  sed "${change}" "${ROOT}/.trivyignore.yaml" > "${IG}"
+  if [ "${change#*statement}" != "${change}" ]; then printf '      folded text\n' >> "${IG}"; fi
+  TRIVY_IGNOREFILE="${IG}" run "${NATIVE}" && fail "bad ignore file accepted: ${change}"
+done
+pass "VEX: wrong or missing justification, folded text and a bad date are refused"
+echo vex403 > "${WORK}/mode"
+run "${NATIVE}" && fail "403 on the VEX must fail"
+grep -q "VULNERABILITY_ANALYSIS_UPDATE" "${WORK}/out.txt" || fail "VEX 403 hint"
+echo vexfailed > "${WORK}/mode"
+run "${NATIVE}" && fail "failed VEX processing must fail"
+grep -q "VEX processing FAILED" "${WORK}/out.txt" || fail "VEX FAILED message"
+echo v5 > "${WORK}/mode"
+pass "VEX: missing permission and failed processing are reported"
+
+# 9. Unreachable server -> exit 1.
 DTRACK_URL="http://127.0.0.1:1" run "${AMD}" && fail "unreachable server must fail"
 pass "unreachable server: fails"
 echo "ALL DTRACK UPLOAD TESTS PASSED"

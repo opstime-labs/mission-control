@@ -110,6 +110,7 @@ gate vuln "${COMMON[@]}" .
 
 echo "--> [Vuln Scan 3/4] C libraries: files match ${MANIFEST}, and advisory data exists for each"
 python3 -I "${NATIVE_DEPS}" check "${MANIFEST}"
+[ ! -f "${IGNOREFILE}" ] || python3 -I "${NATIVE_DEPS%/*}/make_vex.py" check "${IGNOREFILE}" "${MANIFEST}"   # MCO-85: fail here, not after release
 python3 -I "${NATIVE_DEPS}" query "${MANIFEST}" "${REPORT_DIR}/native-query.cdx.json"
 python3 -I "${NATIVE_DEPS}" probe "${MANIFEST}" "${REPORT_DIR}/native-probe.cdx.json"
 trivy_run "${SBOM_COMMON[@]}" --quiet --exit-code 0 --format json --output /report/native-probe.json /report/native-probe.cdx.json

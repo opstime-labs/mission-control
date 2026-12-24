@@ -21,7 +21,9 @@ next month shows up on the release that contains the component, without rebuildi
 3. The script waits until Dependency-Track reports the BOM as processed, then logs the findings
    count and a link to the project. It fails on a rejected upload, a `FAILED` processing status,
    a timeout, or a wrong/expired key. It never fails on findings.
-4. The pipeline step is non-blocking and is skipped until the API key secret exists.
+4. If the SBOM lists a third-party C library, the script also sends a VEX: why each accepted CVE of that
+   library does not affect us (section 4).
+5. The pipeline step is non-blocking and is skipped until the API key secret exists.
 
 | Tool | Where | Non-blocking by |
 |---|---|---|
@@ -67,7 +69,8 @@ and NuGet) and GitHub Advisories in the administration settings for package-URL 
 
 A service account (v5.2+) is a machine identity: no password, only API keys, which **expire**
 (default 30 days, maximum 366). Permissions: `BOM_UPLOAD`, `PROJECT_CREATION_UPLOAD` (create a
-project on the first upload of a new platform) and `VIEW_PORTFOLIO` (read back the metrics for the log).
+project on the first upload of a new platform), `VIEW_PORTFOLIO` (read back the metrics for the log) and
+`VULNERABILITY_ANALYSIS_UPDATE` (send the VEX, section 4).
 
 Tested against 5.2.3 (run on the homelab host; the admin password is prompted, the key is printed once):
 
@@ -77,7 +80,7 @@ read -rsp 'Dependency-Track admin password: ' PW; echo
 JWT="$(curl -sf -X POST "$API/api/v1/user/login" --data-urlencode username=admin --data-urlencode "password=$PW")"; unset PW
 curl -sf -X POST "$API/api/v2/service-accounts" -H "Authorization: Bearer $JWT" \
   -H 'Content-Type: application/json' -d '{"name":"ci-pipeline"}'           # becomes svc:ci-pipeline
-for p in BOM_UPLOAD PROJECT_CREATION_UPLOAD VIEW_PORTFOLIO; do
+for p in BOM_UPLOAD PROJECT_CREATION_UPLOAD VIEW_PORTFOLIO VULNERABILITY_ANALYSIS_UPDATE; do
   curl -sf -o /dev/null -X POST "$API/api/v1/permission/$p/user/svc:ci-pipeline" -H "Authorization: Bearer $JWT"
 done
 curl -sf -X POST "$API/api/v2/service-accounts/ci-pipeline/api-keys" -H "Authorization: Bearer $JWT" \
@@ -91,14 +94,42 @@ pipeline files. Rotation: create a new key, update the three secrets, delete the
 (`DELETE /api/v2/service-accounts/ci-pipeline/api-keys/<public_id>`). An expired key makes the
 step fail with HTTP 401 and a hint; the release itself still goes through.
 
-## 4. Demo: "a new CVE matches an old release"
+## 4. VEX: accepted CVEs that do not affect us (MCO-85)
+
+Dependency-Track finds cJSON's CVEs by CPE. We have already reviewed them (`docs/native-dependencies.md`,
+section 3), but it cannot know that, so it reported them again for every release. A VEX (Vulnerability
+Exploitability eXchange) file tells it: "not affected, because ...".
+
+* **One source.** `ci/scripts/lib/make_vex.py` makes the VEX from `.trivyignore.yaml`, the list the Trivy gate
+  uses. Each entry for a C library also has a `vex:` key, the CycloneDX justification (`code_not_present`,
+  `requires_environment`, ...). `vuln-scan.sh` fails in the audit stage if it is missing or wrong.
+* **Result.** The finding stays in Dependency-Track as `NOT_AFFECTED` with our reason, and is suppressed: it no
+  longer counts, and it is not sent to DefectDojo.
+* **Only C libraries.** An accepted CVE in the base image or a NuGet package gets no VEX. There, "accepted" can
+  mean "affected, and we live with it".
+* **Expiry.** An expired entry is left out, so the next release shows the finding again. Earlier releases keep
+  the analysis they got.
+
+A service account made before MCO-85 needs one more permission. On the homelab host:
+
+```bash
+API=http://localhost:8091
+read -rsp 'Dependency-Track admin password: ' PW; echo
+JWT="$(curl -sf -X POST "$API/api/v1/user/login" --data-urlencode username=admin --data-urlencode "password=$PW")"; unset PW
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/api/v1/permission/VULNERABILITY_ANALYSIS_UPDATE/user/svc:ci-pipeline" -H "Authorization: Bearer $JWT"
+unset JWT   # expected: 200, or 304 if it was already there
+```
+
+Without it the SBOM is still uploaded, but the step ends with "VEX refused (403)".
+
+## 5. Demo: "a new CVE matches an old release"
 
 1. Projects, filter by tag `mission-control`: one project per platform, one version per release.
 2. Open an older version: Components (from the attested SBOM, including `sensor_hal` with its
    SHA-256) and Audit Vulnerabilities (findings added after that release shipped).
 3. Component search (for example `openssl`) lists every release that contains it.
 
-## 5. What was tested, and what was not
+## 6. What was tested, and what was not
 
 Tested (2026-12-20, in a disposable container, not the homelab):
 * `infra/dependency-track/compose.yml` starts on its own and the API server becomes healthy (5.2.3, PostgreSQL 17.12).
@@ -110,18 +141,28 @@ Tested (2026-12-20, in a disposable container, not the homelab):
   processing, timeout, 401, unreachable server, non-CycloneDX input, unsafe key or project name,
   key never printed.
 
+VEX (2026-12-24, disposable 5.2.3 with four cJSON CVEs entered by hand, because the NVD was not reachable):
+* All four findings became `NOT_AFFECTED`, suppressed, with our reasons. The CI key had only the permissions above.
+* A VEX that names cJSON only by reference is accepted with HTTP 200 and changes nothing. The component must be
+  in the file, so `make_vex.py` copies it from the SBOM.
+* What goes to DefectDojo (a stand-in server): no cJSON CVE with the VEX, all four without it.
+
+On the homelab (2026-12-24): Dependency-Track matched cJSON 1.7.19 by CPE and reported 4 of the 6 CVEs that
+Trivy finds (not CVE-2026-29036 and CVE-2026-87933).
+
 On the homelab (2026-12-20): the stack runs on the mini PC from `infra/dependency-track/compose.yml`
 and the web UI login works from a Windows PC via `dtrack.homelab.local`.
 
 Not tested yet:
-* **Findings.** The test container had no internet, so the NVD mirror could not download and every
-  project showed 0 findings. Seeing real findings needs the homelab run.
-* The pipeline steps themselves (first run is on main), and the frontend in a browser.
+* The VEX step in a pipeline, against the homelab server.
 
-## 6. Limits
+## 7. Limits
 
 * Not a gate, by design. A policy gate on Dependency-Track findings would duplicate Trivy and
   depend on a homelab service being up at release time.
+* The VEX applies to findings that exist when it arrives. An accepted CVE that Dependency-Track matches later
+  shows up as open on that release until the next one.
+* The VEX goes to Dependency-Track only. It is not signed or attached to the image.
 * The raw tarball SBOM (`mission-control-api-<tag>.tar.gz.cdx.json`) is not uploaded yet: only the
   two image SBOMs.
 * No notifications yet (email, Jira or webhook on a new finding), and Portfolio Access Control is off.

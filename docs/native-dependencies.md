@@ -50,7 +50,10 @@ The release SBOM keeps the real purl and CPE. The Debian name exists only in the
 | CVE-2026-67216 | `cJSON_Compare` | Never called, so the linker drops it | `check-symbols.cmake` |
 | CVE-2026-29036, CVE-2026-67215, CVE-2026-87933 | `cJSON_Utils.c` | That file is not in the repository | Integrity gate, `check-symbols.cmake` |
 
-CVE-2026-67217 (MEDIUM) is also in `cJSON_Utils.c`. It does not block and is not in the ignore file.
+CVE-2026-67217 (MEDIUM) is also in `cJSON_Utils.c`. It does not block; it is in the list for the VEX.
+
+Dependency-Track gets the same reasons as a VEX with every release (`docs/dependency-track.md`, section 4).
+DefectDojo still gets the full Trivy report, so accept the findings there once.
 
 ## 4. Upgrade or add a library
 
@@ -59,7 +62,8 @@ CVE-2026-67217 (MEDIUM) is also in `cJSON_Utils.c`. It does not block and is not
    `mission-control:advisories` is `debian-<release>:<source package>`; use Debian testing.
 3. For a new library, add its source to `CMakeLists.txt`, `dotnet-build-test.sh` and `codeql.yml`, and its
    licence file to `MissionControl.Api.csproj` and `firmware-cross-build.sh`.
-4. Run `ci/tests/vuln-scan-test.sh` and `ci/tests/native-build-guards-test.sh`. Review the accepted CVEs again.
+4. For an accepted CVE, add an entry with `vex:`, `purls`, `expired_at` and `statement` to `.trivyignore.yaml`.
+5. Run `ci/tests/vuln-scan-test.sh` and `ci/tests/native-build-guards-test.sh`. Review the accepted CVEs again.
 
 ## 5. Limits
 
@@ -68,6 +72,6 @@ CVE-2026-67217 (MEDIUM) is also in `cJSON_Utils.c`. It does not block and is not
 * The SBOM entry says what the build compiled. It is not read back from the binary.
 * The CVE data is as good as Debian's. A CVE that Debian fixed in revision 1 of the same upstream version would be
   missed, and a library that Debian does not package cannot be checked this way: the gate refuses it.
-* Dependency-Track can match the CPE against the NVD after release. That is not verified yet for cJSON.
+* Dependency-Track matches the CPE against the NVD after release. It reported 4 of the 6 CVEs (2026-12-24).
 * The strict C analysis gate covers our own code only. CodeQL also reads cJSON.
 * The firmware image contains cJSON too, but has no SBOM of its own.
