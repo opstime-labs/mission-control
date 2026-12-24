@@ -13,7 +13,7 @@ Azure DevOps, Jenkins) call the same scripts, so a fix lands once. Run them from
 | `auth/` | OIDC token from the CI tool, exchanged for a short-lived Vault token | `github-oidc-token.sh`, `azure-oidc-token.sh`, `azure-oidc-claims.sh`, `vault-login.sh` |
 | `sign/` | 4.1 Signing with Vault transit keys | `sign-image.sh`, `vault-sign-blob.sh`, `sign-firmware.sh`, `vault-export-pubkey.sh` |
 | `verify/` | 4.2 Verify signatures, SBOMs and provenance; tamper (negative) tests | `verify-before-deploy.sh`, `verify-image.sh`, `verify-sbom.sh`, `verify-blob.sh`, `verify-release.sh`, `verify-release-provenance.sh`, `verify-evidence-bundle.sh`, `verify-firmware.sh`, `verify-firmware-on-pi.sh`, `tamper-test-*.sh` |
-| `release/` | 3. Raw release and 4.2 tag promotion | `publish-raw.sh`, `promote-image.sh`, `publish-firmware.sh` |
+| `release/` | 3. Raw release and 4.2 tag promotion | `publish-raw.sh`, `promote-image.sh`, `publish-firmware.sh`; `cancel-stale-approvals.sh` (GitHub, daily) |
 | `deploy/` | 5. SIL cutover and 6. verify & recover | `deploy-sil.sh`, `verify-and-recover.sh` |
 | `lib/` | Shared helpers, sourced by the scripts above (not run directly) | `tool-images.sh`, `trivy-image-reports.sh`, `nexus-docker-login.sh`, `sil-access.sh`, `jira-comment.sh`, `*.py` |
 
