@@ -269,7 +269,9 @@ builder_image:
   stage: builder_image
   needs: [audit_gate, secret_scan, iac_scan, vuln_scan, lint_scan]
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    # "push" is needed: "changes" is always true in a pipeline started by hand, so the job ran on
+    # every one of them and failed because the tag already exists (GitLab #166, MCO-88).
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
       changes: [infra/builder/**]
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
