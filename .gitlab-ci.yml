@@ -31,6 +31,10 @@ spec:
       type: boolean
       default: true
       description: "Build and push multi-architecture (amd64/arm64) Ubuntu Chiseled OCI image to Nexus registry"
+    ENABLE_FIRMWARE:
+      type: boolean
+      default: false
+      description: "Build and sign the Raspberry Pi firmware image even if no firmware file changed (main only). A push that changes one always does."
     DEPLOY_STRATEGY:
       type: string
       default: "ANSIBLE"
@@ -300,12 +304,31 @@ build_and_test:
 # firmware_build cross-compiles src/native for aarch64 and packs it, unsigned. firmware_sign is a separate
 # job, so the compiler never runs where a Vault ID token exists. firmware_sign and firmware_verify_on_pi are
 # further down and exist only once the public key is pinned in Git. Not hardware secure boot: see docs/firmware-signing.md.
+#
+# They run when a push changes one of the files below, or with ENABLE_FIRMWARE=true (MCO-84). "push" is
+# in the rule because "changes" is always true in pipelines without a push (started by hand, scheduled).
 # ==============================================================================
+.firmware_inputs: &firmware_inputs
+  - src/native/**/*
+  - infra/firmware/**/*
+  - ci/keys/firmware.pub
+  - ci/scripts/auth/vault-login.sh
+  - ci/scripts/build/firmware-image.sh
+  - ci/scripts/in-container/firmware-cross-build.sh
+  - ci/scripts/release/publish-firmware.sh
+  - ci/scripts/sign/sign-firmware.sh
+  - ci/scripts/sign/vault-sign-blob.sh
+  - ci/scripts/verify/tamper-test-firmware.sh
+  - ci/scripts/verify/verify-firmware.sh
+  - ci/scripts/verify/verify-firmware-on-pi.sh
+
 firmware_build:
   stage: build_and_test
   needs: [audit_gate, build_and_test]   # same stage, but after it: its C gates cover this source
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes: *firmware_inputs
+    - if: '$CI_COMMIT_BRANCH == "main" && "$[[ inputs.ENABLE_FIRMWARE ]]" == "true"'
   script:
     - ci/scripts/build/firmware-image.sh
   artifacts:
@@ -421,7 +444,10 @@ firmware_sign:
   stage: release_gate
   needs: [audit_gate, firmware_build]
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes: *firmware_inputs
+      exists: [ci/keys/firmware.pub]
+    - if: '$CI_COMMIT_BRANCH == "main" && "$[[ inputs.ENABLE_FIRMWARE ]]" == "true"'
       exists: [ci/keys/firmware.pub]
   id_tokens:
     VAULT_ID_TOKEN:
@@ -575,7 +601,12 @@ firmware_verify_on_pi:
   stage: verify
   needs: [audit_gate, firmware_sign]
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes: *firmware_inputs
+      exists: [ci/keys/firmware.pub]
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH == "main" && "$[[ inputs.ENABLE_FIRMWARE ]]" == "true"'
       exists: [ci/keys/firmware.pub]
       when: manual
       allow_failure: true

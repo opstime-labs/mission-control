@@ -26,6 +26,8 @@ The signature sits at a fixed position, so the Pi checks it before it parses or 
 | `firmware_sign` | Vault signs the header (key `firmware`), then five changed copies must be refused, then upload to Nexus |
 | `firmware_verify_on_pi` | Started by hand. The Pi checks the real image and must refuse a changed copy |
 
+**When they run (MCO-84).** On `main`, when a push changes a firmware input: the C code, `infra/firmware/`, the public key or a firmware script (the list is `.firmware_inputs` in [`.gitlab-ci.yml`](../.gitlab-ci.yml)). Other pushes skip all three jobs, because the deployed container doesn't use this image. To run them anyway, start a pipeline on `main` with the input `ENABLE_FIRMWARE=true`. Do that after a firmware change whose pipeline was cancelled or failed before `firmware_sign`, because the next push doesn't build it again. Do it also after changing the firmware jobs in `.gitlab-ci.yml`, which isn't on the list.
+
 The last two jobs appear only when `ci/keys/firmware.pub` exists. The signing key is separate from `release-blob` and `cosign`, so a token for those can't sign something the Pi accepts as firmware.
 
 ## 3. What the Pi checks, in order
