@@ -2,7 +2,11 @@
 
 A second Grafana page, next to the [security metrics](security-metrics.md): which pods run, how often they restarted and why, and how close each container is to its CPU and memory limit.
 
-**Status:** tested on a throwaway K3s node (v1.36.4+k3s1, amd64). Not yet run on the homelab.
+**Status:** in use on the homelab since 2026-12-24, with `homelab-node1` (amd64) and a Raspberry Pi 400 (arm64). `setup-monitoring.sh check` passed there. A crashing pod, an OOM kill and a missing kube-state-metrics were tested only on a throwaway K3s node.
+
+<a href="assets/container-health-dashboard.png"><img src="assets/container-health-dashboard.png" width="640" alt="Grafana page with 12 running pods on two ready nodes, no restarts, 9 containers without a memory limit, a table of containers, and charts of memory, CPU and throttling"></a>
+
+Homelab, 2026-12-24, first version of the page. kube-state-metrics had just started, so the charts that need limits begin at the right edge.
 
 ```mermaid
 flowchart LR
@@ -27,7 +31,8 @@ flowchart LR
 | :--- | :--- |
 | Pods not ready | Fail their readiness check, or their node is lost |
 | Killed for memory | The last stop was an OOM kill: the limit is too low, or the program leaks |
-| No memory limit | One such container can use up its node |
+| No memory limit | One such container can use up its node. On the homelab: Prometheus, ingress-nginx and parts of K3s itself, not the gateway |
+| Restarts, last stop | The table counts since the pod was created, the number at the top only in the selected time. "Unknown" usually means that the whole node restarted |
 | Memory, share of the limit | At 100% the container is killed |
 | CPU, share of the limit; throttling | At 100% the container is slowed down, not killed |
 
@@ -62,6 +67,7 @@ If `check` cannot connect at all, a firewall on the host may stop containers fro
 ## Limits
 
 * Pods in K3s only. Containers that Docker runs directly (DefectDojo, Nexus, the Ansible slots on the Pi) would need a separate cAdvisor.
+* The history is lost when the Prometheus pod is replaced: on the homelab it has no persistent volume.
 * No alerts. Prometheus collects once a minute, so a short peak can be missed.
 * Prometheus runs in the cluster it watches: when the control plane is down, this page is too.
 

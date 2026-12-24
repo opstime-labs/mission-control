@@ -469,12 +469,12 @@
       "id": 9,
       "type": "table",
       "title": "Containers",
-      "description": "Status, restarts and use of every container, against its own limit (- means no limit, or not running). Status is the reason Kubernetes gives when a container waits or has stopped, such as CrashLoopBackOff. Last stop is why it stopped the last time.",
+      "description": "Status, restarts and use of every container, against its own limit (- means no limit, or not running). Status is the reason Kubernetes gives when a container waits or has stopped, such as CrashLoopBackOff. Restarts counts since the pod was created. Last stop is why the container stopped the last time; Unknown usually means that the whole node restarted.",
       "gridPos": {
         "x": 0,
         "y": 7,
         "w": 24,
-        "h": 13
+        "h": 18
       },
       "datasource": {
         "type": "prometheus",
@@ -625,7 +625,7 @@
               "node": "Node",
               "status": "Status",
               "Value #C": "Ready",
-              "Value #D": "Restarts, total",
+              "Value #D": "Restarts",
               "reason": "Last stop",
               "Value #F": "CPU cores",
               "Value #G": "CPU of limit",
@@ -639,7 +639,7 @@
         "defaults": {
           "custom": {
             "align": "left",
-            "filterable": true
+            "filterable": false
           },
           "noValue": "-"
         },
@@ -652,7 +652,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 130
+                "value": 110
               }
             ]
           },
@@ -671,12 +671,24 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Container"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Node"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 130
+                "value": 120
               }
             ]
           },
@@ -688,7 +700,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 110
+                "value": 95
               }
             ]
           },
@@ -726,7 +738,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 80
+                "value": 70
               }
             ]
           },
@@ -738,7 +750,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 150
+                "value": 140
               },
               {
                 "id": "custom.cellOptions",
@@ -779,7 +791,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Restarts, total"
+              "options": "Restarts"
             },
             "properties": [
               {
@@ -788,7 +800,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 130
+                "value": 95
               }
             ]
           },
@@ -805,6 +817,10 @@
               {
                 "id": "decimals",
                 "value": 3
+              },
+              {
+                "id": "custom.width",
+                "value": 90
               }
             ]
           },
@@ -873,6 +889,10 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 100
               }
             ]
           },
@@ -889,6 +909,10 @@
               {
                 "id": "decimals",
                 "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 85
               }
             ]
           },
@@ -967,7 +991,7 @@
         "cellHeight": "sm",
         "sortBy": [
           {
-            "displayName": "Restarts, total",
+            "displayName": "Restarts",
             "desc": true
           }
         ],
@@ -983,7 +1007,7 @@
       "description": "Use is everything on the node, not only pods. A lost node keeps its last known pod count and shows no use.",
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 25,
         "w": 24,
         "h": 6
       },
@@ -1088,7 +1112,7 @@
         "defaults": {
           "custom": {
             "align": "left",
-            "filterable": true
+            "filterable": false
           },
           "noValue": "-"
         },
@@ -1285,7 +1309,7 @@
       "title": "Over time",
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 31,
         "w": 24,
         "h": 1
       },
@@ -1299,7 +1323,7 @@
       "description": "Working set, which is what Kubernetes compares with the limit. At 100% the container is killed. Containers without a limit are not in this chart.",
       "gridPos": {
         "x": 0,
-        "y": 27,
+        "y": 32,
         "w": 12,
         "h": 9
       },
@@ -1375,7 +1399,7 @@
       "description": "At 100% the container is slowed down, not killed. Containers without a limit are not in this chart.",
       "gridPos": {
         "x": 12,
-        "y": 27,
+        "y": 32,
         "w": 12,
         "h": 9
       },
@@ -1448,10 +1472,10 @@
       "id": 14,
       "type": "timeseries",
       "title": "Restarts per hour",
-      "description": "New restarts in the hour before each point.",
+      "description": "New restarts in the hour before each point: all containers together, and each one that restarted.",
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 41,
         "w": 12,
         "h": 9
       },
@@ -1467,10 +1491,10 @@
             "uid": "k3s-prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (namespace,pod,container) (round(increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\"}[1h]))) > 0",
+          "expr": "sum by (namespace,pod,container) (round(increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\"}[1h]))) > 0 or label_replace(sum(round(increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\"}[1h]))), \"pod\", \"all containers\", \"\", \"\")",
           "range": true,
           "instant": false,
-          "legendFormat": "{{pod}} / {{container}}"
+          "legendFormat": "{{pod}} {{container}}"
         }
       ],
       "fieldConfig": {
@@ -1512,7 +1536,7 @@
       "description": "Share of the 100 ms scheduling periods in which the container used up its CPU limit and had to wait.",
       "gridPos": {
         "x": 12,
-        "y": 36,
+        "y": 41,
         "w": 12,
         "h": 9
       },
