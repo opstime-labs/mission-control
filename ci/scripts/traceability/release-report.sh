@@ -24,7 +24,7 @@
 #   TRIVY_SCAN          true|false  (false -> scan reported as OFF even if the image job passed)
 #   IMAGE_REF           registry/repo@sha256:... (signed, deployed digest), optional
 #   RAW_ARTIFACT_URL    Nexus URL of the raw tarball, optional
-#   DEPLOY_SIL_AGENT_NAME DEPLOY_HOST_IP                            optional
+#   DEPLOY_SIL_AGENT_NAME DEPLOY_HOST_IP DEPLOY_STRATEGY K3S_API_URL   optional
 #   GIT_COMMIT_FULL     40-char commit SHA for evidence.json (default: git rev-parse HEAD)
 #   JIRA_API_URL JIRA_ISSUE JIRA_USER JIRA_TOKEN                    comment skipped if missing
 #   REPORT_DIR          default release-report (repo root); upload it as a CI artifact
@@ -75,6 +75,9 @@ fi
 TRIVY="$(printf %s "${TRIVY_SCAN:-true}" | tr '[:upper:]' '[:lower:]')"
 if [ "$TRIVY" != "true" ]; then T="OFF (TRIVY_SCAN=false)"; else T="$I"; fi
 
+TARGET="${DEPLOY_SIL_AGENT_NAME:-SIL node} (${DEPLOY_HOST_IP:-?})"
+[ "${DEPLOY_STRATEGY:-}" = K3S ] && TARGET="K3s nodes (${K3S_API_URL:-?})"
+
 RUN="${CI_TOOL:-ci} run #${RUN_ID:-?}"
 [ -n "${RUN_URL:-}" ] && RUN="[${RUN}|${RUN_URL}]"
 LINES="* Build, unit tests, SonarQube SAST: ${B}
@@ -98,7 +101,7 @@ if [ "$KIND" = "rrr" ]; then
   TEXT="${HEAD}
 ${RUN} on ${BRANCH:-?} @ ${SHORT_SHA:-?}, release ${TARGET_RELEASE_TAG:-?}
 ${LINES}
-* Target: ${DEPLOY_SIL_AGENT_NAME:-SIL node} (${DEPLOY_HOST_IP:-?})"
+* Target: ${TARGET}"
 else
   OUTCOME="FAILED"
   [ "$D" = "PASSED" ] && [ "$H" = "PASSED" ] && OUTCOME="DEPLOYED AND VERIFIED"
@@ -108,7 +111,7 @@ else
   TEXT="CONFIGURATION AUDIT: ${OUTCOME}
 ${RUN} on ${BRANCH:-?} @ ${SHORT_SHA:-?}, release ${TARGET_RELEASE_TAG:-?}
 ${LINES}
-* Deployed to ${DEPLOY_SIL_AGENT_NAME:-SIL node} (${DEPLOY_HOST_IP:-?}): ${D}
+* Deployed to ${TARGET}: ${D}
 * Health probe + ZAP API scan: ${H}
 * Image: ${IMAGE_REF:-none}
 * Raw release: ${RAW_ARTIFACT_URL:-none}"

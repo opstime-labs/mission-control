@@ -3,9 +3,13 @@
 # recovery ladder:
 #   phase 1  ansible/rollback.yml, probe again; on success comment on Jira  -> exit 2 (degraded)
 #   phase 2  rollback failed: ansible/fail_safe.yml locks the node in 503    -> exit 1
+# With DEPLOY_STRATEGY=K3S (MCO-87) every labelled node is probed, ZAP scans the first one, phase 1 is a
+# rollout to the previous revision, and phase 2 only collects diagnostics (there is no 503 lock).
 # Exit codes: 0 healthy, 2 recovered by rollback (adapters show a warning / UNSTABLE), 1 double fault.
 #
-# Env: DEPLOY_HOST_IP, TARGET_RELEASE_TAG, HEALTH_URL (or INGRESS_PORT + HEALTH_CHECK_ENDPOINT),
+# Env: DEPLOY_STRATEGY (default ANSIBLE; K3S needs lib/k3s-access.sh env instead of DEPLOY_HOST_IP and
+#      sil-access.sh, and ignores HEALTH_URL and INGRESS_PORT),
+#      DEPLOY_HOST_IP, TARGET_RELEASE_TAG, HEALTH_URL (or INGRESS_PORT + HEALTH_CHECK_ENDPOINT),
 #      JIRA_* for lib/jira-comment.sh, plus lib/sil-access.sh env (only used if recovery is needed).
 #      DAST_REPORT_DIR (default dast-reports), ZAP_IMAGE (default: pinned in ci/tool-images.conf).
 #      ZAP_POLICY  informational (default): alerts are reported, never block (-I; no rules
@@ -13,10 +17,25 @@
 # Exit 3 = DAST failed; the deploy itself is healthy. Under either policy this includes a scan that
 #          did not run or got no 2xx answer from any endpoint in ci/zap/openapi.json (MCO-71).
 set -euo pipefail
-: "${DEPLOY_HOST_IP:?}"
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
-INGRESS="http://${DEPLOY_HOST_IP}:${INGRESS_PORT:-8085}"
-HEALTH_URL="${HEALTH_URL:-${INGRESS}${HEALTH_CHECK_ENDPOINT:-/health}}"
+if [ "${DEPLOY_STRATEGY:-ANSIBLE}" = K3S ]; then
+  # shellcheck source=../lib/k3s-access.sh
+  . "$SCRIPTS/lib/k3s-access.sh"
+  NODE_URLS="$(k3s_node_urls)"
+  INGRESS="${NODE_URLS%%$'\n'*}"
+  mapfile -t HEALTH_URLS <<< "$NODE_URLS"
+  HEALTH_URLS=("${HEALTH_URLS[@]/%/${HEALTH_CHECK_ENDPOINT:-/health}}")   # append the path to each
+else
+  : "${DEPLOY_HOST_IP:?}"
+  INGRESS="http://${DEPLOY_HOST_IP}:${INGRESS_PORT:-8085}"
+  HEALTH_URLS=("${HEALTH_URL:-${INGRESS}${HEALTH_CHECK_ENDPOINT:-/health}}")
+fi
+probe() {   # probe <retries>   (every URL must answer)
+  local url
+  for url in "${HEALTH_URLS[@]}"; do
+    curl --fail --retry "$1" --retry-delay 2 --max-time 5 "$url" || return 1
+  done
+}
 HOST_WORKSPACE="${HOST_WORKSPACE:-$PWD}"
 DAST_REPORT_DIR="${DAST_REPORT_DIR:-dast-reports}"
 # shellcheck source=../lib/tool-images.sh
@@ -30,8 +49,8 @@ if [ "$(stat -c %u "$DAST_REPORT_DIR")" != 1000 ]; then
   else echo "WARNING: no setfacl and report dir not owned by uid 1000; ZAP may fail to write reports" >&2; fi
 fi
 
-echo "=== [STAGE 6] POLLING INGRESS ENDPOINT: ${HEALTH_URL} ==="
-if curl --fail --retry 5 --retry-delay 2 --max-time 5 "$HEALTH_URL"; then
+echo "=== [STAGE 6] POLLING INGRESS ENDPOINT: ${HEALTH_URLS[*]} ==="
+if probe 5; then
   echo; echo "SUCCESS: target ingress healthy on primary slot."
   echo "--> [DAST] OWASP ZAP API scan against ${INGRESS} (policy: ${ZAP_POLICY})..."
   # Report names stay zap-baseline-*: DefectDojo and the evidence bundle read them.
@@ -61,12 +80,24 @@ if curl --fail --retry 5 --retry-delay 2 --max-time 5 "$HEALTH_URL"; then
 fi
 
 echo "WARNING: primary verification failed. Phase 1: automated rollback..." >&2
-# shellcheck source=../lib/sil-access.sh
-. "$SCRIPTS/lib/sil-access.sh"
 # shellcheck source=../lib/jira-comment.sh
 . "$SCRIPTS/lib/jira-comment.sh"
 
-if sil_ansible rollback.yml && curl --fail --retry 3 --retry-delay 2 --max-time 5 "$HEALTH_URL"; then
+if [ "${DEPLOY_STRATEGY:-ANSIBLE}" = K3S ]; then
+  k3s_diagnostics
+  if k3s_rollback && probe 3; then
+    echo; echo "RECOVERY CONFIRMED: K3s is back on the previous release." >&2
+    jira_comment "DEGRADED DEPLOYMENT ALERT: release candidate [${TARGET_RELEASE_TAG:-unknown}] failed the post-deployment probe on K3s. Automated rollback succeeded. The K3s nodes run the previous release."
+    exit 2
+  fi
+  echo "CRITICAL DOUBLE FAULT: rollback on K3s failed; manual action required." >&2
+  exit 1
+fi
+
+# shellcheck source=../lib/sil-access.sh
+. "$SCRIPTS/lib/sil-access.sh"
+
+if sil_ansible rollback.yml && probe 3; then
   echo; echo "RECOVERY CONFIRMED: rollback succeeded; node in DEGRADED single-slot mode." >&2
   jira_comment "DEGRADED DEPLOYMENT ALERT: release candidate [${TARGET_RELEASE_TAG:-unknown}] failed the post-deployment probe. Automated rollback succeeded. SIL node is running in DEGRADED SINGLE-SLOT MODE on the previous baseline."
   exit 2

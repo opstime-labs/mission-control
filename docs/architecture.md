@@ -59,7 +59,7 @@ The app is small on purpose. The pipeline around it is the project.
 | `ci/keys/`, `ci/tool-images.conf` | Pinned public keys and SSH host key; tool images pinned by digest |
 | `src/`, `tests/` | Service, C library, unit tests, planted-bug benchmark |
 | `ansible/` | Pi provisioning, blue/green deploy, rollback, fail-safe |
-| `infra/` | Homelab platform: runners, builder image, Vault, SonarQube, Dependency-Track, DefectDojo, metrics dashboard |
+| `infra/` | [K3s deploy target](k3s-deployment.md) and homelab platform: runners, builder image, Vault, SonarQube, Dependency-Track, DefectDojo, metrics dashboard |
 
 ## Platform services
 

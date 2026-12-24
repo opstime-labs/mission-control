@@ -41,8 +41,9 @@ spec:
       options:
         - "ANSIBLE"
         - "STANDALONE_SSH"
+        - "K3S"
         - "SKIP"
-      description: "Orchestration mechanism for targeting the physical SIL hardware node"
+      description: "How to deploy: ANSIBLE or STANDALONE_SSH to the SIL node, K3S to the labelled cluster nodes (docs/k3s-deployment.md)"
     DEPLOY_TARGET_HOST:
       type: string
       default: "sil-target.homelab.local"
@@ -105,6 +106,8 @@ variables:
   # SIL Deployment Target Details
   DEPLOY_SIL_AGENT_NAME: "sil-agent-01"
   DEPLOY_HOST_USER: "deployer"
+  DEPLOY_STRATEGY: "$[[ inputs.DEPLOY_STRATEGY ]]"   # read by verify-and-recover.sh and release-report.sh
+  K3S_API_URL: "https://10.0.0.182:6443"             # MCO-87; token = masked, protected K3S_DEPLOY_TOKEN
 
 # GitLab's managed Secret Detection and SAST templates (both advisory; see secret_detection and
 # semgrep-sast below).
@@ -562,6 +565,29 @@ deploy_ssh_fallback:
     reports:
       dotenv: result-deploy.env
 
+# K3s nodes instead of the SIL node's Docker (MCO-87). Rolls back by itself if a pod does not become ready.
+deploy_k3s:
+  stage: deploy
+  needs:
+    - job: audit_gate
+    - job: publish_artifacts
+      optional: true
+    - job: build_and_push_image
+      optional: true
+    - job: rrr_gate
+    - job: verify_release
+  rules:
+    - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" == "K3S"'
+  script:
+    - RELEASE_BLOB_PUBLIC_KEY="${RELEASE_BLOB_PUBLIC_KEY_PATH}" ci/scripts/verify/verify-before-deploy.sh   # re-check after the approval wait (time of check vs time of use)
+    - ci/scripts/deploy/deploy-k3s.sh   # all logic shared by every CI tool
+  after_script:
+    - echo "RESULT_DEPLOY=${CI_JOB_STATUS}" >> result-deploy.env
+  artifacts:
+    when: always
+    reports:
+      dotenv: result-deploy.env
+
 # ==============================================================================
 # 7. VERIFY & RECOVER: INGRESS PROBE, ZAP, TWO-PHASE RECOVERY LADDER
 # ==============================================================================
@@ -572,6 +598,8 @@ verify_and_recover:
     - job: deploy_sil
       optional: true
     - job: deploy_ssh_fallback
+      optional: true
+    - job: deploy_k3s
       optional: true
   rules:
     - if: '($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master") && "$[[ inputs.DEPLOY_STRATEGY ]]" != "SKIP" && "$[[ inputs.ENABLE_INGRESS_HEALTH_CHECK ]]" == "true"'
@@ -644,6 +672,8 @@ audit_summary:
     - job: deploy_sil
       optional: true
     - job: deploy_ssh_fallback
+      optional: true
+    - job: deploy_k3s
       optional: true
     - job: verify_and_recover
       optional: true

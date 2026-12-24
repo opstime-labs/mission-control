@@ -1,0 +1,149 @@
+# Cluster side of the K3s deploy target (MCO-87). Applied by an admin with infra/k3s/setup-cluster.sh,
+# never by CI: the CI account cannot change any object in this file.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mission-control
+  labels:
+    # Pod Security Admission: the API server refuses pods that run as root, use host paths, keep
+    # capabilities, and so on. "restricted" is the strictest of the built-in levels.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# The identity CI deploys with. No pod uses it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ci-deployer
+  namespace: mission-control
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ci-deployer
+  namespace: mission-control
+rules:
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    verbs: [get, list, watch, create, patch]   # no delete; create cannot be limited to one name
+  - apiGroups: [apps]
+    resources: [controllerrevisions]           # rollback reads the revision history
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]        # diagnostics when a rollout fails
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ci-deployer
+  namespace: mission-control
+subjects:
+  - kind: ServiceAccount
+    name: ci-deployer
+    namespace: mission-control
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ci-deployer
+---
+# Nodes are not namespaced, so reading them needs a ClusterRole: pre-flight check and node addresses.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mission-control-node-reader
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mission-control-node-reader
+subjects:
+  - kind: ServiceAccount
+    name: ci-deployer
+    namespace: mission-control
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: mission-control-node-reader
+---
+# Pods may receive traffic on 8080 and start no connections of their own (no DNS either: the service
+# calls nothing). K3s enforces this with its built-in network policy controller.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sensor-gateway
+  namespace: mission-control
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sensor-gateway
+  namespace: mission-control
+spec:
+  type: NodePort
+  # Local: a node answers only for its own pod, so CI can probe each Raspberry Pi separately.
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: sensor-gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      nodePort: 30085   # not 8085: the Ansible blue/green ingress owns that port on the Pi 400
+---
+# Only our image, only by digest. This also binds whoever holds the CI token: a tag, or an image from
+# another registry or repository, is refused by the API server. It does not check the cosign signature;
+# CI does that right before the deploy (ci/scripts/verify/verify-before-deploy.sh).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: mission-control-image-by-digest
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [daemonsets]
+  variables:
+    - name: pod
+      expression: "object.kind == 'Pod' ? object.spec : object.spec.template.spec"
+    - name: images
+      expression: >-
+        variables.pod.containers.map(c, c.image)
+        + variables.pod.?initContainers.orValue([]).map(c, c.image)
+        + variables.pod.?ephemeralContainers.orValue([]).map(c, c.image)
+  validations:
+    - expression: >-
+        variables.images.all(i,
+        i.matches('^nexus[.]homelab[.]local:8082/mission-control/sensor-gateway@sha256:[a-f0-9]{64}$'))
+      message: "Only nexus.homelab.local:8082/mission-control/sensor-gateway, pinned by digest, may run here."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: mission-control-image-by-digest
+spec:
+  policyName: mission-control-image-by-digest
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: mission-control

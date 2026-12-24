@@ -281,9 +281,9 @@ sudo /opt/mission-control/bin/teardown-sil.sh
 ```
 | Step | Action | Technical Detail |
 | :---: | :--- | :--- |
-| **1** | Halt Host Services | Stops and disables `sil-watchdog.service`, conflicting web servers (`apache2`, `nginx`, `lighttpd`), and orchestration daemons (`k3s`, `k3s-agent`). |
+| **1** | Halt Host Services | Stops and disables `sil-watchdog.service`, conflicting web servers (`apache2`, `nginx`, `lighttpd`), and, with `--remove-k3s`, the orchestration daemons (`k3s`, `k3s-agent`). |
 | **2** | Purge Workload Containers | Force-removes application containers (`mc-proxy`, `mc-blue`, `mc-green`, `mc-test`) and prunes dangling Docker networks and volumes. |
-| **3** | Dismantle Virtual Network Bridges | Deletes stale CNI and SDN virtual interfaces (`cni0`, `flannel.1`, `tunl0`, `kube-ipvs0`) and clears IPAM state in `/var/lib/cni/` and `/etc/cni/net.d/`. |
+| **3** | Dismantle Virtual Network Bridges | Skipped on a node that runs `k3s-agent`, unless `--remove-k3s` is given. Deletes stale CNI and SDN virtual interfaces (`cni0`, `flannel.1`, `tunl0`, `kube-ipvs0`) and clears IPAM state in `/var/lib/cni/` and `/etc/cni/net.d/`. |
 | **4** | Flush Kernel Packet Filters | Resets default `iptables` policies (`INPUT`, `FORWARD`, `OUTPUT` to `ACCEPT`), flushes all rule tables (`nat`, `mangle`, `raw`), and restarts `docker.service` to regenerate pristine bridge routing. |
 | **5** | Reset Operational Directory | Archives existing triage logs to `/tmp/`, recreates `/opt/mission-control/` subdirectories (`nginx/conf.d`, `bin`, `triage`), and initializes `/opt/mission-control/active_slot` to `blue`. |
 | **6** | Audit Listening Ports | Verifies that unprivileged ingress port `8085` is released and available on the host network stack. |

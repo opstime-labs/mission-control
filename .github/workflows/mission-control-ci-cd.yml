@@ -42,6 +42,7 @@ on:
         options:
           - ANSIBLE
           - STANDALONE_SSH
+          - K3S
           - SKIP
         default: ANSIBLE
       DEPLOY_TARGET_HOST:
@@ -86,6 +87,8 @@ env:
   RELEASE_BLOB_PUBLIC_KEY: 'ci/keys/release-blob.pub'
   DEPLOY_SIL_AGENT_NAME: 'sil-agent-01'
   DEPLOY_HOST_USER: 'deployer'
+  DEPLOY_STRATEGY: ${{ inputs.DEPLOY_STRATEGY || 'ANSIBLE' }}   # read by verify-and-recover.sh and release-report.sh
+  K3S_API_URL: 'https://10.0.0.182:6443'   # MCO-87; token = secret K3S_DEPLOY_TOKEN
   DEPLOY_HOST_IP: ${{ inputs.DEPLOY_TARGET_HOST || 'sil-target.homelab.local' }}
   INGRESS_PORT: ${{ inputs.INGRESS_PORT || '8085' }}
   HEALTH_CHECK_ENDPOINT: ${{ inputs.HEALTH_CHECK_ENDPOINT || '/health' }}
@@ -555,6 +558,15 @@ jobs:
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
         run: ci/scripts/deploy/deploy-sil.sh ssh   # all logic shared by every CI tool
 
+      # K3s nodes instead of the SIL node's Docker (MCO-87). Rolls back by itself if a pod does not become ready.
+      - name: Rolling Deploy to K3s
+        if: ${{ github.event.inputs.DEPLOY_STRATEGY == 'K3S' }}
+        env:
+          K3S_DEPLOY_TOKEN: ${{ secrets.K3S_DEPLOY_TOKEN }}
+          TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
+          IMAGE_DIGEST: ${{ needs.container-security-and-publish.outputs.image_digest }}   # deploy the verified digest
+        run: ci/scripts/deploy/deploy-k3s.sh   # all logic shared by every CI tool
+
   # =========================================================================
   # STAGE 7: INGRESS VERIFICATION & AUTOMATED TWO-PHASE RECOVERY LADDER
   # =========================================================================
@@ -577,6 +589,7 @@ jobs:
         env:
           SIL_NODE_SSH_KEY: ${{ secrets.SIL_NODE_SSH_KEY }}
           ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+          K3S_DEPLOY_TOKEN: ${{ secrets.K3S_DEPLOY_TOKEN }}   # used only with DEPLOY_STRATEGY=K3S
           JIRA_USER: ${{ secrets.JIRA_USER }}
           JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
           JIRA_ISSUE: ${{ needs.audit-gate.outputs.jira_id }}
@@ -584,7 +597,7 @@ jobs:
         run: |
           rc=0; ci/scripts/deploy/verify-and-recover.sh || rc=$?   # all logic shared by every CI tool
           case "$rc" in 0) echo "health=success" ;; 2) echo "health=degraded" ;; *) echo "health=failed" ;; esac >> "$GITHUB_OUTPUT"
-          if [ "$rc" -eq 2 ]; then echo "::warning::Rolled back: SIL node is running DEGRADED on the previous baseline."; exit 0; fi
+          if [ "$rc" -eq 2 ]; then echo "::warning::Rolled back: the target is running DEGRADED on the previous baseline."; exit 0; fi
           exit "$rc"
 
       - name: Publish ZAP DAST Report

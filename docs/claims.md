@@ -48,6 +48,7 @@ These exist in the repository, but there is no linked run to show for them yet. 
 | Claim | What exists |
 | :--- | :--- |
 | Automatic rollback and 503 fail-safe | [`verify-and-recover.sh`](../ci/scripts/deploy/verify-and-recover.sh), [`rollback.yml`](../ansible/rollback.yml), [`fail_safe.yml`](../ansible/fail_safe.yml). To do: record a failed deploy recovering |
+| The verified digest can be deployed to K3s, with rollback, a least-privilege CI account and an image policy | [`k3s-deployment.md`](k3s-deployment.md); [`k3s-deploy-test.sh`](../ci/tests/k3s-deploy-test.sh) passes on a throwaway cluster (amd64). Not yet run on the Raspberry Pi nodes |
 | Watchdog recovery without CI | [`sil-watchdog.sh`](../ansible/roles/sil_node_baseline/files/sil-watchdog.sh) |
 | Azure signs and verifies | Checked by the maintainer; no link recorded |
 | Jenkins runs the shared scripts | [`Jenkinsfile`](../Jenkinsfile); no green run recorded, and its DefectDojo push is unconfirmed |
