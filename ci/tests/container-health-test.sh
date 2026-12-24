@@ -231,7 +231,8 @@ python3 -I "$WORK/panels.py" "$URL" "$PWD/infra/metrics/grafana/dashboards/conta
 
 echo "=== What must fail"
 admin -n monitoring scale deployment kube-state-metrics --replicas=0 >/dev/null
-for _ in {1..40}; do setup check >"$WORK/out" 2>&1 || break; sleep 2; done
+# The metrics can run out between two queries of one check, so wait for this line, not for any failure.
+for _ in {1..40}; do setup check >"$WORK/out" 2>&1 || true; grep -q 'FAIL  containers with a restart count' "$WORK/out" && break; sleep 2; done
 grep -q 'FAIL  containers with a restart count' "$WORK/out" || { cat "$WORK/out"; fail "check passed without kube-state-metrics"; }
 pass "check names kube-state-metrics when it is gone"
 admin -n monitoring scale deployment kube-state-metrics --replicas=1 >/dev/null
