@@ -36,7 +36,7 @@ RUN apt-get update -qq \
     && rm -rf /var/lib/apt/lists/*
 
 # Install dotnet-sonarscanner into the global system binary path
-RUN dotnet tool install --tool-path /usr/local/bin dotnet-sonarscanner --version 9.0.1
+RUN dotnet tool install --tool-path /usr/local/bin dotnet-sonarscanner --version 12.2.0
 
 # Ensure both the shim and the .store directory are readable and executable by non-root users
 RUN chmod -R a+rx /usr/local/bin/dotnet-sonarscanner /usr/local/bin/.store
