@@ -9,7 +9,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | `release-blob.pub` | Raw release tarball `.sig` | Vault transit key `release-blob`, non-exportable (Level 3). Fingerprint `79e3f770e9e3db2e` |
 | `firmware.pub` | Firmware image header, in CI and on the Pi ([firmware-signing.md](../../docs/firmware-signing.md)) | Vault transit key `firmware` (MCO-80), non-exportable. Fingerprint `31ed799759508140` |
 | `homelab-ca.crt` | TLS certificate of `vault.homelab.local` (CA SHA-256 `5A:04:6E:AE:51:89:78:2C...`) | CA private key kept offline (`infra/vault/README.md`) |
-| `k3s-server-ca.crt` | TLS certificate of the K3s API server (MCO-87). Not in the repo yet: created in the setup steps of [k3s-deployment.md](../../docs/k3s-deployment.md) | CA private key on the K3s control-plane node |
+| `k3s-server-ca.crt` | TLS certificate of the K3s API server (MCO-87). CA SHA-256 `00:39:B7:B7:2D:BB:DD:A0...`, see [k3s-deployment.md](../../docs/k3s-deployment.md) | CA private key on the K3s control-plane node |
 | `release-blob-l2-retired.pub` | Tarballs signed before Level 3 only. Not used by the pipeline | Retired: CI variable deleted, private key destroyed |
 | `sil_known_hosts` | SSH host key of the SIL node, for deploy, rollback and fail-safe (`ci/scripts/lib/sil-access.sh`, ssh and Ansible) | `/etc/ssh/ssh_host_ed25519_key` on the Pi, never leaves it |
 
