@@ -110,9 +110,7 @@ app.MapGet("/api/sensors/health", () =>
 
     if (rc != 0)
     {
-        return Results.Problem(
-            detail: "Native sensor HAL returned non-zero status.",
-            statusCode: StatusCodes.Status503ServiceUnavailable);
+        return SensorResponses.Unavailable();
     }
 
     return Results.Ok(new
@@ -127,19 +125,8 @@ app.MapGet("/api/sensors/health", () =>
 });
 
 // The same reading, serialized to JSON by the native library itself (cJSON, MCO-81).
-app.MapGet("/api/sensors/telemetry", () =>
-{
-    uint seq = Interlocked.Increment(ref sequenceCounter);
-    if (NativeSensorHal.read_sensor_frame("/dev/i2c-1", seq, out SensorFrame frame) != 0
-        || NativeSensorHal.ToJson(in frame) is not { } json)
-    {
-        return Results.Problem(
-            detail: "Native sensor HAL returned non-zero status.",
-            statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-
-    return Results.Bytes(json, "application/json");
-});
+app.MapGet("/api/sensors/telemetry", () => SensorResponses.Telemetry(
+    NativeSensorHal.ReadJson("/dev/i2c-1", Interlocked.Increment(ref sequenceCounter))));
 
 app.UseAuthorization();
 app.MapControllers();
@@ -155,6 +142,16 @@ namespace MissionControl.Api
     internal static class MissionTelemetryData
     {
         public static readonly string[] Summaries = ["Nominal", "Elevated", "Degraded", "Critical", "Active"];
+    }
+
+    internal static class SensorResponses
+    {
+        public static IResult Unavailable() => Results.Problem(
+            detail: "Native sensor HAL returned non-zero status.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+
+        public static IResult Telemetry(byte[]? json) =>
+            json is null ? Unavailable() : Results.Bytes(json, "application/json");
     }
 
     // Sealed record avoids virtual dispatch overhead (Resolves CA1852)

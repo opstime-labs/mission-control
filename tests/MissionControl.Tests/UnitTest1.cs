@@ -2,6 +2,8 @@ namespace MissionControl.Tests;
 
 using System.Net;
 using System.Text.Json;
+using MissionControl.Api;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
@@ -102,6 +104,17 @@ public class MissionControlApiTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal(42.5, root.GetProperty("temperatureC").GetDouble(), precision: 3);
         Assert.Equal(3.3, root.GetProperty("busVoltageV").GetDouble(), precision: 3);
         Assert.False(root.GetProperty("hardwarePresent").GetBoolean());
+    }
+
+    [Fact]
+    public void TelemetryIsUnavailableWhenTheNativeLibraryRefuses()
+    {
+        // Too small for the JSON: the C library must refuse, not write a cut-off text.
+        byte[]? json = NativeSensorHal.ReadJson("/dev/i2c-1", 1, bufferSize: 8);
+
+        Assert.Null(json);
+        var problem = Assert.IsType<ProblemHttpResult>(SensorResponses.Telemetry(json));
+        Assert.Equal(503, problem.StatusCode);
     }
 
     [Theory]
