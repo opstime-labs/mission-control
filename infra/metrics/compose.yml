@@ -21,12 +21,17 @@ services:
       GF_PLUGINS_PREINSTALL_DISABLED: "true"   # no plugin downloads: the PostgreSQL one is in the image
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/security-metrics.json
       METRICS_READER_PASSWORD: ${METRICS_READER_PASSWORD:?run setup-db.sh first}   # used by the data source file
+      K3S_API_HOST: ${K3S_API_HOST:-k3s.homelab.local}   # container health (MCO-89): the K3s API server
+      K3S_METRICS_TOKEN: ${K3S_METRICS_TOKEN:-}          # infra/k3s/setup-monitoring.sh token; empty = that page has no data
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - ${K3S_CA_FILE:-../../ci/keys/k3s-server-ca.crt}:/etc/grafana/k3s-server-ca.crt:ro   # public certificate
       - grafana-data:/var/lib/grafana   # users and preferences only: the dashboard itself is in git
     ports:
       - "8093:3000"   # plain HTTP inside the homelab, like DefectDojo and Nexus
+    extra_hosts:
+      - "k3s.homelab.local:host-gateway"   # the K3s control plane is this same host
     networks: [defectdojo]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

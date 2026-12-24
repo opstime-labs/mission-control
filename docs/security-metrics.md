@@ -11,6 +11,8 @@ flowchart LR
     C --> M[("schema metrics<br/>same PostgreSQL")] --> G
 ```
 
+The same Grafana also has a page for [container health](container-health.md).
+
 Everything is in [`infra/metrics/`](../infra/metrics/): the compose file, the collector, the database setup, and the data source and dashboard as files, so Grafana can be rebuilt without clicking. Nothing in the pipelines changes, and nothing here can stop a release.
 
 ## 1. What each number means

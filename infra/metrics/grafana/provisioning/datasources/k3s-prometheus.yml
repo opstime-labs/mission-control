@@ -1,0 +1,20 @@
+# The Prometheus inside K3s, for the container health dashboard (MCO-89). Reached through the
+# Kubernetes API server, with a token that can only read this one Service (infra/k3s/monitoring.yaml).
+apiVersion: 1
+prune: true
+datasources:
+  - name: K3s (Prometheus)
+    uid: k3s-prometheus
+    type: prometheus
+    access: proxy
+    url: https://$K3S_API_HOST:6443/api/v1/namespaces/monitoring/services/prometheus-server:80/proxy
+    editable: false
+    jsonData:
+      httpMethod: GET               # the token has no right to POST
+      timeInterval: 1m              # how often Prometheus collects (the Helm chart's default)
+      tlsAuthWithCACert: true
+      serverName: kubernetes        # a name in the API server's certificate, whatever its address is
+      httpHeaderName1: Authorization
+    secureJsonData:
+      tlsCACert: $__file{/etc/grafana/k3s-server-ca.crt}
+      httpHeaderValue1: Bearer $K3S_METRICS_TOKEN
