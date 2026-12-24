@@ -58,7 +58,7 @@ flowchart TB
 | Signing and provenance | cosign, Vault transit, OIDC login | Blocks deploy if verification fails | Done | [signing](docs/signing.md), [keys](docs/signing-and-keys.md) |
 | DAST | OWASP ZAP API scan | Findings report only; fails if ZAP reaches no endpoint | Done | [pipelines](docs/pipelines.md#dast) |
 | Findings triage | DefectDojo, Dependency-Track, Jira | Reports only | Done | [DefectDojo](docs/defectdojo.md), [Dependency-Track](docs/dependency-track.md) |
-| Firmware-style image for the Pi | ARM cross-compile, Ed25519 key in Vault, check on the Pi | The Pi refuses a changed, unsigned, wrong-board or older image | Built and tested on emulated ARM; not run on the Pi yet | [firmware](docs/firmware-signing.md) |
+| Firmware-style image for the Pi | ARM cross-compile, Ed25519 key in Vault, check on the Pi | The Pi refuses a changed, unsigned, wrong-board or older image | Signed and checked on the Pi; wrong-board, rollback and install tested on emulated ARM only | [firmware](docs/firmware-signing.md) |
 | Fuzzing the C library | not chosen | None | Planned | |
 
 ## Results

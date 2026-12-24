@@ -26,6 +26,7 @@ Reference runs, both of `main` on 2026-12-22:
 | Release tags exist only after scan and signing | [`promote-image.sh`](../ci/scripts/release/promote-image.sh); GitHub #214 `container-security-and-publish`: "Promoted" follows "VERIFIED" |
 | Each release leaves a signed evidence bundle | [`evidence-bundle.md`](evidence-bundle.md); GitHub #214 `Release Evidence`: 54 files match, signature verified |
 | GitLab SAST runs in the GitLab pipeline and reports to DefectDojo | [`gitlab-sast.md`](gitlab-sast.md); [GitLab #149](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3240882412): [`semgrep-sast`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937269) and [`push_findings`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19271937286) |
+| The firmware image is signed in Vault, and the Raspberry Pi accepts it and refuses a changed copy. Not hardware secure boot | [`firmware-signing.md`](firmware-signing.md); GitLab #155: [`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19281069751) (5 changed copies refused) and [`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19281069757) |
 | Scan reports reach DefectDojo | GitHub #214 `Release Evidence`: 13 reports pushed |
 
 ## Numbers
@@ -50,5 +51,5 @@ These exist in the repository, but there is no linked run to show for them yet. 
 | Azure signs and verifies | Checked by the maintainer; no link recorded |
 | Jenkins runs the shared scripts | [`Jenkinsfile`](../Jenkinsfile); no green run recorded, and its DefectDojo push is unconfirmed |
 | A dashboard shows the latest pipeline runs, coverage, open findings, time to fix and gate outcomes | [`security-metrics.md`](security-metrics.md), [`infra/metrics/`](../infra/metrics/). Runs on the private homelab, so there is no public link. [Picture](assets/security-metrics-dashboard.png) from 2026-12-23: 41 of 54 expected scanner reports arrived (the other 13 are all of Jenkins), 74 fixes with a mean of 1.4 days and a median of 1.7, 70 of them Low. The history starts on 2026-12-20, so this is not a trend |
-| The Raspberry Pi refuses a changed, unsigned, wrong-board or older firmware image | [`fw-update.sh`](../infra/firmware/fw-update.sh), [`firmware-image-test.sh`](../ci/tests/firmware-image-test.sh): passes on emulated arm64 Debian 12 with a throwaway key. To do: sign with the Vault key and run `firmware_verify_on_pi`. Not hardware secure boot |
+| The Raspberry Pi refuses a wrong-board or older firmware image, and installs a valid one | [`firmware-image-test.sh`](../ci/tests/firmware-image-test.sh): passes on emulated arm64 Debian 12 with a throwaway key. To do: run the install on the real Pi |
 | A Jira issue closes after a fix | Seen by the maintainer: [GitHub #223](https://github.com/opstime-labs/mission-control/actions/runs/51099719529) closed 68 ShellCheck findings in DefectDojo, then SEC-5 and SEC-6 moved to Done. There is no public link to the Jira issues |

@@ -296,6 +296,24 @@ build_and_test:
     expire_in: 7 days
 
 # ==============================================================================
+# 2b. FIRMWARE-STYLE IMAGE FOR THE RASPBERRY PI (MCO-80, GitLab only)
+# firmware_build cross-compiles src/native for aarch64 and packs it, unsigned. firmware_sign is a separate
+# job, so the compiler never runs where a Vault ID token exists. firmware_sign and firmware_verify_on_pi are
+# further down and exist only once the public key is pinned in Git. Not hardware secure boot: see docs/firmware-signing.md.
+# ==============================================================================
+firmware_build:
+  stage: build_and_test
+  needs: [audit_gate, build_and_test]   # same stage, but after it: its C gates cover this source
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - ci/scripts/build/firmware-image.sh
+  artifacts:
+    paths:
+      - firmware_dist/        # <name>.header + <name>.payload, unsigned
+    expire_in: 7 days
+
+# ==============================================================================
 # 3. PUBLISH ARTIFACTS: RAW BINARY RELEASE ARCHIVE TO NEXUS (parallel with 4)
 # ==============================================================================
 publish_artifacts:
@@ -320,55 +338,6 @@ publish_artifacts:
     when: always   # so audit_summary sees a failure too; downstream gates still verify in Nexus
     reports:
       dotenv: raw.env
-
-# ==============================================================================
-# 3b. FIRMWARE-STYLE IMAGE FOR THE RASPBERRY PI (MCO-80, GitLab only)
-# firmware_build cross-compiles src/native for aarch64 and packs it, unsigned. firmware_sign is a separate
-# job, so the compiler never runs where a Vault ID token exists. The last two jobs exist only once the
-# public key is pinned in Git. Not hardware secure boot: see docs/firmware-signing.md.
-# ==============================================================================
-firmware_build:
-  stage: publish_artifacts
-  needs: [audit_gate, build_and_test]   # the C gates in build_and_test cover the same source
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  script:
-    - ci/scripts/build/firmware-image.sh
-  artifacts:
-    paths:
-      - firmware_dist/        # <name>.header + <name>.payload, unsigned
-    expire_in: 7 days
-
-firmware_sign:
-  stage: release_gate
-  needs: [audit_gate, firmware_build]
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      exists: [ci/keys/firmware.pub]
-  id_tokens:
-    VAULT_ID_TOKEN:
-      aud: https://vault.homelab.local:8200
-  variables:
-    CI_TOOL: gitlab
-  script:
-    - export BUILD_NUMBER="$CI_PIPELINE_IID" VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH"
-    - ci/scripts/release/publish-firmware.sh   # sign in Vault, tamper tests, upload to Nexus
-  artifacts:
-    paths:
-      - firmware_dist/*.img
-    expire_in: 90 days
-
-# By hand, so a Pi that is off never blocks a release. Checks only: an admin installs on the Pi.
-firmware_verify_on_pi:
-  stage: verify
-  needs: [audit_gate, firmware_sign]
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      exists: [ci/keys/firmware.pub]
-      when: manual
-      allow_failure: true
-  script:
-    - ci/scripts/verify/verify-firmware-on-pi.sh
 
 # ==============================================================================
 # 4. BUILD & PUSH IMAGE: TRIVY GATE, MULTI-ARCH PUSH AS :<release>-candidate
@@ -444,6 +413,28 @@ track_sbom:
   script:
     # With the CI variable DTRACK_DEFECTDOJO_ENGAGEMENT_ID set, each release is also linked to DefectDojo (MCO-66)
     - ci/scripts/sbom/dtrack-upload.sh sensor-gateway "${TARGET_RELEASE_TAG}" sbom/*.cdx.json
+
+# ==============================================================================
+# 5. RELEASE GATE (a3): SIGN THE FIRMWARE IMAGE (MCO-80), ITS OWN KEY IN VAULT
+# ==============================================================================
+firmware_sign:
+  stage: release_gate
+  needs: [audit_gate, firmware_build]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      exists: [ci/keys/firmware.pub]
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.homelab.local:8200
+  variables:
+    CI_TOOL: gitlab
+  script:
+    - export BUILD_NUMBER="$CI_PIPELINE_IID" VAULT_CACERT="$CI_PROJECT_DIR/$VAULT_CACERT_PATH"
+    - ci/scripts/release/publish-firmware.sh   # sign in Vault, tamper tests, upload to Nexus
+  artifacts:
+    paths:
+      - firmware_dist/*.img
+    expire_in: 90 days
 
 # ==============================================================================
 # 5. RELEASE GATE (b): VERIFY SIGNATURES BEFORE DEPLOY (fails closed)
@@ -575,6 +566,21 @@ verify_and_recover:
     reports:
       dotenv: result-health.env
     expire_in: 30 days
+
+# ==============================================================================
+# 7b. FIRMWARE CHECK ON THE PI (MCO-80)
+# ==============================================================================
+# By hand, so a Pi that is off never blocks a release. Checks only: an admin installs on the Pi.
+firmware_verify_on_pi:
+  stage: verify
+  needs: [audit_gate, firmware_sign]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      exists: [ci/keys/firmware.pub]
+      when: manual
+      allow_failure: true
+  script:
+    - ci/scripts/verify/verify-firmware-on-pi.sh
 
 # ==============================================================================
 # 8. AUDIT SUMMARY: JIRA RECORD + SIGNED EVIDENCE BUNDLE FROM WHAT REALLY RAN
