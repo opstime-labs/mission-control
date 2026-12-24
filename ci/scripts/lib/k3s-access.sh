@@ -67,11 +67,16 @@ k3s_kubectl() {
 # One URL per labelled node. The Service uses externalTrafficPolicy: Local, so each URL answers only
 # for the pod on that node.
 k3s_node_urls() {
-  local ips ip
+  local ips ip ips_of_node
   ips="$(k3s_kubectl get nodes -l "$K3S_NODE_LABEL" \
     -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="InternalIP")].address}{"\n"}{end}')" || return 1
   [ -n "$ips" ] || { echo "No node has the label $K3S_NODE_LABEL" >&2; return 1; }
-  while read -r ip; do echo "http://${ip}:${K3S_NODE_PORT}"; done <<< "$ips"
+  # A node with IPv6 lists several addresses on its line; the Service is IPv4 only, so take that one.
+  while read -r ips_of_node; do
+    ip="$(grep -m1 -E '^[0-9]+(\.[0-9]+){3}$' <<< "${ips_of_node// /$'\n'}")" \
+      || { echo "A labelled node has no IPv4 address: ${ips_of_node}" >&2; return 1; }
+    echo "http://${ip}:${K3S_NODE_PORT}"
+  done <<< "$ips"
 }
 
 # Fails unless every labelled node is Ready: a rollout would otherwise hang on the missing node.
