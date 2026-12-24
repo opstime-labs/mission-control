@@ -98,6 +98,13 @@ The results are written twice: TRX for SonarQube, Azure and the evidence bundle,
 | Rolled-back deploy shows as | Allowed failure (exit 2) | Warning | Succeeded with issues | Unstable |
 | SBOM and signatures | Yes | Yes | Yes | Raw release SBOM only, unsigned |
 
+## Stale approvals on GitHub
+
+Every push to `main` that passes the gates leaves a run waiting for approval. [`cancel-stale-approvals.yml`](../.github/workflows/cancel-stale-approvals.yml) cancels the ones that have waited more than 24 hours, once a day (MCO-82). Started by hand, it only lists them unless you untick the dry run.
+
+* It force-cancels. The **Cancel workflow** button is not enough: `release-review` runs under `always()`, so the job keeps waiting, and approving it later still deploys.
+* A force-cancelled run gets no evidence bundle, Jira summary or DefectDojo push. Its earlier scan reports stay on the run page until they expire.
+
 ## Builder image
 
 Builds run in `infra/builder`, an image with the .NET SDK, SonarScanner and C toolchain baked in, so jobs install nothing at run time. A [GitLab child pipeline](../ci/builder.gitlab-ci.yml) builds, scans and signs it. All pipelines pin it by digest, and all but Jenkins verify its signature and SBOM before use. The rules are in the header of its [Dockerfile](../infra/builder/Dockerfile).
