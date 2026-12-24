@@ -94,6 +94,7 @@ The results are written twice: TRX for SonarQube, Azure and the evidence bundle,
 | | GitLab CI | GitHub Actions | Azure DevOps | Jenkins |
 | :--- | :--- | :--- | :--- | :--- |
 | Approval | Manual job | Environment `production-sil` | Environment check | `input` step with timeout |
+| Deploy method | `DEPLOY_STRATEGY` when you start a pipeline | Repository variable `DEPLOY_STRATEGY`; a run started by hand never signs or deploys | Parameter `DEPLOY_STRATEGY` | Parameter |
 | Vault login | OIDC `id_tokens` | OIDC `id-token: write` | OIDC, weaker claims | None |
 | Rolled-back deploy shows as | Allowed failure (exit 2) | Warning | Succeeded with issues | Unstable |
 | SBOM and signatures | Yes | Yes | Yes | Raw release SBOM only, unsigned |

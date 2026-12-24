@@ -51,7 +51,10 @@ infra/k3s/setup-cluster.sh ca > ci/keys/k3s-server-ca.crt    # public; only afte
 infra/k3s/setup-cluster.sh token                  # secret; paste it only into the CI settings
 ```
 
-Store the token as `K3S_DEPLOY_TOKEN`: in GitLab a masked and protected CI/CD variable, in GitHub an Actions secret, in Azure a secret pipeline variable. Then start a pipeline on `main` with `DEPLOY_STRATEGY` set to `K3S`.
+Store the token as `K3S_DEPLOY_TOKEN`: in GitLab a masked and protected CI/CD variable, in GitHub an Actions secret, in Azure a secret pipeline variable. Then choose K3s:
+
+* **GitLab and Azure:** start a pipeline on `main` with `DEPLOY_STRATEGY` set to `K3S`.
+* **GitHub:** set the Actions repository variable `DEPLOY_STRATEGY` to `K3S`. Every push to `main` that is approved then deploys to K3s, until you delete the variable or set it to `ANSIBLE`. A run started by hand never deploys, because Vault gives the signing keys only to a push to `main` ([signing and keys](signing-and-keys.md)).
 
 ## Operate
 
