@@ -4,7 +4,7 @@ GitLab cross-compiles the C code for the Pi, packs it into one image, and signs 
 
 **This is not hardware secure boot.** It is a signed update, checked by a program on a running Linux system. Section 5 says what that does and doesn't protect.
 
-**Status (2026-12-24):** signed in GitLab #155 ([`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19281069751)) and checked on the real Raspberry Pi 400 ([`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19281069757)): it accepted the image and refused a copy with one added byte. The same image was then installed on that Pi by hand. Wrong board and rollback are tested only on emulated ARM Debian 12.
+**Status (2026-12-24):** signed in [GitLab #172](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3245300061) ([`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568012)) and checked on the real Raspberry Pi 400 ([`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568013)): it accepted the image and refused a copy with one added byte. An earlier signed image, from GitLab #155, was installed on that Pi by hand. Wrong board and rollback are tested only on emulated ARM Debian 12.
 
 ## 1. Image format
 
