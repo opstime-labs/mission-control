@@ -15,7 +15,24 @@ GitLab's own SAST analyzer runs in the `audit` stage as `semgrep-sast`. It repor
 | Result | `gl-sast-report.json`, copied to `gitlab-sast/`, then to the evidence bundle and to DefectDojo |
 | Turn off | Pipeline input `ENABLE_GITLAB_SAST=false` |
 
-GitLab shows SAST results in merge requests and a vulnerability report only on the Ultimate tier. This project is on Free, where the job gives a JSON file, so DefectDojo is the place to read and triage it. Data-flow analysis across files (GitLab Advanced SAST) is Ultimate too. Here CodeQL does that, on GitHub.
+GitLab shows SAST results in merge requests and a vulnerability report only on the Ultimate tier. This project is on Free, where the job gives a JSON file, so DefectDojo is the place to read and triage it. The findings also show in the pipeline's Tests tab ([below](#findings-in-the-tests-tab)). Data-flow analysis across files (GitLab Advanced SAST) is Ultimate too. Here CodeQL does that, on GitHub.
+
+## Findings in the Tests tab
+
+The pipeline's Security tab needs Ultimate. The `gitlab_findings` job (MCO-91) turns the SAST and [Secret Detection](secret-scanning-findings.md) reports into JUnit with [`gitlab-findings-to-junit.py`](../ci/scripts/traceability/gitlab-findings-to-junit.py), and GitLab shows them under **Tests**, next to the unit tests.
+
+| Scan result | In the Tests tab |
+| :--- | :--- |
+| A SAST finding | A failed test with severity, file and line |
+| A possible secret | A failed test with the rule only. The tab is public, so the value and its place stay in the job's JSON report, which only developers can open |
+| No findings | One passed test, "No findings" |
+| No complete report | A test error, and the job shows a warning |
+
+* It is a view, not a gate: findings do not fail the job or the pipeline.
+* It does not know about triage. A finding marked false positive in DefectDojo still shows as failed here.
+* Failed tests in this job are findings. The unit tests are in the `build_and_test` row.
+
+**Status:** tested locally with the real SAST report of [pipeline #176](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3246935618) (`ci/tests/gitlab-findings-junit-test.sh` covers the other cases). Not yet run in a GitLab pipeline.
 
 ## First results (2026-12-23)
 
