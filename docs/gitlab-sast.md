@@ -32,7 +32,7 @@ The pipeline's Security tab needs Ultimate. The `gitlab_findings` job (MCO-91) t
 * It does not know about triage. A finding marked false positive in DefectDojo still shows as failed here.
 * Failed tests in this job are findings. The unit tests are in the `build_and_test` row.
 
-**Status:** tested locally with the real SAST report of [pipeline #176](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3246935618) (`ci/tests/gitlab-findings-junit-test.sh` covers the other cases). Not yet run in a GitLab pipeline.
+**Status:** live. First run: [pipeline #177](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3247044336), 2026-12-25. The [job](https://gitlab.com/opstime-labs/mission-control/-/jobs/19310358155) passed and the tab showed 5 SAST findings as failed tests and "No findings" for secrets, next to the 12 unit tests. Tested only locally, with made-up reports: a found secret and a missing report (`ci/tests/gitlab-findings-junit-test.sh`).
 
 ## First results (2026-12-23)
 
