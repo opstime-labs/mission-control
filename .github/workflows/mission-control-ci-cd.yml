@@ -13,6 +13,13 @@ on:
       - 'docs/**'
       - 'documentation/**'
       - 'wiki/**'
+      # GitLab only (MCO-90): the firmware image and GitLab's own pipeline files. They change nothing that
+      # GitHub builds. src/native is NOT here: the gateway contains that code too. Pull requests still run every check.
+      - '**.gitlab-ci.yml'
+      - 'infra/firmware/**'
+      - 'ci/keys/firmware.pub'
+      - 'ci/scripts/**/*firmware*'
+      - 'ci/tests/*firmware*'
   pull_request:
     branches: [ "main", "master" ]
     # No paths-ignore here: audit-gate and build-and-test are REQUIRED checks, and a workflow skipped
