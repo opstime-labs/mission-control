@@ -32,6 +32,8 @@ advisories (non-blocking; see `docs/dependency-track.md`).
   `src/native/third_party/dependencies.cdx.json` with licence, purl, CPE and file hashes, and the edge
   `sensor_hal -> cJSON`. The deploy gate refuses an SBOM without it. See `docs/native-dependencies.md`.
 
+The Raspberry Pi firmware image has its own SBOM, tied to its signature: `docs/firmware-signing.md`, section 1.
+
 ## 3. Limits (say these plainly)
 
 * **Jenkins** produces no SBOM: it has no signer yet (it promotes after the scan only), and its

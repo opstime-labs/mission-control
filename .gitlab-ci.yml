@@ -320,11 +320,15 @@ build_and_test:
   - ci/scripts/auth/vault-login.sh
   - ci/scripts/build/firmware-image.sh
   - ci/scripts/in-container/firmware-cross-build.sh
+  - ci/scripts/lib/firmware_sbom.py
+  - ci/scripts/lib/native_deps.py
+  - ci/scripts/lib/sbom_add_native.py
   - ci/scripts/release/publish-firmware.sh
   - ci/scripts/sign/sign-firmware.sh
   - ci/scripts/sign/vault-sign-blob.sh
   - ci/scripts/verify/tamper-test-firmware.sh
   - ci/scripts/verify/verify-firmware.sh
+  - ci/scripts/verify/verify-firmware-sbom.sh
   - ci/scripts/verify/verify-firmware-on-pi.sh
 
 firmware_build:
@@ -338,7 +342,7 @@ firmware_build:
     - ci/scripts/build/firmware-image.sh
   artifacts:
     paths:
-      - firmware_dist/        # <name>.header + <name>.payload, unsigned
+      - firmware_dist/        # <name>.header, .payload and .img.cdx.json (SBOM), unsigned
     expire_in: 7 days
 
 # ==============================================================================
@@ -465,6 +469,7 @@ firmware_sign:
   artifacts:
     paths:
       - firmware_dist/*.img
+      - firmware_dist/*.cdx.json
     expire_in: 90 days
 
 # ==============================================================================

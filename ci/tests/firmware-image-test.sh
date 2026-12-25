@@ -2,7 +2,7 @@
 # Local test for the signed firmware image (MCO-80). Needs Docker and openssl 3. No Vault: a throwaway
 # Ed25519 key signs here; ci/tests/vault-gitlab-jwt-test.sh covers the Vault side.
 #   ci/tests/firmware-image-test.sh
-# 1. cross-compile + pack, twice: same bytes. 2. tamper tests. 3. board and rollback checks.
+# 1. cross-compile + pack, twice: same bytes. 2. tamper tests, SBOM checks. 3. board and rollback checks.
 # 4. install on Debian 12 arm64 under QEMU emulation (skipped with a warning if arm64 cannot run here;
 #    enable it with the binfmt image from ci/tool-images.conf).
 set -euo pipefail
@@ -26,7 +26,7 @@ sign() {   # sign <base> <image>
 
 export FW_REBUILD=1   # really compile twice: a cached result would prove nothing
 build 1.0 1 "${WORK}/a"; build 1.0 1 "${WORK}/b"
-for part in header payload; do
+for part in header payload img.cdx.json; do
   cmp "${WORK}/a/mission-control-fw-1.0.${part}" "${WORK}/b/mission-control-fw-1.0.${part}" || fail "two builds differ (${part})"
 done
 pass "compiled twice: same bytes"
@@ -39,7 +39,32 @@ sign "${WORK}/a/mission-control-fw-1.0" "${WORK}/pi/v1.img"
 sign "${WORK}/c/mission-control-fw-2.0" "${WORK}/pi/v2.img"
 { head -c 64 /dev/zero; cat "${WORK}/a/mission-control-fw-1.0.header" "${WORK}/a/mission-control-fw-1.0.payload"; } > "${WORK}/pi/unsigned.img"
 
-ci/scripts/verify/tamper-test-firmware.sh "${WORK}/pi/v1.img" "${WORK}/fw.pub"
+SBOM="${WORK}/a/mission-control-fw-1.0.img.cdx.json"
+ci/scripts/verify/verify-firmware-sbom.sh "${WORK}/pi/v1.img" "${SBOM}" "${WORK}/fw.pub"
+ci/scripts/verify/tamper-test-firmware.sh "${WORK}/pi/v1.img" "${SBOM}" "${WORK}/fw.pub"
+
+# A wrong SBOM must be refused even if it was signed: the header names it, but its content is not true.
+sbom_refused() {   # sbom_refused <label> <python edit of bom> <expected reason>
+  local out d="${WORK}/s"; rm -rf "$d"; mkdir "$d"
+  cp "${WORK}/a/mission-control-fw-1.0.payload" "$d/x.payload"
+  python3 -I -c 'import json,sys; bom=json.load(open(sys.argv[1])); exec(sys.argv[2]); json.dump(bom, open(sys.argv[3],"w"))' \
+    "${SBOM}" "$2" "$d/x.cdx.json"
+  sed "s/^sbom_sha256=.*/sbom_sha256=$(sha256sum "$d/x.cdx.json" | cut -d' ' -f1)/" \
+    "${WORK}/a/mission-control-fw-1.0.header" > "$d/x.header"
+  sign "$d/x" "$d/x.img"
+  if out="$(ci/scripts/verify/verify-firmware-sbom.sh "$d/x.img" "$d/x.cdx.json" "${WORK}/fw.pub" 2>&1)"; then fail "$1 accepted"; fi
+  if [[ "$out" == *"$3"* ]]; then pass "$1: ${out##*$'\n'}"; else fail "$1: wrong reason: $out"; fi
+}
+sbom_refused "signed SBOM without cJSON" 'bom["components"]=[c for c in bom["components"] if c["name"]!="cJSON"]' "does not list third-party C code"
+sbom_refused "signed SBOM without the self-test" 'bom["components"]=[c for c in bom["components"] if c["name"]!="sensor-selftest"]' "bin/sensor-selftest is not in the SBOM"
+sbom_refused "signed SBOM of another image" 'bom["metadata"]["component"]["hashes"][0]["content"]="0"*64' "describes another payload"
+# the format before MCO-90: no such line, newline padded to 1024 bytes
+{ grep -v '^sbom_sha256=' "${WORK}/a/mission-control-fw-1.0.header"; head -c 1024 /dev/zero | tr '\0' '\n'; } > "${WORK}/s/long"
+head -c 1024 "${WORK}/s/long" > "${WORK}/s/x.header"
+sign "${WORK}/s/x" "${WORK}/s/x.img"
+if out="$(ci/scripts/verify/verify-firmware-sbom.sh "${WORK}/s/x.img" "${SBOM}" "${WORK}/fw.pub" 2>&1)"; then fail "image without an SBOM hash accepted"; fi
+[[ "$out" == *"names no SBOM"* ]] || fail "image without an SBOM hash: wrong reason: $out"
+pass "image without an SBOM hash refused"
 
 export FW_PUBKEY="${WORK}/fw.pub" FW_STATE="${WORK}/state"; mkdir "${FW_STATE}"
 refused() { local out; if out="$("$FW" verify "$2" 2>&1)"; then fail "$1 accepted"; fi
