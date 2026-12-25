@@ -258,6 +258,35 @@ semgrep-sast:
     expire_in: 30 days
 
 # ------------------------------------------------------------------------------
+# GITLAB FINDINGS IN THE TESTS TAB (MCO-91): the pipeline's Security tab needs the Ultimate tier, so
+# the two JSON reports above become JUnit. Each finding shows as a failed test; the job stays green,
+# because it is a view and not a gate. A scan that left no report makes it fail (orange, advisory).
+# The Tests tab is public, so secrets show their rule only. See docs/gitlab-sast.md.
+# ------------------------------------------------------------------------------
+gitlab_findings:
+  stage: audit
+  needs:
+    - job: semgrep-sast
+      optional: true          # absent when its input is off
+    - job: secret_detection
+      optional: true
+  rules:
+    - if: '"$[[ inputs.ENABLE_GITLAB_SAST ]]" != "true" && "$[[ inputs.ENABLE_GITLAB_SECRET_DETECTION ]]" != "true"'
+      when: never
+    - if: $CI_COMMIT_BRANCH
+  allow_failure: true
+  script:
+    - REPORTS=()
+    - if [ "$[[ inputs.ENABLE_GITLAB_SAST ]]" = "true" ]; then REPORTS+=("sast=gitlab-sast/gl-sast-report.json"); fi
+    - if [ "$[[ inputs.ENABLE_GITLAB_SECRET_DETECTION ]]" = "true" ]; then REPORTS+=("secrets=gl-secret-detection-report.json"); fi
+    - python3 -I ci/scripts/traceability/gitlab-findings-to-junit.py gitlab-findings "${REPORTS[@]}"
+  artifacts:
+    when: always
+    reports:
+      junit: gitlab-findings/*.xml
+    expire_in: 30 days
+
+# ------------------------------------------------------------------------------
 # 1g. BUILDER IMAGE (MCO-53, MCO-54): its own CHILD pipeline, ci/builder.gitlab-ci.yml.
 # The builder has a different lifecycle from the app (rare, tag-per-change), so its jobs live in
 # their own file and never appear in app pipelines. This bridge only starts it: on main when

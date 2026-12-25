@@ -5,7 +5,7 @@ Azure DevOps, Jenkins) call the same scripts, so a fix lands once. Run them from
 
 | Folder | Pipeline stage | Scripts |
 | :--- | :--- | :--- |
-| `traceability/` | 1. Traceability gate, and at the end the Jira report, the signed evidence bundle and the push of findings to DefectDojo | `traceability-gate.sh`, `release-report.sh`, `evidence-bundle.sh`, `defectdojo-push.sh` (+ `diag-to-sarif.py`), `sonar-export.sh` |
+| `traceability/` | 1. Traceability gate, and at the end the Jira report, the signed evidence bundle and the push of findings to DefectDojo | `traceability-gate.sh`, `release-report.sh`, `evidence-bundle.sh`, `defectdojo-push.sh` (+ `diag-to-sarif.py`), `sonar-export.sh`, `gitlab-findings-to-junit.py` (GitLab) |
 | `scan/` | Audit stage (lint, secrets, IaC, dependencies) and the container gate | `lint-scan.sh`, `secret-scan.sh`, `iac-scan.sh`, `vuln-scan.sh`, `scan-image-digest.sh`; `licence-scan.sh` (NuGet and C library licences, called by build-and-test.sh after the restore) |
 | `build/` | 2. Build, test & SAST; 4. container build; builder image | `build-and-test.sh`, `container-build-publish.sh`, `builder-image-publish.sh`, `firmware-image.sh` (GitLab) |
 | `in-container/` | Runs inside the pinned builder image (called by `build/build-and-test.sh`) | `dotnet-build-test.sh`, `native-static-analysis.sh`; `firmware-cross-build.sh` (runs inside `infra/firmware/Dockerfile`) |
