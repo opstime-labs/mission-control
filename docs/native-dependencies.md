@@ -17,7 +17,7 @@ version, licence, purl, CPE, upstream commit and the SHA-256 of each file.
 | CVEs | Audit, `vuln-scan.sh` | A HIGH or CRITICAL CVE is not accepted in `.trivyignore.yaml`, or there is no advisory data for the library |
 | Licence | Build, `licence-scan.sh` | The licence is not in `ci/licence-policy.json`, or Trivy reads another licence in the source files |
 | Reachability | Every native build, `check-symbols.cmake` | A function with an accepted CVE is in the library |
-| SBOM | Deploy, `verify-sbom.sh` and `verify-release-provenance.sh` | The signed SBOM does not list the library as a dependency of `sensor_hal` |
+| SBOM | Deploy, `verify-sbom.sh` and `verify-release-provenance.sh`; firmware signing, `verify-firmware-sbom.sh` | The signed SBOM does not list the library as a dependency of `sensor_hal` |
 
 Reports: `vuln-scan/native-*`, `licence-scan/licence-report.txt`. DefectDojo gets `native-full.json`.
 
@@ -82,4 +82,3 @@ DefectDojo still gets the full Trivy report, so accept the findings there once.
   missed, and a library that Debian does not package cannot be checked this way: the gate refuses it.
 * Dependency-Track matches the CPE against the NVD after release. It reported 4 of the 6 CVEs (2026-12-24).
 * The strict C analysis gate covers our own code only. CodeQL also reads cJSON.
-* The firmware image contains cJSON too, but has no SBOM of its own.

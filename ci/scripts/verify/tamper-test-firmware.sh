@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Negative tests: every changed copy of a valid firmware image MUST be refused, for the expected reason.
-# Usage: tamper-test-firmware.sh <image> <public-key.pem>
+# Negative tests: every changed copy of a valid firmware image or its SBOM MUST be refused, for the expected reason.
+# Usage: tamper-test-firmware.sh <image> <sbom.cdx.json> <public-key.pem>
 set -euo pipefail
-IMAGE="${1:?usage: tamper-test-firmware.sh <image> <pubkey>}"; PUB="${2:?missing public key}"
+IMAGE="${1:?usage: tamper-test-firmware.sh <image> <sbom> <pubkey>}"; SBOM="${2:?missing SBOM}"; PUB="${3:?missing public key}"
 S="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
-"${S}/verify/verify-firmware.sh" "${IMAGE}" "${PUB}" >/dev/null || { echo "TAMPER TEST BROKEN: the original does not verify" >&2; exit 2; }
+"${S}/verify/verify-firmware-sbom.sh" "${IMAGE}" "${SBOM}" "${PUB}" >/dev/null || { echo "TAMPER TEST BROKEN: the original does not verify" >&2; exit 2; }
 
 must_refuse() {   # must_refuse <label> <file> <expected reason>
   local out
@@ -30,3 +30,10 @@ tail -c +65 "${IMAGE}" > "${WORK}/unsigned"; head -c 1024 "${WORK}/unsigned" > "
 openssl pkeyutl -sign -inkey "${WORK}/other.key" -rawin -in "${WORK}/h" -out "${WORK}/s"
 cat "${WORK}/s" "${WORK}/unsigned" > "${WORK}/otherkey"
 must_refuse "signed by another key" "${WORK}/otherkey" "signature is not valid"
+
+sed 's/"cJSON"/"other"/' "${SBOM}" > "${WORK}/sbom"   # hide a library from the reader of the SBOM
+cmp -s "${SBOM}" "${WORK}/sbom" && { echo "TAMPER TEST BROKEN (SBOM changed): copy was not modified" >&2; exit 2; }
+if out="$("${S}/verify/verify-firmware-sbom.sh" "${IMAGE}" "${WORK}/sbom" "${PUB}" 2>&1)"; then
+  echo "TAMPER TEST FAILED (SBOM changed): accepted" >&2; exit 1; fi
+case "${out}" in *"SBOM hash does not match the signed header"*) echo "TAMPER TEST PASSED (SBOM changed): ${out##*$'\n'}" ;;
+  *) echo "TAMPER TEST FAILED (SBOM changed): refused for another reason: ${out}" >&2; exit 1 ;; esac
