@@ -108,6 +108,14 @@ OUT="$("$N/check.sh" http-clients 10m)" && fail "HTTP clients not reported"
 grep -q 'port=8081 .*GET "old-client"' <<< "$OUT" || fail "old-client is not in the list: $OUT"
 pass "check.sh http-clients names the program that uses HTTP"
 
+# Without anonymous image pulls Nexus asks for a Basic login instead (this is how the homelab runs).
+api --cacert "$CA_CERT" -X PUT "$S/service/rest/v1/repositories/docker/hosted/docker-hosted" \
+  -d "{\"name\":\"docker-hosted\",$STORAGE,\"docker\":{\"v1Enabled\":false,\"forceBasicAuth\":true,\"httpPort\":8082}}"
+OUT="$("$N/check.sh")" || fail "check.sh refuses a registry with Basic login"
+grep -q 'registry asks for a login' <<< "$OUT" || fail "Basic login not recognised: $OUT"
+[ "$(crane_ digest "$REF")" = "${REF##*@}" ] || fail "image over HTTPS with Basic login"
+pass "a registry with Basic login: check.sh passes, images work"
+
 echo "=== Nexus recreated, then the way back"
 ( cd "$N" && docker compose up -d --force-recreate --wait --wait-timeout 300 nexus >/dev/null 2>&1 )
 sleep 11   # nginx looks the address up every 10 seconds
