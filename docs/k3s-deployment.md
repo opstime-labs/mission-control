@@ -112,7 +112,7 @@ kubectl label node <node> mission-control/sensor-gateway-           # take a nod
 infra/k3s/setup-cluster.sh revoke                                   # makes every CI token invalid
 ```
 
-**Roll back by hand:** `git revert` the last commit on `gitops/homelab` and push it. `kubectl rollout undo` does not last, because Argo CD puts the state from Git back.
+**Roll back by hand:** `git revert` the last deploy commit on `gitops/homelab` and push it ([steps](https://github.com/opstime-labs/mission-control/blob/gitops/homelab/README.md#rolling-back)). `kubectl rollout undo` does not last, because Argo CD puts the state from Git back.
 
 **Remove everything:** `kubectl delete -f infra/k3s/platform.yaml` and `kubectl delete namespace argocd kyverno`. Then delete the webhooks Kyverno leaves behind: `kubectl delete validatingwebhookconfigurations,mutatingwebhookconfigurations -l webhook.kyverno.io/managed-by=kyverno`.
 
