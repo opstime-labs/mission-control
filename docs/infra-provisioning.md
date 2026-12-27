@@ -2,7 +2,7 @@
 **Target Host:** Ubuntu Mini PC (`homelab-node1` | 10.0.0.182)  
 **Architecture:** Containerized Control Plane with Docker-out-of-Docker (DooD) Execution
 
-> **Status (2026-12-15):** SonarQube was migrated to this compose file (26.12 on PostgreSQL, fresh install; see "Moving off the embedded H2 database"). Jenkins and Nexus still run as separately started `docker run` containers, so their sections below are the **target** state. Migrate one service at a time, Nexus last.
+> **Status (2026-12-15):** SonarQube was migrated to this compose file (26.12 on PostgreSQL, fresh install; see "Moving off the embedded H2 database"). Jenkins still runs as a separately started `docker run` container, so its section below is the **target** state. Nexus has its own compose file with TLS since MCO-95: [nexus-tls.md](nexus-tls.md).
 
 ---
 
@@ -46,7 +46,7 @@ EOF
 ```
 
 ### Docker Daemon Trust Configuration (/etc/docker/daemon.json)
-Nexus terminates the local OCI registry on port 8082 over HTTP within the internal laboratory perimeter. Instruct the local Docker daemon to trust this endpoint without prompting for TLS:
+The registry on port 8082 still accepts plain HTTP while its clients move to HTTPS ([nexus-tls.md](nexus-tls.md)). Until that is finished, instruct the local Docker daemon to trust this endpoint without prompting for TLS:
 ```bash
 sudo mkdir -p /etc/docker
 sudo tee /etc/docker/daemon.json << 'EOF'
@@ -90,6 +90,8 @@ sudo chmod -R 770 /opt/sonarqube
 sudo chmod -R 775 /var/jenkins_home
 ```
 ## 4. Control Plane Deployment Execution
+Nexus is not in this file: see [nexus-tls.md](nexus-tls.md).
+
 Copy the MissionControl/infra/control-plane/docker-compose.yml into /opt/infra-control-plane/docker-compose.yml:
 
 
@@ -140,7 +142,7 @@ ${EDITOR:-nano} /opt/infra-control-plane/.env                                   
 cd /opt/infra-control-plane && docker compose up -d sonarqube sonar-db          # recreate with the new env
 ```
 ### Verification & Health State Audit
-Verify that all four containers initialize and pass their respective health probes:
+Verify that all three containers initialize and pass their respective health probes:
 
 ```Bash
 docker compose ps
@@ -149,7 +151,6 @@ Expected output:
 ```
 NAME                IMAGE                     COMMAND                  SERVICE      CREATED         STATUS                   PORTS
 jenkins-controller  jenkins/jenkins:lts-jdk17 "/usr/bin/tini -- /usr…" jenkins      2 minutes ago   Up 2 minutes (healthy)   0.0.0.0:8080->8080/tcp, 0.0.0.0:50000->50000/tcp
-nexus-controller    sonatype/nexus3:3.70.1    "/opt/sonatype/nexus…"   nexus        2 minutes ago   Up 2 minutes (healthy)   0.0.0.0:8081-8082->8081-8082/tcp
 sonarqube-db        postgres:15-alpine        "docker-entrypoint.s…"   sonar-db     2 minutes ago   Up 2 minutes (healthy)   5432/tcp
 sonarqube-server    sonarqube:10.6-community  "/opt/sonarqube/bin/…"   sonarqube    2 minutes ago   Up 2 minutes (healthy)   0.0.0.0:9000->9000/tcp
 ```

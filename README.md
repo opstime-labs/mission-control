@@ -107,5 +107,5 @@ curl localhost:8080/api/sensors/health   # simulated values from the native C li
 | Proof for each claim | [claims](docs/claims.md) |
 | How it fits together | [architecture](docs/architecture.md), [pipelines](docs/pipelines.md), [deployment and recovery](docs/deployment-and-recovery.md), [deploying to K3s](docs/k3s-deployment.md), [container health](docs/container-health.md) |
 | Supply chain | [signing](docs/signing.md), [key custody](docs/signing-and-keys.md), [firmware image](docs/firmware-signing.md), [PKI lab](docs/pki-lab.md), [SBOM](docs/sbom.md), [evidence bundle](docs/evidence-bundle.md) |
-| Operations | [SIL runbook](docs/sil-runbook.md), [control plane setup](docs/infra-provisioning.md), [problems solved](docs/troubleshooting-rca.md) |
+| Operations | [SIL runbook](docs/sil-runbook.md), [control plane setup](docs/infra-provisioning.md), [Nexus over HTTPS](docs/nexus-tls.md), [problems solved](docs/troubleshooting-rca.md) |
 | Report a vulnerability | [SECURITY.md](SECURITY.md) |
