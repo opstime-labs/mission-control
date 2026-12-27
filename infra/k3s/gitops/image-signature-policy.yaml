@@ -1,0 +1,52 @@
+# Kyverno checks the cosign signature when a workload enters the cluster (MCO-93), so the target itself
+# refuses an unsigned image, whoever sends it: Argo CD, a stolen token or an admin.
+# infra/k3s/setup-gitops.sh fills in the public key from ci/keys/cosign.pub, the same file CI uses.
+# The policy in ../platform.yaml ("only our image, only by digest") stays, and works without Kyverno.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: mission-control-image-signature
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail   # Kyverno or Nexus down: nothing new is admitted, and running pods keep running
+  webhookConfiguration:
+    timeoutSeconds: 25
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: mission-control
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers: [daemonsets]   # refuse the DaemonSet itself: the release that runs is not touched
+  evaluation:
+    background: {enabled: false}
+  matchImageReferences:
+    - glob: "*"
+  validationConfigurations:
+    mutateDigest: false   # Git holds the digest already
+    verifyDigest: true
+    required: true
+  credentials:
+    allowInsecureRegistry: true   # the lab's Nexus speaks plain HTTP; the signature is what protects the image
+    secrets: [nexus-pull]         # in the kyverno namespace
+  attestors:
+    - name: release
+      cosign:
+        key:
+          data: |
+            @COSIGN_PUBLIC_KEY@
+        ctlog:
+          insecureIgnoreTlog: true   # signatures of this private lab are not in a public log
+          insecureIgnoreSCT: true
+  validations:
+    - expression: >-
+        images.containers.map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
+      message: "The image has no valid signature from the release key (ci/keys/cosign.pub)."
+    - expression: >-
+        images.initContainers.map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
+      message: "An init container image has no valid signature from the release key (ci/keys/cosign.pub)."

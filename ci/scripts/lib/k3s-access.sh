@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# Source me: kubectl access to the K3s cluster as the ci-deployer service account (infra/k3s/platform.yaml),
-# with the token on disk only for the life of the script (shredded on EXIT). MCO-87.
+# Source me: read-only kubectl access to the K3s cluster as the ci-deployer service account
+# (infra/k3s/platform.yaml), with the token on disk only for the life of the script (shredded on EXIT).
+# MCO-87; since MCO-93 deploys go through Git (gitops.sh) and this account can change nothing.
 #
 # Env:
 #   K3S_DEPLOY_TOKEN  required; from `infra/k3s/setup-cluster.sh token`, a masked CI secret
@@ -9,8 +10,8 @@
 #   K3S_NODE_PORT     default 30085 (infra/k3s/platform.yaml)
 #   HOST_WORKSPACE, DOCKER_NET_FLAGS   as in sil-access.sh
 #   KUBECTL_IMAGE     default: pinned in ci/tool-images.conf
-# Gives: k3s_kubectl <args>, k3s_node_urls, k3s_require_ready_nodes, k3s_revision, k3s_wait_rollout,
-#        k3s_rollback, k3s_diagnostics
+# Gives: k3s_kubectl <args>, k3s_node_urls, k3s_require_ready_nodes, k3s_wait_rollout,
+#        k3s_runs_image <image>, k3s_diagnostics
 : "${K3S_API_URL:?}"
 # shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
 case "${K3S_DEPLOY_TOKEN:-}" in ''|'$('*) echo "K3S_DEPLOY_TOKEN is not set (docs/k3s-deployment.md)" >&2; exit 1 ;; esac
@@ -92,28 +93,13 @@ k3s_require_ready_nodes() {
   return "$bad"
 }
 
-# Newest revision number of the workload = the one that is running. 0 when it was never deployed.
-k3s_revision() {
-  local revisions
-  revisions="$(k3s_kubectl get controllerrevisions -l app.kubernetes.io/name=sensor-gateway \
-    -o jsonpath='{range .items[*]}{.revision}{"\n"}{end}')" || return 1
-  sort -n <<< "${revisions:-0}" | tail -n1
-}
-
 k3s_wait_rollout() { k3s_kubectl rollout status daemonset/sensor-gateway --timeout="$K3S_ROLLOUT_TIMEOUT"; }
 
-# Back to the revision that ran before the last deploy. Not plain `rollout undo`: after an earlier
-# rollback, "the previous revision" can be the release that failed.
-k3s_rollback() {
-  local target current
-  target="$(k3s_kubectl get daemonset sensor-gateway \
-    -o jsonpath='{.metadata.annotations.mission-control/rollback-revision}')" || return 1
-  current="$(k3s_revision)" || return 1
-  if [ -z "$target" ] || [ "$target" = 0 ] || [ "$target" = "$current" ]; then
-    echo "No earlier release to roll back to." >&2; return 1
-  fi
-  echo "--> Rolling back to revision ${target}"
-  k3s_kubectl rollout undo daemonset/sensor-gateway --to-revision="$target" && k3s_wait_rollout
+# The finished rollout must be the one that was asked for.
+k3s_runs_image() {
+  local image
+  image="$(k3s_kubectl get daemonset sensor-gateway -o jsonpath='{.spec.template.spec.containers[0].image}')" || return 1
+  [ "$image" = "$1" ] || { echo "The cluster runs ${image}, not ${1}" >&2; return 1; }
 }
 
 k3s_diagnostics() {

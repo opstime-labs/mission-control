@@ -11,7 +11,7 @@ Checked against the Trivy docs and a local run on 2026-12-18.
 | Files in this repo | Scanned? | Why |
 |---|---|---|
 | `Dockerfile`, `infra/builder/Dockerfile` | **Yes** | Trivy's Docker checks (27 checks per file) |
-| `infra/k3s/*.yaml` | **Yes** (MCO-87) | Trivy's Kubernetes checks: pod hardening, RBAC. Not the image: the manifest holds a placeholder for it |
+| `infra/k3s/**/*.yaml` | **Yes** (MCO-87) | Trivy's Kubernetes checks: pod hardening, RBAC. Not the image: the manifest holds a placeholder for it. Not Argo CD and Kyverno themselves: their manifests are downloaded at install time and checked by SHA-256 |
 | `infra/control-plane/docker-compose.yml` | **No** | Docker Compose is not a Trivy config type |
 | `ansible/**` | **No** (in practice) | Trivy's Ansible support only checks cloud modules (AWS S3); this repo has none |
 | CI files, shell scripts | No | Not IaC types; covered by review and the secret scan |
@@ -33,7 +33,7 @@ Kubernetes manifests (2026-12-24, MCO-87): no HIGH or CRITICAL. Three findings b
 
 | ID | Severity | Why it stays |
 |---|---|---|
-| KSV-0048 (role may change workloads) | MEDIUM | Deploying is what the CI account is for. It is limited to DaemonSets in one namespace, and the image policy limits what they can run |
+| KSV-0048 (role may change workloads) | MEDIUM | Deploying is what Argo CD is for (until MCO-93, the CI account). It is limited to DaemonSets in one namespace, and the image and signature policies limit what they can run |
 | KSV-0020, KSV-0021 (user and group id below 10000) | LOW | 1654 is the non-root user of the .NET chiseled images, and it owns the application files |
 
 ## 3. The gate

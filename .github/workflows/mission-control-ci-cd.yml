@@ -71,8 +71,8 @@ env:
   RELEASE_BLOB_PUBLIC_KEY: 'ci/keys/release-blob.pub'
   DEPLOY_SIL_AGENT_NAME: 'sil-agent-01'
   DEPLOY_HOST_USER: 'deployer'
-  DEPLOY_STRATEGY: ${{ vars.DEPLOY_STRATEGY || 'ANSIBLE' }}   # repository variable: ANSIBLE | STANDALONE_SSH | K3S | SKIP
-  K3S_API_URL: 'https://10.0.0.182:6443'   # MCO-87; token = secret K3S_DEPLOY_TOKEN
+  DEPLOY_STRATEGY: ${{ vars.DEPLOY_STRATEGY || 'K3S' }}   # repository variable: K3S (default) | ANSIBLE | STANDALONE_SSH | SKIP
+  K3S_API_URL: 'https://10.0.0.182:6443'   # MCO-87; secrets: K3S_DEPLOY_TOKEN (read-only), GITOPS_DEPLOY_KEY (MCO-93)
   DEPLOY_HOST_IP: 'sil-target.homelab.local'
   INGRESS_PORT: '8085'
   HEALTH_CHECK_ENDPOINT: '/health'
@@ -506,7 +506,7 @@ jobs:
         run: ci/scripts/traceability/release-report.sh rrr   # all logic shared by every CI tool
 
   # =========================================================================
-  # STAGE 6: DEPLOY TO SIL HARDWARE NODE (ANSIBLE OR SSH)
+  # STAGE 6: DEPLOY TO THE K3S NODES THROUGH ARGO CD (DEFAULT), OR TO THE SIL NODE (ANSIBLE OR SSH)
   # =========================================================================
   deploy-to-sil:
     needs: [audit-gate, release-review, publish-raw-release, container-security-and-publish]
@@ -527,8 +527,8 @@ jobs:
       - name: Check Deploy Strategy
         run: |
           case "$DEPLOY_STRATEGY" in
-            ANSIBLE|STANDALONE_SSH|K3S) echo "Deploy strategy: $DEPLOY_STRATEGY" ;;
-            *) echo "Unknown DEPLOY_STRATEGY '$DEPLOY_STRATEGY': use ANSIBLE, STANDALONE_SSH, K3S or SKIP" >&2; exit 1 ;;
+            K3S|ANSIBLE|STANDALONE_SSH) echo "Deploy strategy: $DEPLOY_STRATEGY" ;;
+            *) echo "Unknown DEPLOY_STRATEGY '$DEPLOY_STRATEGY': use K3S, ANSIBLE, STANDALONE_SSH or SKIP" >&2; exit 1 ;;
           esac
 
       - name: Verify Image & Raw Release Signatures Before Deploy
@@ -556,10 +556,12 @@ jobs:
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
         run: ci/scripts/deploy/deploy-sil.sh ssh   # all logic shared by every CI tool
 
-      # K3s nodes instead of the SIL node's Docker (MCO-87). Rolls back by itself if a pod does not become ready.
-      - name: Rolling Deploy to K3s
+      # The default (MCO-93): commits the verified digest to the branch gitops/homelab, and Argo CD deploys it to
+      # the labelled K3s nodes. Rolls back by itself if the cluster refuses it or a pod does not become ready.
+      - name: Deploy to K3s through Argo CD
         if: env.DEPLOY_STRATEGY == 'K3S'
         env:
+          GITOPS_DEPLOY_KEY: ${{ secrets.GITOPS_DEPLOY_KEY }}
           K3S_DEPLOY_TOKEN: ${{ secrets.K3S_DEPLOY_TOKEN }}
           TARGET_RELEASE_TAG: ${{ needs.audit-gate.outputs.target_release_tag }}
           IMAGE_DIGEST: ${{ needs.container-security-and-publish.outputs.image_digest }}   # deploy the verified digest
@@ -586,7 +588,8 @@ jobs:
         env:
           SIL_NODE_SSH_KEY: ${{ secrets.SIL_NODE_SSH_KEY }}
           ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
-          K3S_DEPLOY_TOKEN: ${{ secrets.K3S_DEPLOY_TOKEN }}   # used only with DEPLOY_STRATEGY=K3S
+          K3S_DEPLOY_TOKEN: ${{ secrets.K3S_DEPLOY_TOKEN }}     # used only with DEPLOY_STRATEGY=K3S
+          GITOPS_DEPLOY_KEY: ${{ secrets.GITOPS_DEPLOY_KEY }}   # the same, for a rollback
           JIRA_USER: ${{ secrets.JIRA_USER }}
           JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
           JIRA_ISSUE: ${{ needs.audit-gate.outputs.jira_id }}

@@ -1,0 +1,67 @@
+# Argo CD v3.6.7 (MCO-93), cut down to what one application needs. The resource files are not in Git:
+# infra/k3s/setup-gitops.sh downloads them and checks the SHA-256 in ../sources.sha256.
+# "namespace-install" gives Argo CD no rights outside its own namespace; ../access.yaml adds the few it needs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - namespace.yaml
+  - application-crd.yaml
+  - applicationset-crd.yaml   # not used, but the Argo CD server watches this type
+  - appproject-crd.yaml
+  - namespace-install.yaml
+images:
+  # quay.io/argoproj/argocd is pinned by version only (v3.6.7, from the checked manifest)
+  - name: public.ecr.aws/docker/library/redis   # 8.10.1-alpine
+    digest: sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
+patches:
+  # Not needed here: single sign-on, generated applications, notifications.
+  - target: {kind: Deployment, name: "argocd-(dex-server|applicationset-controller|notifications-controller)"}
+    patch: |
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: unused}
+  - target: {kind: RoleBinding, name: "argocd-(dex-server|applicationset-controller|notifications-controller)"}
+    patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata: {name: unused}
+  # On the control plane: keeps the Raspberry Pi's memory free for the gateway.
+  - target: {kind: "Deployment|StatefulSet"}
+    patch: |
+      - op: add
+        path: /spec/template/spec/nodeSelector/node-role.kubernetes.io~1control-plane
+        value: "true"
+  - target: {kind: StatefulSet, name: argocd-application-controller}
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+  - target: {kind: Deployment, name: "argocd-(server|repo-server)"}
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 512Mi}}
+  - target: {kind: Deployment, name: argocd-redis}
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 128Mi}}
+  - target: {kind: ConfigMap, name: argocd-cm}
+    patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: argocd-cm}
+      data:
+        timeout.reconciliation: 60s          # how often Argo CD looks at the Git branch
+        timeout.reconciliation.jitter: 0s
+        resource.respectRBAC: normal         # do not try to watch what ../access.yaml does not allow
+        resource.inclusions: |
+          - apiGroups: [apps]
+            kinds: [DaemonSet, ControllerRevision]
+            clusters: ["*"]
+          - apiGroups: [""]
+            kinds: [Pod]
+            clusters: ["*"]

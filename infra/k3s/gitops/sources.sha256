@@ -1,0 +1,5 @@
+9fd0da3e7097ad6d1af614fabd5c960bc7ddb00d768c3ef485a2fda6e9460df8  https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/application-crd.yaml
+980128848a8d2152b946aec6a11cdd1174b38b04587f4fba94537c040fd84202  https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/applicationset-crd.yaml
+084150a2feccd188a1dee09cd8a3a259dfacecdfb7e10037df78900f60816482  https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/appproject-crd.yaml
+4085696c4a88727a8e7c3c8b6c847b34c894faf4fff01ec2c8f573474f17bdb7  https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/namespace-install.yaml
+a93cbe980ce77142f6a5b2c0fdee72a2aaa7b1d0434116d2adbed1909dc9483e  https://github.com/kyverno/kyverno/releases/download/v1.20.0/install.yaml

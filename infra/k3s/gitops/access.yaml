@@ -1,0 +1,101 @@
+# What Argo CD and CI may do (MCO-93). Applied by an admin with infra/k3s/setup-gitops.sh.
+# Argo CD can change the workload in one namespace. It cannot touch the policies, the RBAC rules, the
+# Service or the secrets there, so a bad commit on the deploy branch cannot switch a guardrail off.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-deployer
+  namespace: mission-control
+rules:
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    verbs: [get, list, watch, create, update, patch]   # no delete
+  - apiGroups: [apps]
+    resources: [controllerrevisions]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-deployer
+  namespace: mission-control
+subjects:
+  - kind: ServiceAccount
+    name: argocd-application-controller
+    namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argocd-deployer
+---
+# The Argo CD web page: show the workload, its pods, events and logs. Read only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-viewer
+  namespace: mission-control
+rules:
+  - apiGroups: [apps]
+    resources: [daemonsets, controllerrevisions]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-viewer
+  namespace: mission-control
+subjects:
+  - kind: ServiceAccount
+    name: argocd-server
+    namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argocd-viewer
+---
+# CI reads one Application, to see whether its commit was deployed. It cannot change it or start a sync.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ci-sync-reader
+  namespace: argocd
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    resourceNames: [mission-control]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ci-sync-reader
+  namespace: argocd
+subjects:
+  - kind: ServiceAccount
+    name: ci-deployer
+    namespace: mission-control
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ci-sync-reader
+---
+# Tells Argo CD to work in this one namespace of its own cluster. Holds no credential: Argo CD uses its
+# service account.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: in-cluster
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+stringData:
+  name: in-cluster
+  server: https://kubernetes.default.svc
+  namespaces: mission-control
+  config: '{"tlsClientConfig":{"insecure":false}}'

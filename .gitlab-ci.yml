@@ -22,7 +22,7 @@ spec:
     ENABLE_INGRESS_HEALTH_CHECK:
       type: boolean
       default: true
-      description: "Verify service ingress readiness on port 8085 and trigger automated recovery ladder on failure"
+      description: "Probe the deployed service (every K3s node, or the SIL ingress) and trigger the automated recovery ladder on failure"
     ENABLE_RAW_RELEASE_PUBLISH:
       type: boolean
       default: true
@@ -37,13 +37,13 @@ spec:
       description: "Build and sign the Raspberry Pi firmware image even if no firmware file changed (main only). A push that changes one always does."
     DEPLOY_STRATEGY:
       type: string
-      default: "ANSIBLE"
+      default: "K3S"
       options:
+        - "K3S"
         - "ANSIBLE"
         - "STANDALONE_SSH"
-        - "K3S"
         - "SKIP"
-      description: "How to deploy: ANSIBLE or STANDALONE_SSH to the SIL node, K3S to the labelled cluster nodes (docs/k3s-deployment.md)"
+      description: "How to deploy: K3S to the labelled cluster nodes through Argo CD (docs/k3s-deployment.md), ANSIBLE or STANDALONE_SSH to the SIL node's Docker"
     DEPLOY_TARGET_HOST:
       type: string
       default: "sil-target.homelab.local"
@@ -107,7 +107,7 @@ variables:
   DEPLOY_SIL_AGENT_NAME: "sil-agent-01"
   DEPLOY_HOST_USER: "deployer"
   DEPLOY_STRATEGY: "$[[ inputs.DEPLOY_STRATEGY ]]"   # read by verify-and-recover.sh and release-report.sh
-  K3S_API_URL: "https://10.0.0.182:6443"             # MCO-87; token = masked, protected K3S_DEPLOY_TOKEN
+  K3S_API_URL: "https://10.0.0.182:6443"             # MCO-87; masked, protected: K3S_DEPLOY_TOKEN (read-only), GITOPS_DEPLOY_KEY (MCO-93)
 
 # GitLab's managed Secret Detection and SAST templates (both advisory; see secret_detection and
 # semgrep-sast below).
@@ -555,7 +555,7 @@ rrr_gate:
     - ci/scripts/traceability/release-report.sh rrr   # Jira text from the real gate results, not hardcoded
 
 # ==============================================================================
-# 6. DEPLOY: SIL HARDWARE NODE (ANSIBLE OR SSH)
+# 6. DEPLOY: K3S NODES THROUGH ARGO CD (DEFAULT), OR THE SIL NODE'S DOCKER (ANSIBLE OR SSH)
 # ==============================================================================
 deploy_sil:
   stage: deploy
@@ -601,7 +601,8 @@ deploy_ssh_fallback:
     reports:
       dotenv: result-deploy.env
 
-# K3s nodes instead of the SIL node's Docker (MCO-87). Rolls back by itself if a pod does not become ready.
+# The default (MCO-93): commits the verified digest to the branch gitops/homelab, and Argo CD deploys it to the
+# labelled K3s nodes. Rolls back by itself if the cluster refuses it or a pod does not become ready.
 deploy_k3s:
   stage: deploy
   needs:
