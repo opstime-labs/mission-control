@@ -2,7 +2,7 @@
 
 `DEPLOY_STRATEGY=K3S` is the default on GitLab, GitHub and Azure DevOps (MCO-93). CI does not touch the cluster: it commits the verified image digest to the branch [`gitops/homelab`](https://github.com/opstime-labs/mission-control/tree/gitops/homelab), Argo CD applies that commit, and Kyverno checks the image signature as it enters the cluster. `ANSIBLE` is still there as a choice, and both can run on the same Raspberry Pi: the Ansible ingress uses port 8085, K3s uses 30085.
 
-**Status:** the path through Argo CD and Kyverno has passed only on a throwaway 3-node cluster in Docker (K3s v1.36.4+k3s1, amd64). It has not run on the homelab yet. The runs linked in the [claims ledger](claims.md) used the earlier version, where CI changed the cluster itself.
+**Status:** in use on the homelab since 2026-12-27, on a Raspberry Pi 400 (arm64). [GitHub #325](https://github.com/opstime-labs/mission-control/actions/runs/52159801995), Azure DevOps build 112 (seen by the maintainer, no public link) and [GitLab #179](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3253050193) each deployed through Argo CD that day, one after the other, and passed the health probe. `setup-gitops.sh check` passed there too: Kyverno accepted the running image and refused an unsigned one. Rollback, a deploy with several nodes, and Kyverno or a node being down were tested only on a throwaway 3-node cluster in Docker (K3s v1.36.4+k3s1, amd64).
 
 ```mermaid
 flowchart LR

@@ -56,7 +56,7 @@ flowchart TB
 | Image scan | Trivy, on the pushed digest, amd64 and arm64 | Blocks on HIGH/CRITICAL | Done | [CVEs](docs/vulnerability-scanning.md) |
 | SBOM | CycloneDX, signed onto the digest | Blocks deploy if missing | Done | [SBOM](docs/sbom.md) |
 | Signing and provenance | cosign, Vault transit, OIDC login | Blocks deploy if verification fails | Done | [signing](docs/signing.md), [keys](docs/signing-and-keys.md) |
-| Signature check at the target | Kyverno in K3s, behind Argo CD (GitOps) | The cluster refuses an image without a valid signature | Tested on a throwaway cluster only; not on the homelab yet | [K3s](docs/k3s-deployment.md) |
+| Signature check at the target | Kyverno in K3s, behind Argo CD (GitOps) | The cluster refuses an image without a valid signature | Done | [K3s](docs/k3s-deployment.md) |
 | DAST | OWASP ZAP API scan | Findings report only; fails if ZAP reaches no endpoint | Done | [pipelines](docs/pipelines.md#dast) |
 | Findings triage | DefectDojo, Dependency-Track, Jira | Reports only | Done | [DefectDojo](docs/defectdojo.md), [Dependency-Track](docs/dependency-track.md) |
 | Firmware-style image for the Pi | ARM cross-compile, Ed25519 key in Vault, check on the Pi | The Pi refuses a changed, unsigned, wrong-board or older image | Signed, checked and installed on the Pi; wrong-board and rollback tested on emulated ARM only | [firmware](docs/firmware-signing.md) |
