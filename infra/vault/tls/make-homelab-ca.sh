@@ -8,6 +8,11 @@ set -euo pipefail
 OUT="${1:?usage: make-homelab-ca.sh <out_dir> [vault_ip]}"
 IP="${2:-10.0.0.182}"
 umask 077
+# A second run would replace the CA, and nothing that trusts the old one would accept the new one.
+if [ -e "${OUT}/ca/ca.key" ] || [ -e "${OUT}/ca/ca.crt" ]; then
+  echo "Refusing: ${OUT}/ca already holds a CA. For another or a renewed certificate: infra/tls/issue-server-cert.sh" >&2
+  exit 1
+fi
 mkdir -p "${OUT}/ca" "${OUT}/server"
 
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${OUT}/ca/ca.key"

@@ -7,33 +7,10 @@ networks:
         - subnet: 172.28.0.0/16
 
 services:
-  # ----------------------------------------------------------------------------
-  # 1. ARTIFACT & OCI REGISTRY TIER: Sonatype Nexus OSS
-  # ----------------------------------------------------------------------------
-  nexus:
-    image: sonatype/nexus3:3.70.1
-    container_name: nexus-controller
-    restart: always
-    user: "200:200"
-    environment:
-      - INSTALL4J_ADD_VM_PARAMS=-Xms2703m -Xmx2703m -XX:MaxDirectMemorySize=2703m -Djava.util.prefs.userRoot=/nexus-data/javaprefs
-    ports:
-      - "8081:8081"   # Nexus Web UI, Hosted NuGet, and Raw Binary Feeds
-      - "8082:8082"   # Private OCI / Docker Registry v2 Connector
-    volumes:
-      - /opt/nexus-data:/nexus-data
-    networks:
-      defence-control-plane:
-        ipv4_address: 172.28.0.10
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f -s http://127.0.0.1:8081/service/rest/v1/status || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 90s
+  # Nexus is not here: it has its own compose file with TLS, infra/nexus/compose.yml (MCO-95).
 
   # ----------------------------------------------------------------------------
-  # 2. CODE QUALITY & SAST STORAGE: PostgreSQL for SonarQube
+  # 1. CODE QUALITY & SAST STORAGE: PostgreSQL for SonarQube
   # ----------------------------------------------------------------------------
   sonar-db:
     image: postgres:15-alpine
@@ -56,7 +33,7 @@ services:
       retries: 5
 
   # ----------------------------------------------------------------------------
-  # 3. CODE QUALITY & SAST TIER: SonarQube Server
+  # 2. CODE QUALITY & SAST TIER: SonarQube Server
   # ----------------------------------------------------------------------------
   sonarqube:
     # SonarQube Community Build, pinned by digest. Upgrading from 9.9 LTA / 10.x needs the stepped path in
@@ -89,7 +66,7 @@ services:
       start_period: 120s
 
   # ----------------------------------------------------------------------------
-  # 4. CI/CD ORCHESTRATION TIER: Jenkins (Docker-out-of-Docker)
+  # 3. CI/CD ORCHESTRATION TIER: Jenkins (Docker-out-of-Docker)
   # Command: docker compose up -d jenkins
   # ----------------------------------------------------------------------------
   jenkins:

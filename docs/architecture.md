@@ -65,8 +65,8 @@ The app is small on purpose. The pipeline around it is the project.
 | `ci/keys/`, `ci/tool-images.conf` | Pinned public keys and SSH host key; tool images pinned by digest |
 | `src/`, `tests/` | Service, C library, unit tests, planted-bug benchmark |
 | `ansible/` | Pi provisioning, blue/green deploy, rollback, fail-safe |
-| `infra/` | [K3s deploy target](k3s-deployment.md) with Argo CD and Kyverno, and homelab platform: runners, builder image, Vault, SonarQube, Dependency-Track, DefectDojo, metrics dashboard |
+| `infra/` | [K3s deploy target](k3s-deployment.md) with Argo CD and Kyverno, and homelab platform: runners, builder image, Vault, Nexus, SonarQube, Dependency-Track, DefectDojo, metrics dashboard |
 
 ## Platform services
 
-SonarQube, Vault, Dependency-Track and DefectDojo run from compose files under `infra/`. Jenkins and Nexus still run as separately started containers; their compose services are the target and have not been applied. See [control plane setup](infra-provisioning.md). The [security metrics dashboard](security-metrics.md) (Grafana) reads from DefectDojo's database, the evidence bundles in Nexus and GitLab's API.
+SonarQube, Vault, Dependency-Track and DefectDojo run from compose files under `infra/`. Jenkins still runs as a separately started container; its compose service is the target and has not been applied. Nexus gets its own compose file with [TLS in front](nexus-tls.md) (MCO-95). See [control plane setup](infra-provisioning.md). The [security metrics dashboard](security-metrics.md) (Grafana) reads from DefectDojo's database, the evidence bundles in Nexus and GitLab's API.
