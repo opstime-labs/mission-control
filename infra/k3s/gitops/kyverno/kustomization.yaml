@@ -1,0 +1,48 @@
+# Kyverno v1.20.0 (MCO-93): only the admission controller, which checks image signatures. The resource
+# file is not in Git: infra/k3s/setup-gitops.sh downloads it and checks the SHA-256 in ../sources.sha256.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - install.yaml
+images:   # v1.20.0
+  - name: reg.kyverno.io/kyverno/kyverno
+    digest: sha256:9de49c5416ea536f00a205527197ac048abdf32c5a75d633cd9afff8928f359d
+  - name: reg.kyverno.io/kyverno/kyvernopre
+    digest: sha256:339067e083430e0c97007541bef9cfdbac89bee13f7228772c77ae8aead14b8b
+patches:
+  # Not needed here: generated resources, clean-up policies, background reports. Without their bindings
+  # the service accounts that stay behind can do nothing.
+  - target: {kind: Deployment, labelSelector: "app.kubernetes.io/component in (background-controller,cleanup-controller,reports-controller)"}
+    patch: |
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: unused}
+  - target: {kind: ClusterRoleBinding, labelSelector: "app.kubernetes.io/component in (background-controller,cleanup-controller,reports-controller)"}
+    patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata: {name: unused}
+  - target: {kind: RoleBinding, labelSelector: "app.kubernetes.io/component in (background-controller,cleanup-controller,reports-controller)"}
+    patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata: {name: unused}
+  - target: {kind: Namespace, name: kyverno}
+    patch: |
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: kyverno
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+  - target: {kind: Deployment, name: kyverno-admission-controller}
+    patch: |
+      - op: add
+        path: /spec/template/spec/nodeSelector/node-role.kubernetes.io~1control-plane
+        value: "true"
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --admissionReports=false      # nothing reads them; the last value of a flag wins

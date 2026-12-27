@@ -11,6 +11,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | `homelab-ca.crt` | TLS certificate of `vault.homelab.local` (CA SHA-256 `5A:04:6E:AE:51:89:78:2C...`) | CA private key kept offline (`infra/vault/README.md`) |
 | `k3s-server-ca.crt` | TLS certificate of the K3s API server (MCO-87). CA SHA-256 `00:39:B7:B7:2D:BB:DD:A0...`, see [k3s-deployment.md](../../docs/k3s-deployment.md) | CA private key on the K3s control-plane node |
 | `release-blob-l2-retired.pub` | Tarballs signed before Level 3 only. Not used by the pipeline | Retired: CI variable deleted, private key destroyed |
+| `github_known_hosts` | SSH host key of github.com, for commits to the deploy branch (`ci/scripts/lib/gitops.sh`, MCO-93). Fingerprint `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`, as GitHub publishes it | GitHub |
 | `sil_known_hosts` | SSH host key of the SIL node, for deploy, rollback and fail-safe (`ci/scripts/lib/sil-access.sh`, ssh and Ansible) | `/etc/ssh/ssh_host_ed25519_key` on the Pi, never leaves it |
 
 ## Setup
@@ -28,4 +29,4 @@ Here the anchor is pinned in Git, and changes to `ci/keys/` should require revie
 - No signing key is stored in GitLab. CI can only ask Vault to sign, from protected main, with a 5-minute token.
 - One key per purpose, no expiry or revocation list yet.
 - `Jenkinsfile.infra` (first-time provisioning of a fresh Pi) and the `ci_controller` playbooks, run by hand, still use trust on first use (`accept-new`). Only the release pipelines pin the host key.
-- Verification runs on the CI runner. The Pi pulls by the verified digest but does not re-verify on device.
+- Verification runs on the CI runner, and with K3s again in the cluster: Kyverno uses `cosign.pub` too, so after a key change run `infra/k3s/setup-gitops.sh apply` again. The Pi pulls by the verified digest but does not re-verify on device.

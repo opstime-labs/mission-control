@@ -1,6 +1,8 @@
 # Deployment and recovery
 
-The Raspberry Pi runs two copies of the service, blue and green, behind NGINX on port 8085. One serves traffic and the other is the stopped previous version, ready for rollback.
+The default deploy method is K3s with Argo CD: see [deploying to K3s](k3s-deployment.md). This page is about the Ansible path (`DEPLOY_STRATEGY=ANSIBLE`, and the default in Jenkins).
+
+On this path the Raspberry Pi runs two copies of the service, blue and green, behind NGINX on port 8085. One serves traffic and the other is the stopped previous version, ready for rollback.
 
 ## Deploy
 
@@ -13,8 +15,6 @@ The [`blue_green` role](../ansible/roles/blue_green/tasks/main.yml) does this:
 5. **Keep the old slot** stopped, and record the active slot on disk.
 
 An SSH-only script ([`deploy.sh`](../infra/scripts/deploy.sh)) is the fallback. It deploys by tag, not by digest.
-
-`DEPLOY_STRATEGY=K3S` deploys to the K3s cluster instead: see [deploying to K3s](k3s-deployment.md). The rest of this page is about the Ansible path.
 
 ## Recover
 

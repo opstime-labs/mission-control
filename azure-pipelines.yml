@@ -37,13 +37,13 @@ parameters:
     type: boolean
     default: true
   - name: DEPLOY_STRATEGY
-    displayName: 'Target SIL Node Deployment Strategy'
+    displayName: 'Deployment Strategy (K3S: labelled cluster nodes through Argo CD; ANSIBLE: SIL node)'
     type: string
-    default: 'ANSIBLE'
+    default: 'K3S'
     values:
+      - K3S
       - ANSIBLE
       - STANDALONE_SSH
-      - K3S
       - SKIP
   - name: DEPLOY_TARGET_HOST
     displayName: 'Target SIL Node IP / FQDN'
@@ -120,7 +120,7 @@ variables:
     value: '${{ parameters.DEPLOY_TARGET_HOST }}'
   - name: DEPLOY_STRATEGY   # read by verify-and-recover.sh and release-report.sh
     value: '${{ parameters.DEPLOY_STRATEGY }}'
-  - name: K3S_API_URL       # MCO-87; token = secret variable K3S_DEPLOY_TOKEN
+  - name: K3S_API_URL       # MCO-87; secret variables: K3S_DEPLOY_TOKEN (read-only), GITOPS_DEPLOY_KEY (MCO-93)
     value: 'https://10.0.0.182:6443'
   - name: INGRESS_PORT
     value: '${{ parameters.INGRESS_PORT }}'
@@ -492,19 +492,20 @@ stages:
                     NEXUS_USER: $(NEXUS_USER)
                     NEXUS_PASS: $(NEXUS_PASS)
 
-                # Step C: Ansible Blue/Green Cutover, or a rolling deploy to K3s (MCO-87); both use the verified digest
+                # Step C: deploy to K3s through Argo CD (default, MCO-93), or Ansible Blue/Green Cutover; both use the verified digest
                 - bash: |
                     set -euo pipefail
                     echo "##vso[task.setvariable variable=DEPLOY_RESULT;isOutput=true]started"
                     # all logic shared by every CI tool
-                    if [ "${DEPLOY_STRATEGY:-ANSIBLE}" = K3S ]; then ci/scripts/deploy/deploy-k3s.sh; else ci/scripts/deploy/deploy-sil.sh ansible; fi
+                    if [ "${DEPLOY_STRATEGY:-K3S}" = K3S ]; then ci/scripts/deploy/deploy-k3s.sh; else ci/scripts/deploy/deploy-sil.sh ansible; fi
                     echo "##vso[task.setvariable variable=DEPLOY_RESULT;isOutput=true]success"
                   name: DeployVars
-                  displayName: 'Deploy (Ansible or K3s)'
+                  displayName: 'Deploy (K3s or Ansible)'
                   env:
                     SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
                     ANSIBLE_VAULT_PASSWORD: $(ANSIBLE_VAULT_PASSWORD)
                     K3S_DEPLOY_TOKEN: $(K3S_DEPLOY_TOKEN)
+                    GITOPS_DEPLOY_KEY: $(GITOPS_DEPLOY_KEY)
                     TARGET_RELEASE_TAG: $(TARGET_RELEASE_TAG)
                     IMAGE_DIGEST: $(IMAGE_DIGEST)
 
@@ -535,7 +536,8 @@ stages:
             env:
               SIL_NODE_SSH_KEY: $(SIL_NODE_SSH_KEY)
               ANSIBLE_VAULT_PASSWORD: $(ANSIBLE_VAULT_PASSWORD)
-              K3S_DEPLOY_TOKEN: $(K3S_DEPLOY_TOKEN)   # used only with DEPLOY_STRATEGY=K3S
+              K3S_DEPLOY_TOKEN: $(K3S_DEPLOY_TOKEN)     # used only with DEPLOY_STRATEGY=K3S
+              GITOPS_DEPLOY_KEY: $(GITOPS_DEPLOY_KEY)   # the same, for a rollback
               JIRA_USER: $(JIRA_USER)
               JIRA_TOKEN: $(JIRA_TOKEN)
               JIRA_ISSUE: $(JIRA_KEY)

@@ -1,0 +1,39 @@
+# What Argo CD deploys, and from where (MCO-93). Applied by an admin with infra/k3s/setup-gitops.sh.
+# The project is the fence: this repository, this namespace, DaemonSets only.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: mission-control
+  namespace: argocd
+spec:
+  description: Sensor gateway on the labelled Raspberry Pi nodes
+  sourceRepos:
+    - https://github.com/opstime-labs/mission-control.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: mission-control
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: apps, kind: DaemonSet}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mission-control
+  namespace: argocd
+spec:
+  project: mission-control
+  source:
+    repoURL: https://github.com/opstime-labs/mission-control.git
+    targetRevision: gitops/homelab   # one commit per deploy or rollback, written by CI (ci/scripts/lib/gitops.sh)
+    path: homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mission-control
+  syncPolicy:
+    automated:
+      selfHeal: true   # a change made by hand in the cluster is put back
+      prune: false     # an empty or broken branch must not remove the running gateway
+    retry:
+      limit: 2         # for example when Kyverno cannot reach Nexus for a moment
+      backoff: {duration: 10s, factor: 2, maxDuration: 1m}

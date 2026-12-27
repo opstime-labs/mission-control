@@ -27,7 +27,7 @@ All four share one mini PC, so only one runs on every change.
 | Sign and promote | `sign-image.sh`, `attest-sbom.sh`, `promote-image.sh` | Vault login refused, signature not valid. Release tags move only after this |
 | Verify | `verify-before-deploy.sh` | Any missing or invalid signature, SBOM or provenance, or a tampered input that is accepted |
 | Approval | Tool-specific | A person must approve; the Jira comment shows each gate's real result |
-| Deploy | `deploy-sil.sh`, or [`deploy-k3s.sh`](k3s-deployment.md) (not in Jenkins) | Pre-flight checks or slot health check. See [deployment and recovery](deployment-and-recovery.md) |
+| Deploy | [`deploy-k3s.sh`](k3s-deployment.md) by default, or `deploy-sil.sh` (the only one in Jenkins) | K3s: a node that is down, an image the cluster refuses, a pod that does not become ready. SIL node: pre-flight checks or slot health check. See [deployment and recovery](deployment-and-recovery.md) |
 | Probe and recover | `verify-and-recover.sh` | An unhealthy service, or a ZAP scan that reaches no endpoint. ZAP findings report only, unless `ZAP_POLICY=enforce`. See [DAST](#dast) |
 | Evidence | `release-report.sh`, `evidence-bundle.sh` | Bundle not built, signed or stored |
 | Findings | `defectdojo-push.sh`, `dtrack-upload.sh` | Never blocks |
@@ -52,7 +52,7 @@ flowchart TB
     end
     subgraph S4["4. Raspberry Pi"]
         direction LR
-        D1["Blue/green deploy<br/>by digest"] --> D2["Health probe,<br/>rollback"] --> D3["OWASP ZAP<br/>reports only"]
+        D1["Deploy by digest:<br/>Argo CD, Kyverno checks<br/>the signature again"] --> D2["Health probe,<br/>rollback"] --> D3["OWASP ZAP<br/>reports only"]
     end
     subgraph S5["5. Findings: reports only"]
         direction LR
@@ -94,7 +94,7 @@ The results are written twice: TRX for SonarQube, Azure and the evidence bundle,
 | | GitLab CI | GitHub Actions | Azure DevOps | Jenkins |
 | :--- | :--- | :--- | :--- | :--- |
 | Approval | Manual job | Environment `production-sil` | Environment check | `input` step with timeout |
-| Deploy method | `DEPLOY_STRATEGY` when you start a pipeline | Repository variable `DEPLOY_STRATEGY`; a run started by hand never signs or deploys | Parameter `DEPLOY_STRATEGY` | Parameter |
+| Deploy method | `DEPLOY_STRATEGY` when you start a pipeline, default `K3S` | Repository variable `DEPLOY_STRATEGY`, default `K3S`; a run started by hand never signs or deploys | Parameter `DEPLOY_STRATEGY`, default `K3S` | Parameter, default `ANSIBLE`; no `K3S`, because nothing is signed |
 | Vault login | OIDC `id_tokens` | OIDC `id-token: write` | OIDC, weaker claims | None |
 | Rolled-back deploy shows as | Allowed failure (exit 2) | Warning | Succeeded with issues | Unstable |
 | SBOM and signatures | Yes | Yes | Yes | Raw release SBOM only, unsigned |
@@ -114,4 +114,5 @@ Builds run in `infra/builder`, an image with the .NET SDK, SonarScanner and C to
 
 * Jira and Nexus calls read credentials from a private temporary file (`curl -K`), so they don't appear in the process list.
 * Deploy secrets are encrypted with Ansible Vault. The SSH key and vault password are on disk only while the deploy script runs.
-* The Pi's SSH host key is pinned in `ci/keys/`, and connections to an unknown host fail.
+* The K3s token is read-only. The deploy key for the branch `gitops/homelab` is on disk only while the deploy script runs.
+* The SSH host keys of the Pi and of GitHub are pinned in `ci/keys/`, and connections to an unknown host fail.

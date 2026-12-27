@@ -39,4 +39,12 @@ COSIGN sign --yes --key hashivault://cosign \
   --signing-config /work/signing-config.json \
   --allow-http-registry \
   "${REF}"
+
+# The same signature again in cosign's older format, for Kyverno at the K3s target (MCO-93). Kyverno 1.20
+# finds the new format but fetches it over HTTPS only, and this lab's Nexus speaks plain HTTP. Remove this
+# call when Kyverno follows allowInsecureRegistry there, or when Nexus has TLS.
+COSIGN sign --yes --key hashivault://cosign \
+  --new-bundle-format=false --use-signing-config=false --tlog-upload=false \
+  --allow-http-registry \
+  "${REF}"
 echo "Signed ${REF} (Vault transit/cosign)"

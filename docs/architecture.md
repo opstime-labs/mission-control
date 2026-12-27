@@ -14,9 +14,11 @@ flowchart TB
         NEXUS["Nexus<br/>images, releases, NuGet"]
         SONAR["SonarQube"]
         FIND["DefectDojo and<br/>Dependency-Track"]
+        K3S["K3s control plane<br/>Argo CD, Kyverno"]
     end
     subgraph PI["Raspberry Pi 400: integration target"]
-        PROXY["NGINX"] --> SLOTS["Blue and green slots"]
+        POD["K3s pod<br/>(default)"]
+        PROXY["NGINX"] --> SLOTS["Blue and green slots<br/>(Ansible)"]
         WATCH["Watchdog"] -. "probes" .-> PROXY
     end
     GIT -- "jobs" --> RUN
@@ -25,7 +27,11 @@ flowchart TB
     RUN -- "sign request" --> VAULT
     RUN -- "push, verify" --> NEXUS
     RUN -- "findings" --> FIND
-    RUN -- "Ansible" --> PI
+    RUN -- "commit the digest" --> GIT
+    GIT -- "deploy branch" --> K3S
+    K3S --> POD
+    RUN -- "Ansible, by choice" --> SLOTS
+    NEXUS -- "pull by digest" --> POD
     NEXUS -- "pull by digest" --> SLOTS
 ```
 
@@ -36,8 +42,8 @@ CodeQL is the exception: it runs on GitHub-hosted runners and needs no homelab s
 | Machine | Role | Runs |
 | :--- | :--- | :--- |
 | Laptop (WSL2, Ubuntu 24.04) | Development and first-time provisioning | Git, Ansible |
-| Mini PC (Ryzen 7, 32 GB, Ubuntu) | CI and platform services | Runners, Jenkins, Nexus, SonarQube, Vault, Dependency-Track, DefectDojo |
-| Raspberry Pi 400 (4 GB, ARM64) | Systems integration lab (SIL) target | Docker, NGINX, two app slots, watchdog |
+| Mini PC (Ryzen 7, 32 GB, Ubuntu) | CI and platform services | Runners, Jenkins, Nexus, SonarQube, Vault, Dependency-Track, DefectDojo, K3s control plane with Argo CD and Kyverno |
+| Raspberry Pi 400 (4 GB, ARM64) | Systems integration lab (SIL) target | K3s agent; Docker, NGINX, two app slots, watchdog |
 
 ## The application
 
@@ -59,7 +65,7 @@ The app is small on purpose. The pipeline around it is the project.
 | `ci/keys/`, `ci/tool-images.conf` | Pinned public keys and SSH host key; tool images pinned by digest |
 | `src/`, `tests/` | Service, C library, unit tests, planted-bug benchmark |
 | `ansible/` | Pi provisioning, blue/green deploy, rollback, fail-safe |
-| `infra/` | [K3s deploy target](k3s-deployment.md) and homelab platform: runners, builder image, Vault, SonarQube, Dependency-Track, DefectDojo, metrics dashboard |
+| `infra/` | [K3s deploy target](k3s-deployment.md) with Argo CD and Kyverno, and homelab platform: runners, builder image, Vault, SonarQube, Dependency-Track, DefectDojo, metrics dashboard |
 
 ## Platform services
 

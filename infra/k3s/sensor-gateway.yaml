@@ -1,4 +1,5 @@
-# The workload, applied by CI (ci/scripts/deploy/deploy-k3s.sh), which fills in the three @...@ values.
+# The workload. CI (ci/scripts/deploy/deploy-k3s.sh) fills in the two @...@ values and commits the result to
+# the branch gitops/homelab; Argo CD applies it from there (MCO-93).
 # A DaemonSet, not a Deployment: a sensor gateway belongs to a device, so each labelled Pi runs one.
 apiVersion: apps/v1
 kind: DaemonSet
@@ -9,7 +10,6 @@ metadata:
     app.kubernetes.io/name: sensor-gateway
   annotations:
     mission-control/release: "@RELEASE_TAG@"
-    mission-control/rollback-revision: "@ROLLBACK_REVISION@"   # what was running before this deploy
 spec:
   revisionHistoryLimit: 5
   selector:

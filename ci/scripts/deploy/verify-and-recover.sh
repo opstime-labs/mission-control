@@ -3,11 +3,11 @@
 # recovery ladder:
 #   phase 1  ansible/rollback.yml, probe again; on success comment on Jira  -> exit 2 (degraded)
 #   phase 2  rollback failed: ansible/fail_safe.yml locks the node in 503    -> exit 1
-# With DEPLOY_STRATEGY=K3S (MCO-87) every labelled node is probed, ZAP scans the first one, phase 1 is a
-# rollout to the previous revision, and phase 2 only collects diagnostics (there is no 503 lock).
+# With DEPLOY_STRATEGY=K3S (MCO-87) every labelled node is probed, ZAP scans the first one, phase 1 commits
+# the previous state to the deploy branch (MCO-93), and phase 2 only collects diagnostics (there is no 503 lock).
 # Exit codes: 0 healthy, 2 recovered by rollback (adapters show a warning / UNSTABLE), 1 double fault.
 #
-# Env: DEPLOY_STRATEGY (default ANSIBLE; K3S needs lib/k3s-access.sh env instead of DEPLOY_HOST_IP and
+# Env: DEPLOY_STRATEGY (default K3S; it needs lib/k3s-access.sh and lib/gitops.sh env instead of DEPLOY_HOST_IP and
 #      sil-access.sh, and ignores HEALTH_URL and INGRESS_PORT),
 #      DEPLOY_HOST_IP, TARGET_RELEASE_TAG, HEALTH_URL (or INGRESS_PORT + HEALTH_CHECK_ENDPOINT),
 #      JIRA_* for lib/jira-comment.sh, plus lib/sil-access.sh env (only used if recovery is needed).
@@ -18,7 +18,7 @@
 #          did not run or got no 2xx answer from any endpoint in ci/zap/openapi.json (MCO-71).
 set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
-if [ "${DEPLOY_STRATEGY:-ANSIBLE}" = K3S ]; then
+if [ "${DEPLOY_STRATEGY:-K3S}" = K3S ]; then
   # shellcheck source=../lib/k3s-access.sh
   . "$SCRIPTS/lib/k3s-access.sh"
   NODE_URLS="$(k3s_node_urls)"
@@ -83,9 +83,12 @@ echo "WARNING: primary verification failed. Phase 1: automated rollback..." >&2
 # shellcheck source=../lib/jira-comment.sh
 . "$SCRIPTS/lib/jira-comment.sh"
 
-if [ "${DEPLOY_STRATEGY:-ANSIBLE}" = K3S ]; then
+if [ "${DEPLOY_STRATEGY:-K3S}" = K3S ]; then
+  # shellcheck source=../lib/gitops.sh
+  . "$SCRIPTS/lib/gitops.sh"
+  gitops_diagnostics
   k3s_diagnostics
-  if k3s_rollback && probe 3; then
+  if gitops_open && gitops_rollback "${TARGET_RELEASE_TAG:?}" && probe 3; then
     echo; echo "RECOVERY CONFIRMED: K3s is back on the previous release." >&2
     jira_comment "DEGRADED DEPLOYMENT ALERT: release candidate [${TARGET_RELEASE_TAG:-unknown}] failed the post-deployment probe on K3s. Automated rollback succeeded. The K3s nodes run the previous release."
     exit 2

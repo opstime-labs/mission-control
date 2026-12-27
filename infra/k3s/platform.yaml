@@ -10,7 +10,8 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
 ---
-# The identity CI deploys with. No pod uses it.
+# The identity CI watches a deploy with. Read only: the deploy itself is a commit that Argo CD applies
+# (MCO-93, infra/k3s/gitops/). No pod uses it.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -26,12 +27,9 @@ metadata:
 rules:
   - apiGroups: [apps]
     resources: [daemonsets]
-    verbs: [get, list, watch, create, patch]   # no delete; create cannot be limited to one name
-  - apiGroups: [apps]
-    resources: [controllerrevisions]           # rollback reads the revision history
-    verbs: [get, list]
+    verbs: [get, list, watch]
   - apiGroups: [""]
-    resources: [pods, pods/log, events]        # diagnostics when a rollout fails
+    resources: [pods, pods/log, events]   # diagnostics when a rollout fails
     verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -103,9 +101,9 @@ spec:
       targetPort: 8080
       nodePort: 30085   # not 8085: the Ansible blue/green ingress owns that port on the Pi 400
 ---
-# Only our image, only by digest. This also binds whoever holds the CI token: a tag, or an image from
-# another registry or repository, is refused by the API server. It does not check the cosign signature;
-# CI does that right before the deploy (ci/scripts/verify/verify-before-deploy.sh).
+# Only our image, only by digest. This binds everybody, Argo CD and admins too: a tag, or an image from
+# another registry or repository, is refused by the API server. The API server cannot check the cosign
+# signature itself: Kyverno does that (infra/k3s/gitops/image-signature-policy.yaml).
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
