@@ -10,7 +10,12 @@ IMAGE="firmware_dist/mission-control-fw-${TARGET_RELEASE_TAG}.img"
 # shellcheck source=../lib/sil-access.sh
 . "$(dirname "$0")/../lib/sil-access.sh"
 FW=/opt/mission-control-fw/bin/fw-update.sh
-sil_ssh "test -x ${FW}" || { echo "${FW} is not installed on the Pi (docs/firmware-signing.md, section 4)" >&2; exit 1; }
+rc=0; sil_ssh "test -x ${FW}" || rc=$?
+case "${rc}" in   # ssh itself failing gives 255
+  0) ;;
+  255) echo "No SSH connection to the Pi. Nothing was checked." >&2; exit 1 ;;
+  *) echo "${FW} is not installed on the Pi (docs/firmware-signing.md, section 4)" >&2; exit 1 ;;
+esac
 
 REMOTE="$(sil_ssh 'mktemp -d')"
 [[ "${REMOTE}" =~ ^/tmp/[A-Za-z0-9._-]+$ ]] || { echo "Unexpected temp dir on the Pi: ${REMOTE}" >&2; exit 1; }
