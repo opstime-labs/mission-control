@@ -251,8 +251,9 @@ def collect_config(db):
         if datetime.fromisoformat(x["closed_from"]) >= datetime.fromisoformat(x["closed_to"]):
             raise ValueError(f"exclusion {x['id']}: closed_from is not before closed_to")
     with db.transaction():
-        for table in ("coverage_design", "expected_report", "mttr_exclusion"):
-            db.execute(f"DELETE FROM metrics.{table}")
+        db.execute("DELETE FROM metrics.coverage_design")
+        db.execute("DELETE FROM metrics.expected_report")
+        db.execute("DELETE FROM metrics.mttr_exclusion")
         for position, row in enumerate(coverage["controls"]):
             for tool, state in row.items():
                 if tool != "control":

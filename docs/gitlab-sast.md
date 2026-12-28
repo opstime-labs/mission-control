@@ -40,7 +40,7 @@ These details come from a sandbox run before the merge, with the analyzer built 
 
 | Severity | Where | Rule | Why it is not a bug here |
 | :--- | :--- | :--- | :--- |
-| High | `infra/metrics/collector/collect.py:251` | SQL built from a string (CWE-89) | The table name comes from a fixed list of three names in the code |
+| High | `infra/metrics/collector/collect.py:251` | SQL built from a string (CWE-89) | The table name came from a fixed list of three names in the code. Since MCO-96 the three statements are written out, so the rule has nothing to flag |
 | Medium | `ci/scripts/traceability/diag-to-sarif.py:50` | XML parser (CWE-611) | It reads the report our own cppcheck run just wrote |
 | Medium | `src/native/sensor_hal.c:19` | `open()` can be a race (CWE-362) | The race needs a check before the `open()`; that check was removed in MCO-52. The rule flags every `open()` |
 
