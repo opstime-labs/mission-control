@@ -18,6 +18,8 @@ on:
       - '**.gitlab-ci.yml'
       - 'infra/firmware/**'
       - 'ci/keys/firmware.pub'
+      - 'ci/keys/firmware-root.crt'
+      - 'ci/keys/timestamp-root.crt'
       - 'ci/scripts/**/*firmware*'
       - 'ci/tests/*firmware*'
   pull_request:

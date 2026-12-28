@@ -54,6 +54,8 @@ unset VAULT_TOKEN
 ```
 Need admin again later: see "Break-glass root" below.
 
+Certificates for firmware signing (MCO-97) have their own setup script, `setup-firmware-pki.sh`: [firmware-signing.md, section 8](../../docs/firmware-signing.md#8-signing-with-certificates-mco-97-not-switched-on-yet).
+
 ## Break-glass root (re-run bootstrap, rotate keys)
 Vault 2.x requires a token even for `generate-root` (HCSEC-2026-08). With root revoked, allow it
 temporarily from the host (whoever can edit the config on the mini PC already has full control):

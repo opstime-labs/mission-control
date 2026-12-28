@@ -25,6 +25,7 @@ import native_deps  # noqa: E402
 import sbom_add_native  # noqa: E402
 
 SIG_SIZE, HEADER_SIZE = 64, 1024
+X509_MAGIC, X509_BLOCK = b"MCFW-X509-V2\n", 25600   # MCO-97, layout in ci/scripts/lib/firmware-x509.sh
 LIBRARY, SELFTEST = "lib/libsensor_hal.so", "bin/sensor-selftest"
 PATH_PROP = "mission-control:path"
 
@@ -109,8 +110,9 @@ def check(image_path, sbom_path):
         image = f.read()
     with open(sbom_path, "rb") as f:
         sbom = f.read()
-    header = image[SIG_SIZE:SIG_SIZE + HEADER_SIZE].decode("ascii")
-    payload = image[SIG_SIZE + HEADER_SIZE:]
+    start = X509_BLOCK if image.startswith(X509_MAGIC) else SIG_SIZE
+    header = image[start:start + HEADER_SIZE].decode("ascii")
+    payload = image[start + HEADER_SIZE:]
     named = [line.split("=", 1)[1] for line in header.splitlines() if line.startswith("sbom_sha256=")]
     if len(named) != 1:
         fail("the signed header names no SBOM")

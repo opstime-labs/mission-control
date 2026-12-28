@@ -346,14 +346,18 @@ build_and_test:
   - src/native/**/*
   - infra/firmware/**/*
   - ci/keys/firmware.pub
+  - ci/keys/firmware-root.crt        # not in Git yet; adding it switches to certificates (MCO-97)
+  - ci/keys/timestamp-root.crt
   - ci/scripts/auth/vault-login.sh
   - ci/scripts/build/firmware-image.sh
   - ci/scripts/in-container/firmware-cross-build.sh
+  - ci/scripts/lib/firmware-x509.sh
   - ci/scripts/lib/firmware_sbom.py
   - ci/scripts/lib/native_deps.py
   - ci/scripts/lib/sbom_add_native.py
   - ci/scripts/release/publish-firmware.sh
   - ci/scripts/sign/sign-firmware.sh
+  - ci/scripts/sign/sign-firmware-x509.sh
   - ci/scripts/sign/vault-sign-blob.sh
   - ci/scripts/verify/tamper-test-firmware.sh
   - ci/scripts/verify/verify-firmware.sh

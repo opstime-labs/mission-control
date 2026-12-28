@@ -1,10 +1,12 @@
-# Signed firmware-style image for the Raspberry Pi (MCO-80, MCO-90)
+# Signed firmware-style image for the Raspberry Pi (MCO-80, MCO-90, MCO-97)
 
 GitLab cross-compiles the C code for the Pi, packs it into one image, and signs it with a key that stays in Vault. A script on the Pi checks the image and installs it only if every check passes.
 
 **This is not hardware secure boot.** It is a signed update, checked by a program on a running Linux system. Section 5 says what that does and doesn't protect.
 
 **Status (2026-12-24):** signed in [GitLab #172](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3245300061) ([`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568012)) and checked on the real Raspberry Pi 400 ([`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568013)): it accepted the image and refused a copy with one added byte. An earlier signed image, from GitLab #155, was installed on that Pi by hand. Wrong board and rollback are tested only on emulated ARM Debian 12. The SBOM (MCO-90) came with [GitLab #176](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3246935618) on 2026-12-25: [`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19309748128) checked and uploaded it, and the same [Pi check](https://gitlab.com/opstime-labs/mission-control/-/jobs/19309748133) passed.
+
+**Being replaced (MCO-97):** signing with short-lived certificates is built and tested, but **not switched on**. Sections 1 to 7 describe what runs today; section 8 describes the new way.
 
 ## 1. Image format
 
@@ -106,3 +108,71 @@ Real secure boot is possible on this chip family: the BCM2711 boot flow can chec
 
 * `ci/tests/firmware-image-test.sh`: compiles twice and compares, six tamper cases, signed but untrue SBOMs (without cJSON, without a binary, of another image), an image that names no SBOM, unsigned image, wrong board, downgrade, broken counter, then a real install inside an emulated arm64 Debian 12 container.
 * `ci/tests/vault-gitlab-jwt-test.sh --throwaway`: the GitLab token can sign with the `firmware` key and can't read it.
+* `ci/tests/vault-firmware-pki-test.sh --throwaway`: section 8 against a real Vault, with a local timestamp server.
+
+## 8. Signing with certificates (MCO-97, not switched on yet)
+
+Each build gets its own P-256 key and a 10-minute certificate from Vault. The Pi pins only a root certificate, so the signer can change without touching the Pi.
+
+| Certificate | Key lives in | Lifetime |
+| :--- | :--- | :--- |
+| Firmware root, separate from the homelab CA used for TLS | Offline | 10 years |
+| Firmware signing CA, code signing only | Vault (`pki-firmware`), can't be read out | 3 years |
+| Build certificate, name `mission-control-firmware` | The memory of the `firmware_sign` job, deleted after one signature | 10 minutes |
+
+**The trade-off.** With the key `firmware`, the private key never leaves Vault. Here a private key exists in the CI job for a moment. In return there is no long-lived firmware signing key to steal or rotate.
+
+**The timestamp.** The certificate expires long before most installs, so an independent server (DigiCert, RFC 3161) confirms when the signature was made. The Pi checks the certificate at that time, not at the current time. A key stolen from a job is useless after 10 minutes, because the thief can't get a timestamp from the past. The Pi's own clock isn't used. The server sees only a hash. If it is down, `firmware_sign` fails and nothing is uploaded.
+
+**Image.** A block of 25600 bytes replaces the 64-byte signature. It holds the signature, both certificates and the timestamp in fixed slots ([`firmware-x509.sh`](../ci/scripts/lib/firmware-x509.sh)). Header and payload are the same as before.
+
+**What the Pi checks**, before the size, hash, board and rollback checks of section 3:
+
+1. The timestamp is valid for this signature and leads to the pinned timestamp root.
+2. The certificate leads to the pinned firmware root and was valid at that time.
+3. The certificate is for code signing only and names `mission-control-firmware`. A TLS certificate from the same CA passes step 2, so this check is needed.
+4. That certificate's key signed the header.
+
+### Switching it on
+
+The order matters. Until the last step, the pipeline signs as before.
+
+**1. Can the CI runner reach the timestamp server, and does it lead to the root we pin?** On the mini PC, from a checkout:
+
+```bash
+echo test > /tmp/t && openssl ts -query -data /tmp/t -sha256 -cert -out /tmp/t.req
+curl -sS -f -H 'Content-Type: application/timestamp-query' --data-binary @/tmp/t.req -o /tmp/t.resp http://timestamp.digicert.com
+openssl ts -verify -queryfile /tmp/t.req -in /tmp/t.resp -CAfile ci/keys/timestamp-root.crt      # Verification: OK
+```
+
+**2. Root and Vault.** Get a temporary root token ([break-glass](../infra/vault/README.md#break-glass-root-re-run-bootstrap-rotate-keys)) and set `VAULT_ADDR`, `VAULT_CACERT`, `VAULT_CLI` and `GITLAB_PROJECT_ID` as in step 4 of that README. `bootstrap.sh` doesn't have to run again.
+
+```bash
+R=~/mc-firmware-root
+infra/vault/firmware-root.sh create "$R"                            # asks for a new passphrase
+infra/vault/setup-firmware-pki.sh csr /tmp/fw-int.csr
+infra/vault/firmware-root.sh sign "$R" /tmp/fw-int.csr /tmp/fw-int.crt
+infra/vault/setup-firmware-pki.sh install /tmp/fw-int.crt "$R/root.crt"
+docker exec -e VAULT_TOKEN vault vault token revoke -self; unset VAULT_TOKEN
+```
+
+Vault warns that no authority information access is configured. That is fine: every image carries its intermediate. Then move `root.key` offline and keep `root.crt`.
+
+**3. Pi**, as an admin, from a checkout you trust. Compare the fingerprint of `root.crt` with the one that `create` printed. From here on the Pi accepts only certificates, even if `firmware.pub` is still there:
+
+```bash
+sudo install -D -o root -g root -m 755 infra/firmware/fw-update.sh /opt/mission-control-fw/bin/fw-update.sh
+sudo install -D -o root -g root -m 644 ci/keys/timestamp-root.crt /etc/mission-control-fw/timestamp-root.crt
+sudo install -D -o root -g root -m 644 root.crt /etc/mission-control-fw/root-ca.crt
+```
+
+**4. Git.** Commit `root.crt` as `ci/keys/firmware-root.crt` in a PR. Its merge runs the firmware jobs with certificates.
+
+**To go back**, revert that PR and remove `/etc/mission-control-fw/root-ca.crt` from the Pi. The Vault key `firmware` stays until the new way is proven.
+
+### Limits of this way
+
+* No revocation check on the Pi. If the signing CA in Vault is compromised, the Pi needs a new root, installed by hand.
+* Any job on protected `main` can ask for the login role. The role limits what its token can do, not which job asks.
+* The Pi's `openssl` has to read certificates and a timestamp before anything is trusted. The old format had only a fixed 64-byte signature there.
+* Not tested yet: DigiCert's real server, the homelab Vault and the real Pi. The tests use local stand-ins and emulated ARM Debian 12 and 13.
