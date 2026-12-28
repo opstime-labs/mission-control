@@ -10,8 +10,8 @@ Two linters run in the audit stage, before anything is built, on all four pipeli
 | C# formatting and code style | `dotnet format` (.NET 10 SDK in the builder) | `ci/scripts/in-container/dotnet-build-test.sh`, after restore | any change it would make | job log |
 
 `lint-scan/lint-gate.txt` holds the gate result for both linters, with a `RESULT: PASS` or
-`RESULT: FAIL` line each. The full reports show every severity, including the accepted rule,
-so the gate threshold hides nothing.
+`RESULT: FAIL` line each. The full reports show every severity, including DL3008,
+so the gate threshold hides nothing. Only an accept in a comment, like DL3066 below, is left out.
 
 ## Accepted rules
 
