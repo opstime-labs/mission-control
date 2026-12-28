@@ -11,7 +11,7 @@ Azure DevOps, Jenkins) call the same scripts, so a fix lands once. Run them from
 | `in-container/` | Runs inside the pinned builder image (called by `build/build-and-test.sh`) | `dotnet-build-test.sh`, `native-static-analysis.sh`; `firmware-cross-build.sh` (runs inside `infra/firmware/Dockerfile`) |
 | `sbom/` | CycloneDX SBOMs, SBOM attestation, upload to Dependency-Track | `sbom-image.sh`, `sbom-raw.sh`, `attest-sbom.sh`, `dtrack-upload.sh` |
 | `auth/` | OIDC token from the CI tool, exchanged for a short-lived Vault token | `github-oidc-token.sh`, `azure-oidc-token.sh`, `azure-oidc-claims.sh`, `vault-login.sh` |
-| `sign/` | 4.1 Signing with Vault transit keys | `sign-image.sh`, `vault-sign-blob.sh`, `sign-firmware.sh`, `vault-export-pubkey.sh` |
+| `sign/` | 4.1 Signing with Vault transit keys | `sign-image.sh`, `vault-sign-blob.sh`, `sign-firmware.sh`, `sign-firmware-x509.sh`, `vault-export-pubkey.sh` |
 | `verify/` | 4.2 Verify signatures, SBOMs and provenance; tamper (negative) tests | `verify-before-deploy.sh`, `verify-image.sh`, `verify-sbom.sh`, `verify-blob.sh`, `verify-release.sh`, `verify-release-provenance.sh`, `verify-evidence-bundle.sh`, `verify-firmware.sh`, `verify-firmware-on-pi.sh`, `tamper-test-*.sh` |
 | `release/` | 3. Raw release and 4.2 tag promotion | `publish-raw.sh`, `promote-image.sh`, `publish-firmware.sh`; `cancel-stale-approvals.sh` (GitHub, daily) |
 | `deploy/` | 5. SIL cutover and 6. verify & recover | `deploy-sil.sh`, `deploy-k3s.sh`, `verify-and-recover.sh` |

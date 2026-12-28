@@ -5,9 +5,13 @@
 #   fw-update.sh install <image>     check, self-test, then switch to it (root)
 #   fw-update.sh status              what is installed
 #
-# Image: 64-byte Ed25519 signature | 1024-byte header (key=value text) | payload (tar.gz)
-# Order matters: the signature is checked first, over bytes at a fixed position. Nothing in the image is
-# parsed or unpacked before that.
+# Two image formats. Which one this device accepts depends only on what an admin installed, never on the image:
+#   root-ca.crt installed   certificate format (MCO-97): 25600-byte block | header | payload. The block holds the
+#                           signature, the build certificate, the intermediate and a trusted timestamp in fixed slots.
+#   otherwise               64-byte Ed25519 signature | header | payload, checked with firmware.pub.
+# Header: 1024 bytes of key=value text. Payload: tar.gz.
+# Order matters: the signature is checked first. Header and payload are not parsed or unpacked before that. With
+# certificates, openssl does have to read the certificates and the timestamp before anything is trusted.
 #
 # NOT hardware secure boot. This is a program on a running Linux system. Whoever is root on the Pi can
 # replace this script, the public key or the rollback counter. See docs/firmware-signing.md.
@@ -16,9 +20,12 @@
 set -euo pipefail
 PUBKEY="${FW_PUBKEY:-/etc/mission-control-fw/firmware.pub}"        # installed by an admin, never by an image
 ROOT="${FW_ROOT:-/opt/mission-control-fw}"
+ROOT_CA="${FW_ROOT_CA:-/etc/mission-control-fw/root-ca.crt}"        # if present: certificates only
+TSA_ROOT="${FW_TSA_ROOT:-/etc/mission-control-fw/timestamp-root.crt}"
 STATE="${FW_STATE:-/var/lib/mission-control-fw}"                   # rollback counter
 DT="${FW_DT_COMPATIBLE:-/proc/device-tree/compatible}"
 SIG_SIZE=64; HEADER_SIZE=1024
+X509_MAGIC="MCFW-X509-V2"; X509_BLOCK=25600; SIGNER=mission-control-firmware   # layout: ci/scripts/lib/firmware-x509.sh
 PRODUCT=mission-control-sensor
 
 WORK=""
@@ -41,23 +48,77 @@ min_security_version() {
   printf '%s' "$v"
 }
 
+slot() {   # slot <image> <offset> <size> <out>: 8 digits with the length, the content, zero bytes
+  local n
+  tail -c +$(($2 + 1)) "$1" | head -c "$3" > "${WORK}/slot" || true
+  n="$(head -c 8 "${WORK}/slot" | tr -d '\0')"
+  [[ "$n" =~ ^[0-9]{8}$ ]] || refuse "signature block is damaged"
+  n=$((10#$n))
+  if [ "$n" -eq 0 ] || [ "$n" -gt $(($3 - 8)) ]; then refuse "signature block is damaged"; fi
+  tail -c +9 "${WORK}/slot" | head -c "$n" > "$4" || true
+}
+
+# Sets SIGNED_BY. Everything is checked at the time in the trusted timestamp, so a build certificate that has
+# expired since is fine, and the clock of this device (a Pi 400 has no battery for it) does not matter.
+verify_certificates() {   # verify_certificates <image>
+  local image="$1" text stamp at
+  [ -s "$TSA_ROOT" ] || refuse "no trusted timestamp root at $TSA_ROOT"
+  slot "$image" 512 512 "${WORK}/sig"
+  slot "$image" 1024 4096 "${WORK}/leaf.der"
+  slot "$image" 5120 4096 "${WORK}/int.der"
+  slot "$image" 9216 16384 "${WORK}/ts"
+  # Converted, so each file holds exactly one certificate
+  openssl x509 -inform DER -in "${WORK}/leaf.der" -out "${WORK}/leaf.crt" 2>/dev/null || refuse "build certificate is unreadable"
+  openssl x509 -inform DER -in "${WORK}/int.der" -out "${WORK}/int.crt" 2>/dev/null || refuse "intermediate certificate is unreadable"
+
+  # a. When was it signed? The time is read first, but counts only once the timestamp itself verifies.
+  text="$(openssl ts -reply -in "${WORK}/ts" -text 2>/dev/null)" || refuse "timestamp is unreadable"
+  stamp="$(sed -n 's/^Time stamp: //p' <<< "$text")"
+  at="$(LC_ALL=C date -u -d "$stamp" +%s 2>/dev/null)" || refuse "timestamp has no valid time"
+  [[ "$stamp" == *GMT && "$at" =~ ^[0-9]+$ ]] || refuse "timestamp has no valid time"
+  grep -qix 'Hash Algorithm: sha256' <<< "$text" || refuse "timestamp does not use SHA-256"
+  openssl ts -verify -data "${WORK}/sig" -in "${WORK}/ts" -CAfile "$TSA_ROOT" -attime "$at" >/dev/null 2>&1 \
+    || refuse "timestamp is not valid for this signature"
+  # b. Does the certificate lead to our root, and was it valid at that time?
+  openssl verify -x509_strict -no-CApath -no-CAstore -CAfile "$ROOT_CA" -untrusted "${WORK}/int.crt" -attime "$at" \
+    "${WORK}/leaf.crt" >/dev/null 2>&1 || refuse "certificate chain is not valid for the trusted root at the time of signing"
+  # c. Is it meant for signing firmware? openssl 3.0 cannot check the purpose "code signing", so it is done here.
+  [ "$(openssl x509 -in "${WORK}/leaf.crt" -noout -ext extendedKeyUsage 2>/dev/null | sed -n '2,$s/^ *//p')" = "Code Signing" ] \
+    || refuse "certificate is not for code signing only"
+  [ "$(openssl x509 -in "${WORK}/leaf.crt" -noout -subject -nameopt RFC2253)" = "subject=CN=$SIGNER" ] \
+    || refuse "certificate belongs to another signer"
+  # d. Did that certificate's key sign the header?
+  openssl x509 -in "${WORK}/leaf.crt" -noout -pubkey > "${WORK}/leaf.pub"
+  openssl dgst -sha256 -verify "${WORK}/leaf.pub" -signature "${WORK}/sig" "${WORK}/header" >/dev/null 2>&1 \
+    || refuse "signature is not valid for the build certificate"
+  SIGNED_BY="certificate $(openssl x509 -in "${WORK}/leaf.crt" -noout -serial | cut -d= -f2) on $stamp"
+}
+
 verify_image() {   # verify_image <image>; leaves header + payload in ${WORK}, sets VERSION and SECVER
-  local image="$1" size want_size want_hash got_hash compatible product min
+  local image="$1" front="$SIG_SIZE" size want_size want_hash got_hash compatible product min
   [ -f "$image" ] || refuse "no such file: $image"
-  [ -s "$PUBKEY" ] || refuse "no trusted public key at $PUBKEY"
+  if [ -e "$ROOT_CA" ]; then   # firmware.pub is then ignored, or the old key would stay trusted
+    front="$X509_BLOCK"
+    [ "$(head -c ${#X509_MAGIC} "$image" | tr -d '\0')" = "$X509_MAGIC" ] || refuse "image is not signed with a certificate"
+  else [ -s "$PUBKEY" ] || refuse "no trusted public key at $PUBKEY"; fi
   size="$(stat -c %s "$image")"
-  [ "$size" -gt $((SIG_SIZE + HEADER_SIZE)) ] || refuse "file is too short to be a firmware image"
-  head -c "$SIG_SIZE" "$image" > "${WORK}/sig"
-  tail -c +$((SIG_SIZE + 1)) "$image" | head -c "$HEADER_SIZE" > "${WORK}/header" || true   # head closes the pipe early
+  [ "$size" -gt $((front + HEADER_SIZE)) ] || refuse "file is too short to be a firmware image"
+  tail -c +$((front + 1)) "$image" | head -c "$HEADER_SIZE" > "${WORK}/header" || true   # head closes the pipe early
 
   # 1. Authentic: signed by our key?
-  openssl pkeyutl -verify -pubin -inkey "$PUBKEY" -rawin -in "${WORK}/header" -sigfile "${WORK}/sig" >/dev/null 2>&1 \
-    || refuse "signature is not valid for the trusted key"
+  if [ -e "$ROOT_CA" ]; then
+    verify_certificates "$image"
+  else
+    head -c "$SIG_SIZE" "$image" > "${WORK}/sig"
+    openssl pkeyutl -verify -pubin -inkey "$PUBKEY" -rawin -in "${WORK}/header" -sigfile "${WORK}/sig" >/dev/null 2>&1 \
+      || refuse "signature is not valid for the trusted key"
+    SIGNED_BY="key  $(openssl pkey -pubin -in "$PUBKEY" -outform DER | sha256sum | cut -c1-16)"
+  fi
   # 2. Complete: is the payload the one the signed header describes? (size first: no extra bytes allowed)
   [ "$(field format '^[a-z0-9-]+$')" = "mission-control-fw-v1" ] || refuse "unknown image format"
   want_size="$(field payload_size '^[0-9]{1,10}$')"
-  [ "$size" -eq $((SIG_SIZE + HEADER_SIZE + want_size)) ] || refuse "file size does not match the signed header"
-  tail -c +$((SIG_SIZE + HEADER_SIZE + 1)) "$image" > "${WORK}/payload"
+  [ "$size" -eq $((front + HEADER_SIZE + want_size)) ] || refuse "file size does not match the signed header"
+  tail -c +$((front + HEADER_SIZE + 1)) "$image" > "${WORK}/payload"
   want_hash="$(field payload_sha256 '^[0-9a-f]{64}$')"
   got_hash="$(sha256sum "${WORK}/payload" | cut -d' ' -f1)"
   [ "$got_hash" = "$want_hash" ] || refuse "payload hash does not match the signed header"
@@ -75,7 +136,7 @@ verify_image() {   # verify_image <image>; leaves header + payload in ${WORK}, s
   [ "$((10#$SECVER))" -ge "$((10#$min))" ] || refuse "rollback: image has security version $SECVER, this device needs $min or higher"
   echo "VERIFIED: $VERSION for $compatible, security version $SECVER (device minimum $min)"
   echo "          payload sha256 $got_hash"
-  echo "          signed by key  $(openssl pkey -pubin -in "$PUBKEY" -outform DER | sha256sum | cut -c1-16)"
+  echo "          signed by $SIGNED_BY"
 }
 
 install_image() {

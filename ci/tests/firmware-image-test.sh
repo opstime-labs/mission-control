@@ -3,7 +3,9 @@
 # Ed25519 key signs here; ci/tests/vault-gitlab-jwt-test.sh covers the Vault side.
 #   ci/tests/firmware-image-test.sh
 # 1. cross-compile + pack, twice: same bytes. 2. tamper tests, SBOM checks. 3. board and rollback checks.
-# 4. install on Debian 12 arm64 under QEMU emulation (skipped with a warning if arm64 cannot run here;
+# 4. certificate format (MCO-97): tamper tests, and a device never trusts the old key and certificates together.
+#    Throwaway certificates made with openssl; ci/tests/vault-firmware-pki-test.sh covers Vault.
+# 5. install on Debian 12 arm64 under QEMU emulation (skipped with a warning if arm64 cannot run here;
 #    enable it with the binfmt image from ci/tool-images.conf).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -78,11 +80,50 @@ refused "older signed image" "${WORK}/pi/v1.img" "rollback"
 echo garbage > "${FW_STATE}/security_version"
 refused "unreadable counter" "${WORK}/pi/v1.img" "rollback counter is unreadable"
 
+echo 0 > "${FW_STATE}/security_version"
+C="${WORK}/ca"; mkdir "$C"
+ec() { openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$1" 2>/dev/null; }
+FIRMWARE_ROOT_PASS_FILE="${WORK}/pass"; export FIRMWARE_ROOT_PASS_FILE; openssl rand -hex 16 > "${WORK}/pass"
+infra/vault/firmware-root.sh create "$C/root" >/dev/null
+ec "$C/int.key"; openssl req -new -key "$C/int.key" -subj "/CN=Test signing CA" -out "$C/int.csr"
+infra/vault/firmware-root.sh sign "$C/root" "$C/int.csr" "$C/int.crt" >/dev/null 2>&1
+ec "$C/leaf.key"; openssl req -new -key "$C/leaf.key" -subj "/CN=mission-control-firmware" -out "$C/leaf.csr"
+printf 'keyUsage=critical,digitalSignature\nextendedKeyUsage=codeSigning\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n' > "$C/ext"
+openssl x509 -req -in "$C/leaf.csr" -CA "$C/int.crt" -CAkey "$C/int.key" -set_serial 7 -days 1 -extfile "$C/ext" -out "$C/leaf.crt" 2>/dev/null
+openssl x509 -in "$C/int.crt" -outform DER -out "$C/int.der"; openssl x509 -in "$C/leaf.crt" -outform DER -out "$C/leaf.der"
+python3 ci/tests/lib/test-tsa.py init "$C/tsa"; export FIRMWARE_TSA_ROOT="$C/tsa/root.crt"
+# shellcheck source=../scripts/lib/firmware-x509.sh
+. ci/scripts/lib/firmware-x509.sh
+sign_x509() {   # sign_x509 <base> <image>
+  openssl dgst -sha256 -sign "$C/leaf.key" -out "$C/sig" "$1.header"
+  python3 ci/tests/lib/test-tsa.py stamp "$C/tsa" "$C/sig" "$C/ts"
+  fw2_pack "$C/sig" "$C/leaf.der" "$C/int.der" "$C/ts" "$1.header" "$1.payload" "$2"
+}
+sign_x509 "${WORK}/a/mission-control-fw-1.0" "${WORK}/pi/x1.img"
+sign_x509 "${WORK}/c/mission-control-fw-2.0" "${WORK}/pi/x2.img"
+ci/scripts/verify/verify-firmware-sbom.sh "${WORK}/pi/x1.img" "${SBOM}" "$C/root/root.crt"
+ci/scripts/verify/tamper-test-firmware.sh "${WORK}/pi/x1.img" "${SBOM}" "$C/root/root.crt"
+FW_ROOT_CA="${WORK}/absent" refused "certificate image on a device that only has the old key" "${WORK}/pi/x1.img" "signature is not valid for the trusted key"
+export FW_ROOT_CA="$C/root/root.crt" FW_TSA_ROOT="$C/tsa/root.crt"   # FW_PUBKEY is still set, on purpose
+refused "old key image on a device with the root installed" "${WORK}/pi/v1.img" "not signed with a certificate"
+FW_TSA_ROOT="${WORK}/absent" refused "no timestamp root installed" "${WORK}/pi/x1.img" "no trusted timestamp root"
+FW_TSA_ROOT="$C/root/root.crt" refused "timestamp from an unknown server" "${WORK}/pi/x1.img" "timestamp is not valid"
+infra/vault/firmware-root.sh create "$C/root2" >/dev/null
+FW_ROOT_CA="$C/root2/root.crt" refused "chain to another root with the same name" "${WORK}/pi/x1.img" "certificate chain is not valid"
+python3 - "${WORK}/pi/x1.img" "${WORK}/slot.img" <<'PY'
+import sys
+b = bytearray(open(sys.argv[1], "rb").read()); b[1024:1032] = b"99999999"; open(sys.argv[2], "wb").write(b)
+PY
+refused "a slot length that points outside" "${WORK}/slot.img" "signature block is damaged"
+"$FW" verify "${WORK}/pi/x1.img" || fail "valid certificate image refused"
+pass "certificate image accepted"
+unset FW_ROOT_CA FW_TSA_ROOT
+
 if [ "$(docker run --rm --platform linux/arm64 "${PI_IMAGE}" uname -m 2>/dev/null)" != aarch64 ]; then
   echo "WARNING: arm64 containers do not run here; the install test was SKIPPED" >&2
   echo "CHECKS PASSED, install test skipped"; exit 0
 fi
-cp "$FW" "${WORK}/fw.pub" "${WORK}/dt" "${WORK}/pi/"
+cp "$FW" "${WORK}/fw.pub" "${WORK}/dt" "${WORK}/pi/"; cp "$C/root/root.crt" "${WORK}/pi/root-ca.crt"; cp "$C/tsa/root.crt" "${WORK}/pi/timestamp-root.crt"
 cat > "${WORK}/pi/run.sh" <<'PI'
 set -euo pipefail
 mkdir -p /etc/mission-control-fw; cp /pi/fw.pub /etc/mission-control-fw/firmware.pub
@@ -94,8 +135,13 @@ if bash /pi/fw-update.sh install /pi/unsigned.img; then echo "unsigned accepted"
 bash /pi/fw-update.sh status
 [ "$(readlink /opt/mission-control-fw/current)" = releases/2.0 ]
 /opt/mission-control-fw/current/bin/sensor-selftest
+# the switch to certificates (MCO-97): from here on only certificates count, although firmware.pub is still there
+cp /pi/root-ca.crt /pi/timestamp-root.crt /etc/mission-control-fw/
+if bash /pi/fw-update.sh install /pi/v2.img; then echo "old key accepted after the switch"; exit 1; fi
+if bash /pi/fw-update.sh install /pi/x1.img; then echo "downgrade accepted"; exit 1; fi
+bash /pi/fw-update.sh install /pi/x2.img
 [ -z "$(ls -d /opt/mission-control-fw/.staging.* 2>/dev/null)" ] || { echo "staging left behind"; exit 1; }
 PI
 docker run --rm --platform linux/arm64 --network none -v "${WORK}/pi:/pi:ro" "${PI_IMAGE}" bash /pi/run.sh || fail "install on arm64"
-pass "install on Debian 12 arm64 (emulated): v1, then v2; downgrade and unsigned refused, v2 stays active"
+pass "install on Debian 12 arm64 (emulated): v1, then v2; downgrade and unsigned refused, v2 stays active; then the switch to certificates"
 echo "ALL CHECKS PASSED"
