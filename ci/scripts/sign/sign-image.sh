@@ -40,11 +40,4 @@ COSIGN signing-config create --out /work/signing-config.json
 COSIGN sign --yes --key hashivault://cosign \
   --signing-config /work/signing-config.json \
   "${REF}"
-
-# The same signature again in cosign's older format, for Kyverno at the K3s target (MCO-93). Kyverno 1.20
-# finds the new format but fetches it over HTTPS only, with a certificate it trusts. Remove this call once
-# the cluster has the homelab CA (setup-gitops.sh, MCO-95).
-COSIGN sign --yes --key hashivault://cosign \
-  --new-bundle-format=false --use-signing-config=false --tlog-upload=false \
-  "${REF}"
 echo "Signed ${REF} (Vault transit/cosign)"

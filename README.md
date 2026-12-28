@@ -96,7 +96,7 @@ curl localhost:8080/api/sensors/health   # simulated values from the native C li
 * **Jenkins doesn't sign.** It has no identity Vault can trust, so it promotes after the scan alone. Azure signs, but with weaker identity checks than GitLab and GitHub.
 * **Looser traceability on the ports.** Only GitLab checks every commit and looks the issue up in Jira.
 * **Not air-gapped.** CI restores NuGet packages through a private Nexus, but still pulls public images and the Trivy database.
-* **Homelab trust model.** One operator, self-hosted runners with Docker socket access, and a plain-HTTP registry on a private network. Vault keys are software keys, not HSM-backed.
+* **Homelab trust model.** One operator, self-hosted runners with Docker socket access, and a private registry with a certificate from a homelab CA. Vault keys are software keys, not HSM-backed.
 * **Provenance is self-attested.** It uses the SLSA format but isn't SLSA Build Level 3. This is artifact signing, not hardware secure boot.
 * **No compliance claim.** Nothing here is certified or assessed against any standard.
 

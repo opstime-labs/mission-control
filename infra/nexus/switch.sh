@@ -2,7 +2,7 @@
 # Move the running Nexus container behind nginx with TLS (MCO-95). Run on the mini PC with sudo.
 #   sudo infra/nexus/switch.sh check      can the switch run? changes nothing
 #   sudo infra/nexus/switch.sh apply      backup while Nexus runs, stop it, copy the rest, start it with nginx
-#   sudo infra/nexus/switch.sh rollback   back to the container that ran before, on plain HTTP
+#   sudo infra/nexus/switch.sh rollback   back to the container that ran before, on plain HTTP only
 # If apply fails or is interrupted, it goes back by itself. Same data folder and same Nexus image before and
 # after, so nothing written in between is lost. The old container is kept, stopped, as nexus-before-tls.
 # Env (defaults fit the homelab): NEXUS_CONTAINER nexus, NEXUS_DATA /opt/nexus-data, NEXUS_TLS_DIR
@@ -53,7 +53,7 @@ go_back() {
   if exists "$OLD"; then docker rename "$OLD" "$NEXUS_CONTAINER"; fi
   docker update --restart=always "$NEXUS_CONTAINER" >/dev/null
   docker start "$NEXUS_CONTAINER" >/dev/null
-  echo "Back on the old container, plain HTTP. Nexus needs a minute or two to start."
+  echo "Back on the old container, plain HTTP only: clients that use https:// stop working. Nexus needs a minute or two to start."
 }
 
 case "${1:-}" in
@@ -76,7 +76,7 @@ case "${1:-}" in
     docker compose up -d --wait --wait-timeout 300
     NEXUS_IP=127.0.0.1 ./check.sh
     trap - EXIT INT TERM HUP
-    echo "Done ($(date +%T)). Backup: $BACKUP. HTTP and HTTPS both work now; next: move the clients (docs/nexus-tls.md)."
+    echo "Done ($(date +%T)). Backup: $BACKUP. Nexus answers on HTTPS only now (docs/nexus-tls.md)."
     ;;
   rollback)
     exists "$OLD" || die "no $OLD container: there is nothing to go back to"
