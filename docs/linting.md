@@ -10,16 +10,20 @@ Two linters run in the audit stage, before anything is built, on all four pipeli
 | C# formatting and code style | `dotnet format` (.NET 10 SDK in the builder) | `ci/scripts/in-container/dotnet-build-test.sh`, after restore | any change it would make | job log |
 
 `lint-scan/lint-gate.txt` holds the gate result for both linters, with a `RESULT: PASS` or
-`RESULT: FAIL` line each. The full reports show every severity, including the accepted rule,
-so the gate threshold hides nothing.
+`RESULT: FAIL` line each. The full reports show every severity, including DL3008,
+so the gate threshold hides nothing. Only an accept in a comment, like DL3066 below, is left out.
 
-## Accepted rule
+## Accepted rules
 
 **DL3008** (pin versions in `apt-get install`). Ubuntu removes old package versions from its
 archive, so exact pins break rebuilds within weeks. Instead the base image is a fixed release
 (noble), the builder image is pinned by digest and scanned, and the release image is chiseled
 (no apt). Accepted in `.hadolint.yaml`; re-decide if the build moves to a snapshot archive.
 hadolint has no expiry field, so this accept does not expire on its own (unlike the Trivy accepts).
+
+**DL3066** (non-numeric `USER`), on one line of `Dockerfile` only. `$APP_UID` is 1654, set by the .NET base image,
+so the built image has a numeric user id. Accepted in a comment above the line (MCO-96), so it is left out of the full
+report too. An accept in DefectDojo came back as a new finding each time the line moved.
 
 ## What the first run found (2026-12-20)
 

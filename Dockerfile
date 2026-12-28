@@ -37,6 +37,8 @@ RUN dotnet publish MissionControl.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 WORKDIR /app
 
+# The .NET base image sets APP_UID to 1654, so the user id in the built image is a number.
+# hadolint ignore=DL3066
 USER $APP_UID
 COPY --from=build --chown=$APP_UID:$APP_UID /app/publish .
 
