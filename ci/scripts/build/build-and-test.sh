@@ -20,6 +20,8 @@ read -r -a NET_FLAGS <<< "${DOCKER_NET_FLAGS:---network host}"
 
 # shellcheck source=../lib/nexus-docker-login.sh
 . "$(dirname "$0")/../lib/nexus-docker-login.sh"
+# shellcheck source=../lib/nexus-ca.sh
+. "$(dirname "$0")/../lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 
 # Supply chain (MCO-53): only run the build inside a builder image that is pinned BY DIGEST,
 # signed by our Vault key and carries a signed SBOM. Pin format: registry/repo:tag@sha256:<digest>
@@ -57,7 +59,7 @@ builder_run() {   # builder_run [restore]   (dotnet-build-test.sh: 'restore' = l
     -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp/.dotnet -e NUGET_PACKAGES=/workspace/.nuget_packages \
     -e PATH=/usr/local/bin:/usr/bin:/bin \
     -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e ContinuousIntegrationBuild=true \
-    -e SONAR_TOKEN -e SONAR_HOST_URL -e SONAR_PROJECT_KEY -e NUGET_SOURCE_URL \
+    -e SONAR_TOKEN -e SONAR_HOST_URL -e SONAR_PROJECT_KEY -e NUGET_SOURCE_URL "${NEXUS_CA_FLAGS[@]}" \
     "$BUILDER_REF" \
     bash /workspace/ci/scripts/in-container/dotnet-build-test.sh "$@"
 }

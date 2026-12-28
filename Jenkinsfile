@@ -79,7 +79,7 @@ pipeline {
         )
         string(
             name: 'NEXUS_RAW_HOST_URL',
-            defaultValue: 'http://nexus.homelab.local:8081/repository/raw-hosted',
+            defaultValue: 'https://nexus.homelab.local:8081/repository/raw-hosted',
             description: 'Internal Nexus raw release artifacts base URL'
         )
         string(
@@ -114,7 +114,7 @@ pipeline {
         // -------------------------------------------------------------------------
         REGISTRY_HOST                     = 'nexus.homelab.local:8082'
         IMAGE_NAME                        = 'mission-control/sensor-gateway'
-        NEXUS_RAW_BASE                    = "${params.NEXUS_RAW_HOST_URL ?: 'http://nexus.homelab.local:8081/repository/raw-hosted'}"
+        NEXUS_RAW_BASE                    = "${params.NEXUS_RAW_HOST_URL ?: 'https://nexus.homelab.local:8081/repository/raw-hosted'}"
         DOTNET_BUILDER_IMAGE              = 'nexus.homelab.local:8082/infrastructure/dotnet-builder:10.0-jdk21-sonar12.2.0-r7@sha256:714e46f6569a5e4985169d4fd379eaf8594939fe99244d1c774b63160ecf622a'
         SONAR_HOST_URL                    = "${params.SONAR_HOST_URL ?: 'http://nexus.homelab.local:9000'}"
         SONAR_PROJECT_KEY                 = 'mission-control-api'

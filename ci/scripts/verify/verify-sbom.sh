@@ -15,6 +15,8 @@ set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/tool-images.sh
 . "${SCRIPTS}/lib/tool-images.sh"   # COSIGN_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "${SCRIPTS}/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 REF="${1:?usage: verify-sbom.sh <image@sha256:digest> <cosign.pub>}"
 PUB="${2:?missing public key path}"
 [[ "${REF}" == *@sha256:* ]] || { echo "Refusing to verify a tag; pass image@sha256:digest" >&2; exit 2; }
@@ -31,12 +33,12 @@ if [ -n "${NEXUS_USER:-}" ]; then
 fi
 
 ARGS=(verify-attestation --key /work/cosign.pub --type cyclonedx
-      --insecure-ignore-tlog=true --allow-http-registry "${REF}")
+      --insecure-ignore-tlog=true "${REF}")
 RC=0
 case "${RUNNER}" in
   local)  cosign "${ARGS[@]/\/work/${WORK}}" > "${WORK}/att.jsonl" 2> "${WORK}/err.log" || RC=$? ;;
   docker) docker run --rm --network host -u "$(id -u):$(id -g)" -e DOCKER_CONFIG=/work/docker \
-            -v "${WORK}:/work" -w /work "${COSIGN_IMAGE}" "${ARGS[@]}" \
+            -v "${WORK}:/work" -w /work "${NEXUS_CA_FLAGS[@]}" "${COSIGN_IMAGE}" "${ARGS[@]}" \
             > "${WORK}/att.jsonl" 2> "${WORK}/err.log" || RC=$? ;;
   *) echo "COSIGN_RUNNER must be docker or local" >&2; exit 2 ;;
 esac

@@ -46,8 +46,9 @@ EOF
 ```
 
 ### Docker Daemon Trust Configuration (/etc/docker/daemon.json)
-The registry on port 8082 still accepts plain HTTP while its clients move to HTTPS ([nexus-tls.md](nexus-tls.md)). Until that is finished, instruct the local Docker daemon to trust this endpoint without prompting for TLS:
+The registry on port 8082 has a certificate from the homelab CA ([nexus-tls.md](nexus-tls.md)). Give that CA to Docker. `insecure-registries` stays only until plain HTTP is closed:
 ```bash
+sudo install -D -m 644 ci/keys/homelab-ca.crt /etc/docker/certs.d/nexus.homelab.local:8082/ca.crt
 sudo mkdir -p /etc/docker
 sudo tee /etc/docker/daemon.json << 'EOF'
 {

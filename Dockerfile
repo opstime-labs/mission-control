@@ -12,11 +12,12 @@ COPY Directory.Build.props nuget.config ./
 COPY src/MissionControl.Api/MissionControl.Api.csproj src/MissionControl.Api/
 COPY src/MissionControl.Api/packages.lock.json src/MissionControl.Api/
 
-# Mount the Nexus URL as a BuildKit secret only for the restore step
+# Mount the Nexus URL and the CA of its certificate as BuildKit secrets, only for the restore step
 RUN --network=host \
     --mount=type=secret,id=nuget_source_url \
+    --mount=type=secret,id=nexus_ca,target=/run/nexus-ca/ca.crt \
     NUGET_SOURCE_URL="$(cat /run/secrets/nuget_source_url 2>/dev/null || echo 'https://api.nuget.org/v3/index.json')" && \
-    export NUGET_SOURCE_URL && \
+    export NUGET_SOURCE_URL SSL_CERT_DIR=/etc/ssl/certs:/run/nexus-ca && \
     dotnet restore "src/MissionControl.Api/MissionControl.Api.csproj" \
     --configfile nuget.config \
     --locked-mode

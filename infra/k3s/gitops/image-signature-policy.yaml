@@ -32,8 +32,7 @@ spec:
     verifyDigest: true
     required: true
   credentials:
-    allowInsecureRegistry: true   # the lab's Nexus speaks plain HTTP; the signature is what protects the image
-    secrets: [nexus-pull]         # in the kyverno namespace
+    secrets: [nexus-pull]   # in the kyverno namespace. TLS: the homelab CA, see kyverno/kustomization.yaml
   attestors:
     - name: release
       cosign:

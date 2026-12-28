@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Node side of the K3s deploy target (MCO-87). Run on each Raspberry Pi that should run the gateway:
 #   sudo ./prepare-node.sh
-# 1. checks what K3s needs   2. tells containerd that the lab's Nexus registry speaks plain HTTP
+# 1. checks what K3s needs   2. gives containerd the CA of the lab's Nexus registry (HTTPS, MCO-95)
 # 3. (re)starts k3s-agent and enables it at boot
 # It does not touch Docker, the blue/green containers or /opt/mission-control.
 set -euo pipefail
 [ "$EUID" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
 REGISTRY=nexus.homelab.local:8082
 FILE=/etc/rancher/k3s/registries.yaml
+CA=/etc/rancher/k3s/homelab-ca.crt
+CA_SOURCE="$(dirname "$0")/../../ci/keys/homelab-ca.crt"
+[ -s "$CA_SOURCE" ] || { echo "$CA_SOURCE is missing: run this from a checkout of the repository." >&2; exit 1; }
 
 systemctl cat k3s-agent >/dev/null 2>&1 || { echo "k3s-agent is not installed on this node." >&2; exit 1; }
 getent hosts "${REGISTRY%:*}" >/dev/null || { echo "${REGISTRY%:*} does not resolve: add it to /etc/hosts." >&2; exit 1; }
@@ -17,12 +20,17 @@ if [ -f /sys/fs/cgroup/cgroup.controllers ] && ! grep -qw memory /sys/fs/cgroup/
   echo "/boot/firmware/cmdline.txt, reboot, and run this again." >&2; exit 1
 fi
 
-WANT="$(printf 'mirrors:\n  "%s":\n    endpoint:\n      - "http://%s"\n' "$REGISTRY" "$REGISTRY")"
-if [ -f "$FILE" ] && [ "$(cat "$FILE")" != "$WANT" ]; then
+MIRROR='mirrors:\n  "%s":\n    endpoint:\n      - "%s://%s"\n'
+# shellcheck disable=SC2059  # the format is the constant above
+OLD="$(printf "$MIRROR" "$REGISTRY" http "$REGISTRY")"   # what this script wrote before Nexus had TLS
+# shellcheck disable=SC2059
+WANT="$(printf "$MIRROR" "$REGISTRY" https "$REGISTRY"; printf 'configs:\n  "%s":\n    tls:\n      ca_file: %s\n' "$REGISTRY" "$CA")"
+if [ -f "$FILE" ] && [ "$(cat "$FILE")" != "$WANT" ] && [ "$(cat "$FILE")" != "$OLD" ]; then
   echo "$FILE already has other content. Add this to it by hand, then run: systemctl restart k3s-agent" >&2
   echo "$WANT" >&2; exit 1
 fi
 install -d -m 755 "$(dirname "$FILE")"
+install -m 644 "$CA_SOURCE" "$CA"
 printf '%s\n' "$WANT" > "$FILE"
 systemctl enable k3s-agent
 systemctl restart k3s-agent

@@ -8,6 +8,8 @@
 set -euo pipefail
 # shellcheck source=../lib/tool-images.sh
 . "$(dirname "$0")/../lib/tool-images.sh"   # COSIGN_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "$(dirname "$0")/../lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 REF="${1:?usage: sign-image.sh <image@sha256:digest>}"
 [[ "${REF}" == *@sha256:* ]] || { echo "Refusing to sign a tag; pass image@sha256:digest" >&2; exit 2; }
 : "${VAULT_ADDR:?missing}" "${VAULT_TOKEN:?missing (log in to Vault first)}" "${VAULT_CACERT:?missing}" "${COSIGN_IMAGE:?missing}"
@@ -29,7 +31,7 @@ COSIGN() {
     -e VAULT_ADDR -e VAULT_TOKEN \
     -e VAULT_CACERT=/work/vault-ca.crt \
     -e DOCKER_CONFIG=/work/docker \
-    -v "${WORK}:/work" -w /work \
+    -v "${WORK}:/work" -w /work "${NEXUS_CA_FLAGS[@]}" \
     "${COSIGN_IMAGE}" "$@"
 }
 
@@ -37,14 +39,12 @@ COSIGN() {
 COSIGN signing-config create --out /work/signing-config.json
 COSIGN sign --yes --key hashivault://cosign \
   --signing-config /work/signing-config.json \
-  --allow-http-registry \
   "${REF}"
 
 # The same signature again in cosign's older format, for Kyverno at the K3s target (MCO-93). Kyverno 1.20
-# finds the new format but fetches it over HTTPS only, and this lab's Nexus speaks plain HTTP. Remove this
-# call when Kyverno follows allowInsecureRegistry there, or when Nexus has TLS.
+# finds the new format but fetches it over HTTPS only, with a certificate it trusts. Remove this call once
+# the cluster has the homelab CA (setup-gitops.sh, MCO-95).
 COSIGN sign --yes --key hashivault://cosign \
   --new-bundle-format=false --use-signing-config=false --tlog-upload=false \
-  --allow-http-registry \
   "${REF}"
 echo "Signed ${REF} (Vault transit/cosign)"

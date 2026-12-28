@@ -15,6 +15,8 @@ set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/tool-images.sh
 . "$SCRIPTS/lib/tool-images.sh"   # CRANE_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "$SCRIPTS/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 REF="${1:?usage: promote-image.sh <image@sha256:digest>}"
 [[ "$REF" == *@sha256:* ]] || { echo "Refusing to promote a tag; pass image@sha256:digest" >&2; exit 2; }
 : "${TARGET_RELEASE_TAG:?}" "${NEXUS_USER:?}" "${NEXUS_PASS:?}" "${REGISTRY_HOST:?}" "${CRANE_IMAGE:?}"
@@ -28,15 +30,15 @@ else
   "$SCRIPTS/verify/verify-image.sh" "$REF" "$COSIGN_PUBLIC_KEY_PATH"   # exits non-zero: no tag moves
 fi
 
-# One throwaway container, no volume mounts (works under Jenkins DooD too). The password goes
-# in by name (-e NEXUS_PASS) and stdin, never on a command line. --insecure: plain-HTTP Nexus.
+# One throwaway container. The password goes in by name (-e NEXUS_PASS) and stdin, never on a
+# command line.
 export NEXUS_USER NEXUS_PASS REGISTRY_HOST REF
-docker run --rm --network host -e NEXUS_USER -e NEXUS_PASS -e REGISTRY_HOST -e REF \
+docker run --rm --network host -e NEXUS_USER -e NEXUS_PASS -e REGISTRY_HOST -e REF "${NEXUS_CA_FLAGS[@]}" \
   --entrypoint sh "$CRANE_IMAGE" -c '
     set -eu
     printf "%s" "$NEXUS_PASS" | crane auth login "$REGISTRY_HOST" -u "$NEXUS_USER" --password-stdin >/dev/null 2>&1 \
       || { echo "Registry login to $REGISTRY_HOST failed" >&2; exit 1; }   # quiet: hides the plaintext-config warning
     for tag in "$@"; do
-      crane tag --insecure "$REF" "$tag"
+      crane tag "$REF" "$tag"
       echo "--> Promoted ${REF%@*}:${tag} -> ${REF#*@}"
     done' sh "${TAGS[@]}"

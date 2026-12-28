@@ -51,9 +51,9 @@ Limits:
 * The deploy key can write to every branch that has no protection rule, because GitHub cannot limit it to one. `main` is protected.
 * With Kyverno or Nexus down, nothing new is admitted to this namespace. Running pods keep running, and other namespaces are not affected. A cluster admin can switch the check off: Kyverno removes its webhooks when it is scaled to zero. The "only our image, only by digest" policy stays.
 * The Argo CD image is pinned by version, not by digest. Kyverno and redis are pinned by digest.
-* Each image is signed twice, in cosign's new and old format, because Kyverno 1.20 cannot fetch the new one from a plain-HTTP registry. TLS on Nexus would remove the need ([`sign-image.sh`](../ci/scripts/sign/sign-image.sh)).
+* Each image is signed twice, in cosign's new and old format, because Kyverno 1.20 cannot fetch the new one from a plain-HTTP registry. Now that Nexus has TLS, the old format can go once the cluster trusts the homelab CA ([nexus-tls.md](nexus-tls.md), [`sign-image.sh`](../ci/scripts/sign/sign-image.sh)).
 * The CI token and the deploy key are stored secrets, not OIDC.
-* Nexus speaks plain HTTP, so the pull secret crosses the private network unencrypted.
+* The nodes and Kyverno check the certificate of Nexus against the homelab CA. When that CA is replaced, run `prepare-node.sh` and `setup-gitops.sh apply` again.
 * The control plane is one node, and Argo CD and Kyverno run there with one replica each.
 * Jenkins has no `K3S` option, on purpose: it does not sign its images, so Kyverno would refuse them.
 

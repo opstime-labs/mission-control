@@ -26,6 +26,8 @@ abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$ROOT" "$1" ;; e
 [ -n "${VAULT_CACERT:-}" ] && VAULT_CACERT="$(abs "$VAULT_CACERT")" && export VAULT_CACERT
 [ -n "${RELEASE_BLOB_PUBLIC_KEY:-}" ] && RELEASE_BLOB_PUBLIC_KEY="$(abs "$RELEASE_BLOB_PUBLIC_KEY")"
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../lib/nexus-ca.sh
+. "$SCRIPTS/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 RAW_ENV_FILE="${RAW_ENV_FILE:-$ROOT/raw.env}"
 [ -d "$ROOT/publish_raw" ] || { echo "publish_raw/ missing: stage 2 output not available" >&2; exit 1; }
 
@@ -79,10 +81,10 @@ fi
 # Credentials go in a 600 config file, never on the curl command line (visible in ps / /proc).
 CURL_CONF="$(mktemp)"; chmod 600 "$CURL_CONF"
 trap 'rm -f "$CURL_CONF"' EXIT
-printf 'user = "%s:%s"\n' "$NEXUS_USER" "$NEXUS_PASS" > "$CURL_CONF"
+printf 'user = "%s:%s"\ncacert = "%s"\n' "$NEXUS_USER" "$NEXUS_PASS" "$NEXUS_CACERT" > "$CURL_CONF"
 UPLOAD_URL="${NEXUS_RAW_BASE}/sensor-gateway/${CI_TOOL}-${BUILD_NUMBER}"
 for f in "${FILES[@]}"; do
   echo "--> Uploading ${f} to ${UPLOAD_URL}/"
-  curl -s -f -K "$CURL_CONF" --upload-file "$f" "${UPLOAD_URL}/${f}"
+  curl -sS -f -K "$CURL_CONF" --upload-file "$f" "${UPLOAD_URL}/${f}"
 done
 echo "RAW_ARTIFACT_URL=${UPLOAD_URL}/${ARTIFACT_NAME}" > "$RAW_ENV_FILE"

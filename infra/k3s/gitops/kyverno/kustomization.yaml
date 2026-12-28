@@ -4,6 +4,10 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - install.yaml
+configMapGenerator:   # setup-gitops.sh copies ci/keys/homelab-ca.crt here. A new CA = a new name = new pods.
+  - name: homelab-ca
+    namespace: kyverno
+    files: [homelab-ca.crt]
 images:   # v1.20.0
   - name: reg.kyverno.io/kyverno/kyverno
     digest: sha256:9de49c5416ea536f00a205527197ac048abdf32c5a75d633cd9afff8928f359d
@@ -46,3 +50,12 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/args/-
         value: --admissionReports=false      # nothing reads them; the last value of a flag wins
+      - op: add   # Nexus has a certificate from the homelab CA. Go reads this folder next to the public CAs.
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SSL_CERT_DIR, value: /homelab-ca}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: homelab-ca, mountPath: /homelab-ca, readOnly: true}
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: {name: homelab-ca, configMap: {name: homelab-ca}}

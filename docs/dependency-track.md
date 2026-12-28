@@ -168,4 +168,4 @@ Not tested yet:
 * No notifications yet (email, Jira or webhook on a new finding), and Portfolio Access Control is off.
 * Findings go on to DefectDojo (MCO-66): Dependency-Track pushes each linked release on its own
   schedule; `dtrack-upload.sh` links new releases when `DTRACK_DEFECTDOJO_ENGAGEMENT_ID` is set. See `docs/defectdojo.md`, section 5.2.
-* Plain HTTP inside the homelab network, like Nexus and SonarQube.
+* Plain HTTP inside the homelab network, like SonarQube.
