@@ -34,6 +34,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
+    ulimits: {nofile: 16384}   # nginx.conf: 2048 connections per worker, several files each
     ports:
       - "${NEXUS_PORT:-8081}:8081"
       - "${NEXUS_DOCKER_PORT:-8082}:8082"

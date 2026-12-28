@@ -47,7 +47,8 @@ if [ "$CODE" = 200 ]; then pass "https://$HOST:$PORT answers"; else fail "https:
 HEADER="$(get -o /dev/null -D - "https://$HOST:$DOCKER_PORT/v2/" | tr -d '\r' | grep -i '^www-authenticate:')" || HEADER=""
 case "$HEADER" in
   *"realm=\"https://$HOST:$DOCKER_PORT/"*) pass "registry sends logins to https://$HOST:$DOCKER_PORT" ;;
-  *[Bb]asic*) pass "registry asks for a login on https://$HOST:$DOCKER_PORT" ;;
+  # "Allow anonymous docker pull" is off in Nexus: it answers "BASIC realm=...", with no address in it.
+  *": "[Bb][Aa][Ss][Ii][Cc]" "*) pass "registry asks for a login on https://$HOST:$DOCKER_PORT" ;;
   *) fail "registry login address is wrong: ${HEADER:-no answer}" ;;
 esac
 

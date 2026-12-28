@@ -86,4 +86,4 @@ infra/nexus/check.sh http-clients 24h     # who still uses HTTP: port, client, p
 
 ## Tested
 
-[`ci/tests/nexus-tls-test.sh`](../ci/tests/nexus-tls-test.sh), 2026-12-27, with the real Nexus 3.99.2 on throwaway data: the switch, a switch that fails and goes back, HTTP and HTTPS on both ports, a 600 MB file, image push and pull, and the rollback. Not yet run on the homelab.
+[`ci/tests/nexus-tls-test.sh`](../ci/tests/nexus-tls-test.sh), 2026-12-27, with the real Nexus 3.96.4 (the homelab version) and 3.99.2 on throwaway data: the switch, a switch that fails and goes back, HTTP and HTTPS on both ports, a 600 MB file, image push and pull, and the rollback. Not yet run on the homelab.
