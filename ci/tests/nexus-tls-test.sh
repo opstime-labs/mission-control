@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Local test of infra/nexus (MCO-95): the real Nexus and nginx, throwaway data, CA, names and ports.
 #   sudo ci/tests/nexus-tls-test.sh      about 4 minutes; needs Docker, root (data of UID 200) and rsync
-# Proves: the certificate script, a switch that fails and goes back by itself, the switch, HTTP and HTTPS on
-# the same ports, uploads and image push/pull through nginx, the list of HTTP clients, a recreated Nexus,
+# Proves: the certificate script, a switch that fails and goes back by itself, the switch, HTTPS on
+# the same ports, plain HTTP refused, uploads and image push/pull through nginx, the list of HTTP clients, a recreated Nexus,
 # and the way back with the data written in between.
 # Not covered: Docker daemon, K3s, Kyverno, NuGet restore and the CI scripts as HTTPS clients.
 # Env: NEXUS_TEST_IMAGE (default sonatype/nexus3:3.99.2)
@@ -85,12 +85,15 @@ pass "a switch that fails goes back to the old container by itself"
 [ -d "$NEXUS_BACKUP/db" ] || fail "backup incomplete"
 pass "switch and backup"
 
-echo "=== HTTP and HTTPS on the same ports"
+echo "=== HTTPS on the same ports, plain HTTP refused"
 S="https://$HOST:28081"
-for url in "http://$HOST:28081" "$S"; do
-  [ "$(curl_ --cacert "$CA_CERT" "$url/repository/raw-hosted/before.txt")" = before ] || fail "$url"
+[ "$(curl_ --cacert "$CA_CERT" "$S/repository/raw-hosted/before.txt")" = before ] || fail "file over HTTPS"
+pass "a file from before the switch, over HTTPS"
+for url in "http://$HOST:28081/repository/raw-hosted/before.txt" "http://$HOST:28082/v2/"; do
+  [ "$(curl_ -K "$WORK/curl.conf" -o "$WORK/out" -w '%{http_code}' "$url")" = 400 ] || fail "plain HTTP is answered: $url"
+  grep -q 'plain HTTP request was sent to HTTPS port' "$WORK/out" || fail "not refused by nginx: $url"
 done
-pass "a file from before the switch, over HTTP and HTTPS"
+pass "plain HTTP is refused on both ports, also with a valid login"
 if curl_ -o /dev/null "$S/" 2>/dev/null; then fail "a client without the CA accepted the certificate"; fi
 if curl_ --cacert "$CA_CERT" --tls-max 1.1 -o /dev/null "$S/" 2>/dev/null; then fail "TLS 1.1 accepted"; fi
 pass "refused: a client without the CA, and TLS 1.1"
@@ -99,14 +102,13 @@ api --cacert "$CA_CERT" --upload-file "$WORK/big" "$S/repository/raw-hosted/big"
 curl_ -f --cacert "$CA_CERT" "$S/repository/raw-hosted/big" | cmp - "$WORK/big" || fail "a large file changed on the way"
 pass "600 MB up and down over HTTPS, unchanged"
 [ "$(crane_ digest "$REF")" = "${REF##*@}" ] || fail "image from before the switch over HTTPS"
-[ "$(CRANE_CA=/none crane_ digest --insecure "$REF")" = "${REF##*@}" ] || fail "a client set up as today (insecure, no CA)"
 if CRANE_CA=/none crane_ digest "$REF" >/dev/null 2>&1; then fail "a registry client without the CA was accepted"; fi
 NEW="$(push "$HOST:28082/test/two:1")"; [ "${NEW##*@}" = "${REF##*@}" ] || fail "push over HTTPS"
-pass "images: same digest over HTTPS, push works, no CA = refused, clients set up as today still work"
+pass "images: same digest over HTTPS, push works, no CA = refused"
 curl_ -A old-client -o /dev/null "http://$HOST:28081/repository/raw-hosted/before.txt"
 OUT="$("$N/check.sh" http-clients 10m)" && fail "HTTP clients not reported"
 grep -q 'port=8081 .*GET "old-client"' <<< "$OUT" || fail "old-client is not in the list: $OUT"
-pass "check.sh http-clients names the program that uses HTTP"
+pass "check.sh http-clients names the program that tried HTTP"
 
 # Without anonymous image pulls Nexus asks for a Basic login instead (this is how the homelab runs).
 api --cacert "$CA_CERT" -X PUT "$S/service/rest/v1/repositories/docker/hosted/docker-hosted" \

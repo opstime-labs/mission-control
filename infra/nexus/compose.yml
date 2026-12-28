@@ -47,6 +47,6 @@ services:
       timeout: 5s
       retries: 6
       start_period: 4m
-    logging:   # the access log shows who still uses HTTP
+    logging:   # the access log shows who still tries HTTP
       driver: json-file
       options: {max-size: 20m, max-file: "5"}

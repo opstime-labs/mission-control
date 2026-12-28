@@ -5,7 +5,7 @@
 #   ci/tests/k3s-deploy-test.sh          about 8 minutes; needs git, ssh and a Docker that allows --privileged
 # Proves: setup-cluster.sh, setup-gitops.sh, deploy and update through Git, a release without a signature, one
 # that never starts, one that fails after the deploy (verify-and-recover.sh exit 2), a change by hand, a bad
-# commit on the deploy branch, a signature in cosign's new format only, a node that is down, Kyverno down, and the limits of the CI account.
+# commit on the deploy branch, a node that is down, Kyverno down, and the limits of the CI account.
 # Not covered: prepare-node.sh (systemd), arm64, ZAP (a stub answers for it), GitHub itself.
 # Env: HUB_MIRROR   prefix for Docker Hub images, for example "mirror.gcr.io/" (default: none)
 #      K3S_AIRGAP_IMAGES   K3s airgap image archive, for a host without direct internet access (optional)
@@ -81,19 +81,14 @@ cosign() { docker run --rm --network host -u "$(id -u):$(id -g)" -e COSIGN_PASSW
   -v "$WORK/tls/ca.crt:/nexus-ca/ca.crt:ro" -e SSL_CERT_DIR=/etc/ssl/certs:/nexus-ca "$COSIGN_IMAGE" "$@" >"$WORK/out" 2>&1 || { cat "$WORK/out"; fail "cosign $1"; }; }
 cosign generate-key-pair
 cosign signing-config create --out signing-config.json
-sign_new() { cosign sign --yes --key cosign.key --signing-config signing-config.json "$REG/mission-control/sensor-gateway@$1"; }
-sign() {
-  sign_new "$1"
-  cosign sign --yes --key cosign.key --new-bundle-format=false --use-signing-config=false --tlog-upload=false "$REG/mission-control/sensor-gateway@$1"
-}
+sign() { cosign sign --yes --key cosign.key --signing-config signing-config.json "$REG/mission-control/sensor-gateway@$1"; }
 V1="$(release v1 'exec httpd -f -p 8080 -h /www')"
 V2="$(release v2 'exec httpd -f -p 8080 -h /www')"
 CRASH="$(release crash 'echo cannot start; exit 1')"
 # Healthy at first, then dead for good: only the probe after the deploy can catch it.
 LATE="$(release late '[ -f /tmp/dead ] && sleep 9999; httpd -p 8080 -h /www; sleep 50; touch /tmp/dead')"
 UNSIGNED="$(release unsigned 'exec httpd -f -p 8080 -h /www')"
-NEWFORMAT="$(release newformat 'exec httpd -f -p 8080 -h /www; true')"
-for d in "$V1" "$V2" "$CRASH" "$LATE"; do sign "$d"; done; sign_new "$NEWFORMAT"
+for d in "$V1" "$V2" "$CRASH" "$LATE"; do sign "$d"; done
 mkdir "$WORK/zap"
 # shellcheck disable=SC2016
 printf '#!/bin/sh\necho "covered /health" > /zap/wrk/zap-coverage.txt\n' > "$WORK/zap/zap-api-scan.py"
@@ -203,6 +198,8 @@ gitops check || fail "setup-gitops.sh check"
 ci/scripts/deploy/verify-and-recover.sh >"$WORK/out" 2>&1 || { cat "$WORK/out"; fail "verify of a healthy release"; }
 pass "verify-and-recover.sh: healthy release passes"
 deploy v2 "$V2" || { cat "$WORK/out"; fail "update"; }; serves v2; pass "update: v2 on both nodes"
+# The last pod of v1 may still be shutting down (up to 15 seconds): wait until only the two of v2 are left.
+for _ in {1..30}; do [ "$(admin -n mission-control get pods -o name | wc -l)" = 2 ] && break; sleep 1; done
 PODS="$(admin -n mission-control get pods -o name | sort)"
 refused "a release without a signature" "no valid signature" deploy unsigned "$UNSIGNED"
 grep -q 'Rolling back to "v2"' "$WORK/out" || { cat "$WORK/out"; fail "the branch still holds the unsigned release"; }
@@ -236,8 +233,6 @@ refused "CI account: reading Argo CD secrets" forbidden as_ci -n argocd get secr
 patch_image() { admin -n mission-control patch --dry-run=server daemonset sensor-gateway -p "{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"sensor-gateway\",\"image\":\"$1\"}]}}}}"; }
 refused "an image by tag" "pinned by digest" patch_image nexus.homelab.local:8082/mission-control/sensor-gateway:v1
 refused "an image from another registry" "pinned by digest" patch_image "docker.io/library/busybox@${V1}"
-patch_image "nexus.homelab.local:8082/mission-control/sensor-gateway@$NEWFORMAT" >"$WORK/out" 2>&1 || { cat "$WORK/out"; fail "an image signed only in cosign's new format"; }
-pass "Kyverno accepts an image signed only in cosign's new format"
 refused "a privileged pod, even for the admin" PodSecurity admin -n mission-control run x \
   --image="nexus.homelab.local:8082/mission-control/sensor-gateway@${V1}" --privileged
 POD="$(admin -n mission-control get pods -o jsonpath='{.items[0].metadata.name}')"

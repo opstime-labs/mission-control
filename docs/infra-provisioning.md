@@ -46,13 +46,12 @@ EOF
 ```
 
 ### Docker Daemon Trust Configuration (/etc/docker/daemon.json)
-The registry on port 8082 has a certificate from the homelab CA ([nexus-tls.md](nexus-tls.md)). Give that CA to Docker. `insecure-registries` stays only until plain HTTP is closed:
+The registry on port 8082 has a certificate from the homelab CA ([nexus-tls.md](nexus-tls.md)). Give that CA to Docker.
 ```bash
 sudo install -D -m 644 ci/keys/homelab-ca.crt /etc/docker/certs.d/nexus.homelab.local:8082/ca.crt
 sudo mkdir -p /etc/docker
 sudo tee /etc/docker/daemon.json << 'EOF'
 {
-  "insecure-registries": ["nexus.homelab.local:8082", "10.0.0.182:8082"],
   "log-driver": "json-file",
   "log-opts": {
     "max-size": "50m",
@@ -172,7 +171,7 @@ Disable anonymous access.
     Enable Docker V1 API: Disabled (v2 only).
 ##### Create NuGet Proxy/Hosted Repositories:
     Create nuget-hosted (Internal packages).
-    Create nuget-group (Exposing http://10.0.0.182:8081/repository/nuget-group/index.json).
+    Create nuget-group (Exposing https://nexus.homelab.local:8081/repository/nuget-group/index.json).
 ##### Create Raw Artifact Store:
     Type: raw (hosted)
     Name: raw-hosted

@@ -25,7 +25,7 @@ Real failures from building this lab, with the root cause and the fix.
 | Symptom | Root cause | Fix |
 | :--- | :--- | :--- |
 | BuildKit push: `no such host` for the private registry | BuildKit runs in its own container and ignores the host's `/etc/hosts` | The BuildKit builder uses the host network |
-| BuildKit push: `server gave HTTP response to HTTPS client` | BuildKit expects TLS; the lab registry is plain HTTP | Marked this one registry as HTTP in the BuildKit configuration |
+| BuildKit push: `server gave HTTP response to HTTPS client` | BuildKit expects TLS; the lab registry is plain HTTP | Marked this one registry as HTTP in the BuildKit configuration. Since MCO-95 Nexus has TLS, and BuildKit gets the homelab CA instead |
 | `actions/checkout`: `EACCES: permission denied` | An earlier container job left files owned by root | First a `chown` when the build exited, but a killed job skipped it. Now the build container runs as the CI user, so its files never belong to root (MCO-73) |
 | Trivy crashed in one pipeline while another ran | Four CI tools shared one cache volume, and one read the database while another replaced it | One cache volume per CI tool |
 

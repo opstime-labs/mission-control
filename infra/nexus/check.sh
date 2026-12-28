@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Checks Nexus over HTTPS from any machine that has this repository (MCO-95). Changes nothing.
 #   check.sh                        certificate, web address, image registry, NuGet links
-#   check.sh http-clients [since]   on the mini PC: who still uses plain HTTP (default: last 24h)
+#   check.sh http-clients [since]   on the mini PC: who still tries plain HTTP (default: last 24h)
 # Env: NEXUS_HOST (default nexus.homelab.local), NEXUS_PORT (8081), NEXUS_DOCKER_PORT (8082),
 #      NEXUS_IP (connect here instead of looking the name up), CA_CERT (default ci/keys/homelab-ca.crt),
 #      NUGET_REPOSITORY (default nuget-group), NEXUS_CONTAINER (default nexus)
-# Exit: 0 = all passed (http-clients: nobody uses HTTP), 1 = something failed (or HTTP is still used)
+# Exit: 0 = all passed (http-clients: nobody tried HTTP), 1 = something failed (or somebody did)
 set -euo pipefail
 HOST="${NEXUS_HOST:-nexus.homelab.local}"; PORT="${NEXUS_PORT:-8081}"; DOCKER_PORT="${NEXUS_DOCKER_PORT:-8082}"
 CA_CERT="${CA_CERT:-$(dirname "$0")/../../ci/keys/homelab-ca.crt}"
@@ -17,9 +17,9 @@ if [ "${1:-}" = http-clients ]; then
   # Lines: <time> <scheme> port=... client=... "<method> <path> HTTP/x" <status> "<user agent>"
   HTTP="$(awk '$2 == "http"' <<< "$LOG" | sed -E 's/^[^ ]+ http (port=[^ ]+ client=[^ ]+) "([A-Z]+)[^"]*" [0-9]+ (".*")$/\1 \2 \3/' \
     | sort | uniq -c | sort -rn)"
-  echo "HTTPS requests in the last ${2:-24h}: $(awk '$2 == "https"' <<< "$LOG" | wc -l)"
-  [ -n "$HTTP" ] || { echo "Nobody used plain HTTP."; exit 0; }
-  echo "Plain HTTP (requests, port, client, method, program):"; echo "$HTTP"; exit 1
+  echo "HTTPS requests since ${2:-24h}: $(awk '$2 == "https"' <<< "$LOG" | wc -l)"
+  [ -n "$HTTP" ] || { echo "Nobody tried plain HTTP."; exit 0; }
+  echo "Refused, plain HTTP (requests, port, client, method, program):"; echo "$HTTP"; exit 1
 fi
 [ $# -eq 0 ] || { echo "usage: check.sh [http-clients [since]]" >&2; exit 64; }
 
@@ -60,8 +60,9 @@ case "${INDEX##*$'\n'}" in
   *) echo "NOTE  NuGet links not checked: ${NUGET_REPOSITORY:-nuget-group} answers ${INDEX##*$'\n'} without a login" ;;
 esac
 
-if curl -s --noproxy "$HOST" --max-time 10 "${RESOLVE[@]}" -o /dev/null "http://$HOST:$PORT/service/rest/v1/status"; then
-  echo "NOTE  plain HTTP still works (migration mode)"
-fi
+for port in "$PORT" "$DOCKER_PORT"; do   # 400 = nginx refused it; 000 = no HTTP answer at all
+  CODE="$(curl -s --noproxy "$HOST" --max-time 10 "${RESOLVE[@]}" -o /dev/null -w '%{http_code}' "http://$HOST:$port/v2/")" || true
+  case "$CODE" in 400|000) pass "port $port: plain HTTP is refused" ;; *) fail "port $port: plain HTTP is answered ($CODE)" ;; esac
+done
 if [ "$RC" -eq 0 ]; then echo "CHECK PASSED"; else echo "CHECK FAILED" >&2; fi
 exit "$RC"
