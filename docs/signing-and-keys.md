@@ -8,7 +8,7 @@ The companion to [signing.md](signing.md) (how signing works). This page covers 
 |---|---|---|---|
 | `release-blob` (Ed25519) | Vault transit, homelab-node1 | CI only: `ci-sign-release-blob` policy, `update` on `transit/sign/release-blob` | No (`deletion_allowed=false` too) |
 | `cosign` (ECDSA P-256) | Vault transit | CI only: `ci-sign-image` policy, read key + `transit/sign/cosign/sha2-256` | No (`deletion_allowed=false`) |
-| `firmware` (Ed25519, MCO-80) | Vault transit | GitLab only: `ci-sign-firmware` policy, `update` on `transit/sign/firmware`. GitHub and Azure tokens can't use it | No (`deletion_allowed=false`) |
+| `firmware` (Ed25519, MCO-80) | Vault transit | Nobody in CI since MCO-97. It signed older firmware images; the Pi no longer accepts them | No (`deletion_allowed=false`) |
 | Firmware root CA key (MCO-97) | Offline, encrypted with a passphrase | A human, to sign a new firmware signing CA (3-year validity) | n/a |
 | Firmware signing CA key (MCO-97) | Vault `pki-firmware` | GitLab only: `ci-firmware-cert` policy, which can request a 10-minute code signing certificate | No |
 | Vault unseal shares (3, threshold 2) | Offline, stored separately by the maintainer | A human, to unseal after a restart or to make a break-glass root | n/a |

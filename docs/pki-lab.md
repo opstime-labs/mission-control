@@ -6,7 +6,7 @@ One script creates a small throwaway certificate authority with [step-ca](https:
 infra/step-ca/pki-demo.sh
 ```
 
-**This is a learning lab.** Nothing in MissionControl uses these certificates. The releases are signed with plain keys pinned in Git ([signing.md](signing.md)), not with certificates. The only certificate in real use here is Vault's TLS certificate, made with `openssl` ([`make-homelab-ca.sh`](../infra/vault/tls/make-homelab-ca.sh)).
+**This is a learning lab.** Nothing in MissionControl uses these certificates. The [firmware image](firmware-signing.md#8-signing-with-certificates-mco-97) is signed with certificates from another CA, in Vault. The container and the release files are signed with plain keys pinned in Git ([signing.md](signing.md)).
 
 ## What it shows
 
@@ -25,10 +25,10 @@ infra/step-ca/pki-demo.sh
 
 ## Pinned key or certificate for firmware?
 
-The [firmware image](firmware-signing.md) uses a pinned public key. That is simple and works offline, but replacing the key means updating every device. With certificates, a device pins only the root, so the signing certificate can change without touching devices. The cost is expiry and revocation checks on devices that may be offline or have a wrong clock.
+The [firmware image](firmware-signing.md) used a pinned public key until MCO-97. That is simple and works offline, but replacing the key means updating every device. With certificates, a device pins only the root, so the signing certificate can change without touching devices. The cost is expiry and revocation checks on devices that may be offline or have a wrong clock. The firmware image solves expiry with a trusted timestamp; it has no revocation check.
 
 ## Limits
 
 * Software keys, one operator, one container, no network. A real CA keeps its keys in an HSM and logs who asked for what.
 * step-ca's CRL support is marked experimental in its [configuration docs](https://smallstep.com/docs/step-ca/configuration). No OCSP here.
-* No certificate is installed on the Pi.
+* No certificate from this lab is installed on the Pi.

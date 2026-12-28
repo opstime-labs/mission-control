@@ -74,15 +74,10 @@ else fail "CI token has no default policy (cannot even look itself up)"; fi
 if [ "$(code -X POST "${VAULT_ADDR}/v1/transit/keys/release-blob/rotate")" = 403 ]; then pass "CI token cannot rotate"
 else fail "CI token cannot rotate"; fi
 
-echo "--- firmware key (MCO-80)"
+echo "--- old firmware key: no CI access since MCO-97"
 head -c 1024 /dev/urandom > "${WORK}/fw.header"
-VAULT_TOKEN="${TOKEN}" TRANSIT_KEY=firmware "${S}/sign/vault-sign-blob.sh" "${WORK}/fw.header" >/dev/null || fail "CI token cannot sign firmware"
-VAULT_TOKEN="${ADMIN_TOKEN}" TRANSIT_KEY=firmware "${S}/sign/vault-export-pubkey.sh" "${WORK}/firmware.pub" >/dev/null
-"${S}/verify/verify-blob.sh" "${WORK}/fw.header" "${WORK}/fw.header.sig" "${WORK}/firmware.pub" >/dev/null || fail "firmware signature"; pass "GitLab token can sign with the firmware key"
-if "${S}/verify/verify-blob.sh" "${WORK}/fw.header" "${WORK}/fw.header.sig" "${WORK}/release-blob.pub" >/dev/null 2>&1; then fail "firmware signature verifies with the release-blob key"
-else pass "firmware and release-blob are different keys"; fi
-if [ "$(code "${VAULT_ADDR}/v1/transit/keys/firmware")" = 403 ]; then pass "CI token cannot read the firmware key"
-else fail "CI token can read the firmware key"; fi
+if out="$(VAULT_TOKEN="${TOKEN}" TRANSIT_KEY=firmware "${S}/sign/vault-sign-blob.sh" "${WORK}/fw.header" 2>&1)"; then fail "CI token can still sign with the old firmware key"; fi
+[[ "${out}" == *"HTTP 403"* ]] || fail "wrong reason: ${out}"; pass "CI token cannot sign with the old firmware key"
 
 echo "--- audit trail"
 VAULT_TOKEN="${ADMIN_TOKEN}" ${VAULT_CLI:-vault} audit list | grep "^file/" >/dev/null || fail "no audit device"; pass "file audit device enabled"

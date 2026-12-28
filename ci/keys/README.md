@@ -7,7 +7,7 @@ The verify job trusts only the public keys in this folder. Private keys never en
 | `cosign.pub` | Container image signatures (by digest) | Vault transit key `cosign` (ECDSA P-256), non-exportable, used via `hashivault://cosign`. Fingerprint `f948d8d0e192d072` |
 | `cosign-l2-retired.pub` | Images signed before step 4 only. Not used by the pipeline | Retired: CI variables deleted |
 | `release-blob.pub` | Raw release tarball `.sig` | Vault transit key `release-blob`, non-exportable (Level 3). Fingerprint `79e3f770e9e3db2e` |
-| `firmware.pub` | Firmware image header, in CI and on the Pi ([firmware-signing.md](../../docs/firmware-signing.md)) | Vault transit key `firmware` (MCO-80), non-exportable. Fingerprint `31ed799759508140` |
+| `firmware.pub` | Firmware images made before MCO-97 only. The pipeline and the Pi use `firmware-root.crt` instead | Vault transit key `firmware` (MCO-80), non-exportable. Fingerprint `31ed799759508140` |
 | `firmware-root.crt` | Certificates that sign the firmware image (MCO-97, [firmware-signing.md](../../docs/firmware-signing.md)). Its presence switches the pipeline to certificates. SHA-256 `B8:87:76:9B:71:69:01:5C:88:57...` | Offline, encrypted with a passphrase |
 | `timestamp-root.crt` | Timestamps on firmware signatures (MCO-97). DigiCert Trusted Root G4, SHA-256 `55:2F:7B:DC:F1:A7:AF:9E...`, copied from the Mozilla CA bundle in Ubuntu | DigiCert |
 | `homelab-ca.crt` | TLS certificates of `vault.homelab.local` and `nexus.homelab.local` (CA SHA-256 `5A:04:6E:AE:51:89:78:2C...`) | CA private key kept offline (`infra/vault/README.md`, [nexus-tls.md](../../docs/nexus-tls.md)) |

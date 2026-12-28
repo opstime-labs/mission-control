@@ -1,14 +1,16 @@
 # Signed firmware-style image for the Raspberry Pi (MCO-80, MCO-90, MCO-97)
 
-GitLab cross-compiles the C code for the Pi, packs it into one image, and signs it with a key that stays in Vault. A script on the Pi checks the image and installs it only if every check passes.
+GitLab cross-compiles the C code for the Pi, packs it into one image, and signs it with a certificate from Vault that lives 10 minutes. A script on the Pi checks the image and installs it only if every check passes.
 
 **This is not hardware secure boot.** It is a signed update, checked by a program on a running Linux system. Section 5 says what that does and doesn't protect.
 
-**Status (2026-12-24):** signed in [GitLab #172](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3245300061) ([`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568012)) and checked on the real Raspberry Pi 400 ([`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568013)): it accepted the image and refused a copy with one added byte. An earlier signed image, from GitLab #155, was installed on that Pi by hand. Wrong board and rollback are tested only on emulated ARM Debian 12. The SBOM (MCO-90) came with [GitLab #176](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3246935618) on 2026-12-25: [`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19309748128) checked and uploaded it, and the same [Pi check](https://gitlab.com/opstime-labs/mission-control/-/jobs/19309748133) passed.
+**Status (2026-12-28):** signed with a certificate in [GitLab #187](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3257522408) ([`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19370770822)) and checked on the real Raspberry Pi 400 ([`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19370770827)): it accepted the image and refused a copy with one added byte. A [second check](https://gitlab.com/opstime-labs/mission-control/-/jobs/19371212438) started four minutes after the certificate had expired, and the Pi still accepted the image, because the timestamp proves when it was signed. An image signed the older way, from GitLab #155, was installed on that Pi by hand on 2026-12-24; one with a certificate hasn't been installed there yet. Wrong board and rollback are tested only on emulated ARM Debian.
 
-**Being replaced (MCO-97):** `ci/keys/firmware-root.crt` is in Git, so the pipeline now signs with short-lived certificates (section 8). The status above and sections 1 to 7 describe the way before that, with the key `firmware`. The checks of size, hash, board and rollback are the same in both.
+**Two ways of signing.** Since MCO-97 the image is signed with certificates: section 8. Sections 1 to 4 describe the older way, with the key `firmware`, and everything both ways share: header, payload, SBOM, jobs and the later checks. The older way last ran in [GitLab #186](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3257396115). CI has no access to that key any more.
 
 ## 1. Image format
+
+The older way. With certificates, a larger block replaces the first row (section 8).
 
 | Bytes | Content |
 | :--- | :--- |
@@ -33,18 +35,18 @@ It names the payload by SHA-256, and the signed header names the SBOM by SHA-256
 | Job | What it does |
 | :--- | :--- |
 | `firmware_build` | Cross-compiles with `aarch64-linux-gnu-gcc` in [`infra/firmware/Dockerfile`](../infra/firmware/Dockerfile). Fails unless the binaries are aarch64, PIE/PIC, full RELRO, have no executable stack and need glibc 2.36 or older. Runs the self-test under QEMU. Writes the SBOM. Has no access to Vault |
-| `firmware_sign` | Vault signs the header (key `firmware`), then the SBOM must match the image, then five changed images and a changed SBOM must be refused, then both are uploaded to Nexus, the SBOM first |
+| `firmware_sign` | Signs the header with a certificate from Vault and gets a timestamp, then the SBOM must match the image, then seven changed images and a changed SBOM must be refused, then both are uploaded to Nexus, the SBOM first |
 | `firmware_verify_on_pi` | Started by hand. The Pi checks the real image and must refuse a changed copy |
 
-**When they run (MCO-84).** On `main`, when a push changes a firmware input: the C code, `infra/firmware/`, the public key or a firmware script (the list is `.firmware_inputs` in [`.gitlab-ci.yml`](../.gitlab-ci.yml)). Other pushes skip all three jobs, because the deployed container doesn't use this image. To run them anyway, start a pipeline on `main` with the input `ENABLE_FIRMWARE=true`. Do that after a firmware change whose pipeline was cancelled or failed before `firmware_sign`, because the next push doesn't build it again. Do it also after changing the firmware jobs in `.gitlab-ci.yml`, which isn't on the list.
+**When they run (MCO-84).** On `main`, when a push changes a firmware input: the C code, `infra/firmware/`, a pinned key or certificate, or a firmware script (the list is `.firmware_inputs` in [`.gitlab-ci.yml`](../.gitlab-ci.yml)). Other pushes skip all three jobs, because the deployed container doesn't use this image. To run them anyway, start a pipeline on `main` with the input `ENABLE_FIRMWARE=true`. Do that after a firmware change whose pipeline was cancelled or failed before `firmware_sign`, because the next push doesn't build it again. Do it also after changing the firmware jobs in `.gitlab-ci.yml`, which isn't on the list.
 
-The last two jobs appear only when `ci/keys/firmware.pub` exists. The signing key is separate from `release-blob` and `cosign`, so a token for those can't sign something the Pi accepts as firmware.
+The last two jobs appear only when `ci/keys/firmware.pub` exists. The login role for firmware is separate from the one for `release-blob` and `cosign`, so a token for those can't sign something the Pi accepts as firmware.
 
 ## 3. What the Pi checks, in order
 
 [`infra/firmware/fw-update.sh`](../infra/firmware/fw-update.sh):
 
-1. The signature is valid for the public key in `/etc/mission-control-fw/firmware.pub`.
+1. The signature is valid: with certificates, the four checks in section 8; the older way, for the public key in `/etc/mission-control-fw/firmware.pub`.
 2. The file size and the payload hash match the signed header.
 3. The product and the board match (`/proc/device-tree/compatible`).
 4. The security version isn't lower than the highest one installed before. An old image with a known bug still has a valid signature, so the signature alone doesn't stop a downgrade.
@@ -53,7 +55,9 @@ The last two jobs appear only when `ci/keys/firmware.pub` exists. The signing ke
 
 To block downgrades after a security fix, raise `FW_SECURITY_VERSION` in [`firmware.conf`](../infra/firmware/firmware.conf) in the same PR.
 
-## 4. Setup (once)
+## 4. Setup of the older way
+
+Kept for reference. For a new Pi, use section 8.
 
 **Vault key.** Get a temporary root token ([break-glass](../infra/vault/README.md#break-glass-root-re-run-bootstrap-rotate-keys)) and run `bootstrap.sh` with the same variables as in step 4 of that README. Then export the public key, commit it as `ci/keys/firmware.pub` and revoke the token:
 
@@ -84,12 +88,12 @@ sudo $FW install mission-control-fw-<version>.img && $FW status
 | | This project | Hardware secure boot |
 | :--- | :--- | :--- |
 | Who checks | A script on a running system | The chip's boot ROM, before any other code |
-| Where trust starts | A public key file that root can replace | A key hash in one-time-programmable (OTP) memory |
+| Where trust starts | A root certificate file that root can replace | A key hash in one-time-programmable (OTP) memory |
 | What is checked | One update image, when it is installed | Each boot stage, at every power-on |
 | Rollback counter | A file that root can edit | Ideally hardware, such as fuses or RPMB |
 
 * **It protects against** a changed, swapped or wrong image in Nexus or on the way to the Pi, and against installing an old vulnerable one.
-* **It doesn't protect against** someone who is root on the Pi, or who can take out the SD card. They can replace the script, the key or the counter.
+* **It doesn't protect against** someone who is root on the Pi, or who can take out the SD card. They can replace the script, the root certificate or the counter.
 * **Installed files aren't checked again** at boot or at run time.
 * The gateway container doesn't use this library; it ships its own copy in the signed container image.
 
@@ -102,12 +106,11 @@ Real secure boot is possible on this chip family: the BCM2711 boot flow can chec
 * The SBOM isn't sent to Dependency-Track. The CVE and licence gates check the same cJSON source in the same pipeline.
 * The cross-compiler comes from Ubuntu packages at build time, on a base image pinned by digest. It isn't part of the signed builder image.
 * Compiling the same commit twice gives identical bytes only while Ubuntu ships the same compiler version.
-* One key and no revocation list. To rotate, install the new public key on the Pi by hand.
 
 ## 7. Tests
 
-* `ci/tests/firmware-image-test.sh`: compiles twice and compares, six tamper cases, signed but untrue SBOMs (without cJSON, without a binary, of another image), an image that names no SBOM, unsigned image, wrong board, downgrade, broken counter, then a real install inside an emulated arm64 Debian 12 container.
-* `ci/tests/vault-gitlab-jwt-test.sh --throwaway`: the GitLab token can sign with the `firmware` key and can't read it.
+* `ci/tests/firmware-image-test.sh`: compiles twice and compares, tamper cases for both ways of signing, signed but untrue SBOMs (without cJSON, without a binary, of another image), an image that names no SBOM, unsigned image, wrong board, downgrade, broken counter, then a real install inside an emulated arm64 Debian 12 container.
+* `ci/tests/vault-gitlab-jwt-test.sh --throwaway`: the token for images and releases can't use the older `firmware` key.
 * `ci/tests/vault-firmware-pki-test.sh --throwaway`: section 8 against a real Vault, with a local timestamp server.
 
 ## 8. Signing with certificates (MCO-97)
@@ -168,11 +171,13 @@ sudo install -D -o root -g root -m 644 root.crt /etc/mission-control-fw/root-ca.
 
 **4. Git.** Commit `root.crt` as `ci/keys/firmware-root.crt` in a PR. Its merge runs the firmware jobs with certificates.
 
-**To go back**, revert that PR and remove `/etc/mission-control-fw/root-ca.crt` from the Pi. The Vault key `firmware` stays until the new way is proven.
+**5. Close the old way.** With a Vault admin token: `vault policy delete ci-sign-firmware`. The key `firmware` stays in Vault, but no CI job can use it.
+
+**To go back**, revert the PRs of MCO-97, run `bootstrap.sh` again and remove `/etc/mission-control-fw/root-ca.crt` from the Pi.
 
 ### Limits of this way
 
 * No revocation check on the Pi. If the signing CA in Vault is compromised, the Pi needs a new root, installed by hand.
 * Any job on protected `main` can ask for the login role. The role limits what its token can do, not which job asks.
 * The Pi's `openssl` has to read certificates and a timestamp before anything is trusted. The old format had only a fixed 64-byte signature there.
-* Not shown yet: a certificate-signed image from GitLab, accepted by the real Pi. The tests use a local timestamp server and emulated ARM Debian 12 and 13.
+* On the real Pi, only a copy with one added byte was tried as a bad image. Self-made certificates and a missing timestamp are refused in `firmware_sign`; a key used after its certificate expired is refused in local tests.
