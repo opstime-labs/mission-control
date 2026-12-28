@@ -6,7 +6,7 @@ GitLab cross-compiles the C code for the Pi, packs it into one image, and signs 
 
 **Status (2026-12-24):** signed in [GitLab #172](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3245300061) ([`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568012)) and checked on the real Raspberry Pi 400 ([`firmware_verify_on_pi`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19300568013)): it accepted the image and refused a copy with one added byte. An earlier signed image, from GitLab #155, was installed on that Pi by hand. Wrong board and rollback are tested only on emulated ARM Debian 12. The SBOM (MCO-90) came with [GitLab #176](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3246935618) on 2026-12-25: [`firmware_sign`](https://gitlab.com/opstime-labs/mission-control/-/jobs/19309748128) checked and uploaded it, and the same [Pi check](https://gitlab.com/opstime-labs/mission-control/-/jobs/19309748133) passed.
 
-**Being replaced (MCO-97):** signing with short-lived certificates is built and tested, but **not switched on**. Sections 1 to 7 describe what runs today; section 8 describes the new way.
+**Being replaced (MCO-97):** `ci/keys/firmware-root.crt` is in Git, so the pipeline now signs with short-lived certificates (section 8). The status above and sections 1 to 7 describe the way before that, with the key `firmware`. The checks of size, hash, board and rollback are the same in both.
 
 ## 1. Image format
 
@@ -110,7 +110,7 @@ Real secure boot is possible on this chip family: the BCM2711 boot flow can chec
 * `ci/tests/vault-gitlab-jwt-test.sh --throwaway`: the GitLab token can sign with the `firmware` key and can't read it.
 * `ci/tests/vault-firmware-pki-test.sh --throwaway`: section 8 against a real Vault, with a local timestamp server.
 
-## 8. Signing with certificates (MCO-97, not switched on yet)
+## 8. Signing with certificates (MCO-97)
 
 Each build gets its own P-256 key and a 10-minute certificate from Vault. The Pi pins only a root certificate, so the signer can change without touching the Pi.
 
@@ -135,7 +135,7 @@ Each build gets its own P-256 key and a 10-minute certificate from Vault. The Pi
 
 ### Switching it on
 
-The order matters. Until the last step, the pipeline signs as before.
+The order matters. Until the last step, the pipeline signs as before. This is also how to set it up again with a new root.
 
 **1. Can the CI runner reach the timestamp server, and does it lead to the root we pin?** On the mini PC, from a checkout:
 
@@ -175,4 +175,4 @@ sudo install -D -o root -g root -m 644 root.crt /etc/mission-control-fw/root-ca.
 * No revocation check on the Pi. If the signing CA in Vault is compromised, the Pi needs a new root, installed by hand.
 * Any job on protected `main` can ask for the login role. The role limits what its token can do, not which job asks.
 * The Pi's `openssl` has to read certificates and a timestamp before anything is trusted. The old format had only a fixed 64-byte signature there.
-* Not tested yet: DigiCert's real server, the homelab Vault and the real Pi. The tests use local stand-ins and emulated ARM Debian 12 and 13.
+* Not shown yet: a certificate-signed image from GitLab, accepted by the real Pi. The tests use a local timestamp server and emulated ARM Debian 12 and 13.

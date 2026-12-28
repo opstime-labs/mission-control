@@ -346,7 +346,7 @@ build_and_test:
   - src/native/**/*
   - infra/firmware/**/*
   - ci/keys/firmware.pub
-  - ci/keys/firmware-root.crt        # not in Git yet; adding it switches to certificates (MCO-97)
+  - ci/keys/firmware-root.crt        # present = sign with certificates, absent = with the Vault key (MCO-97)
   - ci/keys/timestamp-root.crt
   - ci/scripts/auth/vault-login.sh
   - ci/scripts/build/firmware-image.sh
