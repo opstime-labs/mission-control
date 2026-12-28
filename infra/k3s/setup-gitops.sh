@@ -9,6 +9,7 @@
 #   setup-gitops.sh password   first password of the Argo CD user "admin"
 # Env: NEXUS_IP (default: what nexus.homelab.local resolves to on this host; pods need it too)
 #      COSIGN_PUBLIC_KEY (default ci/keys/cosign.pub), GITOPS_DIR (default ./gitops), WAIT (default 300s)
+#      NEXUS_CACERT (default ci/keys/homelab-ca.crt: who signed the certificate of Nexus)
 #      NEXUS_ADDRESS (host:port for "check", default nexus.homelab.local:8082)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -17,6 +18,7 @@ REGISTRY=nexus.homelab.local:8082
 REPOSITORY=mission-control/sensor-gateway
 GITOPS_DIR="${GITOPS_DIR:-gitops}"
 COSIGN_PUBLIC_KEY="${COSIGN_PUBLIC_KEY:-../../ci/keys/cosign.pub}"
+NEXUS_CACERT="${NEXUS_CACERT:-../../ci/keys/homelab-ca.crt}"
 WAIT="${WAIT:-300s}"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 apply() { kubectl apply --server-side --force-conflicts -f - >/dev/null; }
@@ -33,6 +35,7 @@ case "${1:-}" in
   apply)
     kubectl -n "$NS" get secret nexus-pull >/dev/null || { echo "Run setup-cluster.sh apply <node>... first." >&2; exit 1; }
     [ -s "$COSIGN_PUBLIC_KEY" ] || { echo "Missing public key: $COSIGN_PUBLIC_KEY" >&2; exit 1; }
+    [ -s "$NEXUS_CACERT" ] || { echo "Missing CA certificate: $NEXUS_CACERT" >&2; exit 1; }
     IP="$(nexus_ip)"
 
     echo "--> Download the pinned Argo CD and Kyverno manifests"
@@ -53,6 +56,7 @@ case "${1:-}" in
     fi
 
     echo "--> Kyverno"
+    cp "$NEXUS_CACERT" "$WORK/kyverno/homelab-ca.crt"   # becomes a ConfigMap that Kyverno mounts
     kubectl kustomize "$WORK/kyverno" | apply
     # Kyverno reads signatures from Nexus with the same read-only login as the nodes.
     kubectl -n "$NS" get secret nexus-pull -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d \
@@ -83,8 +87,8 @@ case "${1:-}" in
     # The release signature is on the image index. Each platform's own manifest is a real image in the
     # same repository without a signature of its own: the right test for "unsigned".
     CHILD="$(printf 'header = "Authorization: Basic %s"\n' "$AUTH" \
-      | curl -fsS -K - -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
-          "http://${NEXUS_ADDRESS:-$REGISTRY}/v2/$REPOSITORY/manifests/${IMAGE#*@}" \
+      | curl -fsS --cacert "$NEXUS_CACERT" -K - -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+          "https://${NEXUS_ADDRESS:-$REGISTRY}/v2/$REPOSITORY/manifests/${IMAGE#*@}" \
       | grep -oE 'sha256:[a-f0-9]{64}' | head -n1)" || { echo "Cannot read $IMAGE from Nexus." >&2; exit 1; }
     pod() {   # pod <digest> -> asks the API server to admit a pod, without creating it
       kubectl create --dry-run=server -f - <<YAML 2>&1

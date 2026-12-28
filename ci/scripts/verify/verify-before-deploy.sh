@@ -11,6 +11,8 @@
 # Exit: 0 = verified, non-zero = refuse to deploy
 set -euo pipefail
 S="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../lib/nexus-ca.sh
+. "$S/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 : "${COSIGN_PUBLIC_KEY_PATH:?}" "${RELEASE_BLOB_PUBLIC_KEY:?}"
 echo "=== VERIFY-BEFORE-DEPLOY ==="
 # shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
@@ -25,9 +27,9 @@ if [ -z "${RAW_ARTIFACT_URL:-}" ]; then
 fi
 WORK="$(mktemp -d)"; CURL_CONF="$(mktemp)"; chmod 600 "${CURL_CONF}"
 trap 'rm -rf "${WORK}" "${CURL_CONF}"' EXIT INT TERM
-printf 'user = "%s:%s"\n' "${NEXUS_USER:?}" "${NEXUS_PASS:?}" > "${CURL_CONF}"   # not on argv
+printf 'user = "%s:%s"\ncacert = "%s"\n' "${NEXUS_USER:?}" "${NEXUS_PASS:?}" "${NEXUS_CACERT}" > "${CURL_CONF}"   # not on argv
 for f in "" .sha256 .sha256.sig .cdx.json .provenance.json .provenance.json.sig; do
-  curl -s -f -K "${CURL_CONF}" -o "${WORK}/release.tar.gz${f}" "${RAW_ARTIFACT_URL}${f}" \
+  curl -sS -f -K "${CURL_CONF}" -o "${WORK}/release.tar.gz${f}" "${RAW_ARTIFACT_URL}${f}" \
     || { echo "VERIFY FAILED: cannot download ${RAW_ARTIFACT_URL}${f}" >&2; exit 1; }
 done
 REL_NAME="$(basename "${RAW_ARTIFACT_URL}")"

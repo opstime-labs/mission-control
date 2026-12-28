@@ -40,6 +40,8 @@
 set -euo pipefail
 ROOT="$PWD"
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../lib/nexus-ca.sh
+. "$SCRIPTS/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$ROOT" "$1" ;; esac; }
 # shellcheck disable=SC2016  # the literal text "$(" is what Azure leaves for an unset variable
 unset_macro() { case "${1:-}" in '$('*) printf '' ;; *) printf '%s' "${1:-}" ;; esac; }   # Azure $(VAR) literal
@@ -61,7 +63,7 @@ STAGE="$WORK/evidence"
 mkdir -p "$STAGE/reports" "$STAGE/raw-release"
 HAVE_NEXUS=no
 if [ -n "${NEXUS_USER:-}" ] && [ -n "${NEXUS_PASS:-}" ]; then
-  printf 'user = "%s:%s"\n' "$NEXUS_USER" "$NEXUS_PASS" > "$CURL_CONF"   # never on the curl command line
+  printf 'user = "%s:%s"\ncacert = "%s"\n' "$NEXUS_USER" "$NEXUS_PASS" "$NEXUS_CACERT" > "$CURL_CONF"   # never on the curl command line
   HAVE_NEXUS=yes
 fi
 
@@ -87,7 +89,7 @@ done
 if [ -n "$RAW_ARTIFACT_URL" ] && [ "$HAVE_NEXUS" = yes ]; then
   REL="$(basename "$RAW_ARTIFACT_URL")"
   for ext in .sha256 .sha256.sig .cdx.json .provenance.json .provenance.json.sig; do
-    if curl -s -f -K "$CURL_CONF" -o "$STAGE/raw-release/${REL}${ext}" "${RAW_ARTIFACT_URL}${ext}"; then
+    if curl -sS -f -K "$CURL_CONF" -o "$STAGE/raw-release/${REL}${ext}" "${RAW_ARTIFACT_URL}${ext}"; then
       INCLUDED+=("raw-release/${REL}${ext}")
     else
       rm -f "$STAGE/raw-release/${REL}${ext}"
@@ -181,7 +183,7 @@ else
 fi
 for f in "${FILES[@]}"; do
   echo "--> Uploading ${f} to ${UPLOAD_URL}/"
-  curl -s -f -K "$CURL_CONF" --upload-file "$f" "${UPLOAD_URL}/${f}"
+  curl -sS -f -K "$CURL_CONF" --upload-file "$f" "${UPLOAD_URL}/${f}"
 done
 echo "EVIDENCE_BUNDLE_URL=${UPLOAD_URL}/${ZIP_NAME}" | tee "$REPORT_DIR/bundle.env"
 printf '\nBundle in Nexus: %s\n' "${UPLOAD_URL}/${ZIP_NAME}" >> "$REPORT_DIR/evidence-summary.md"

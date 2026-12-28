@@ -29,7 +29,7 @@ services:
       - ${K3S_CA_FILE:-../../ci/keys/k3s-server-ca.crt}:/etc/grafana/k3s-server-ca.crt:ro   # public certificate
       - grafana-data:/var/lib/grafana   # users and preferences only: the dashboard itself is in git
     ports:
-      - "8093:3000"   # plain HTTP inside the homelab, like DefectDojo and Nexus
+      - "8093:3000"   # plain HTTP inside the homelab, like DefectDojo
     extra_hosts:
       - "k3s.homelab.local:host-gateway"   # the K3s control plane is this same host
     networks: [defectdojo]
@@ -46,7 +46,8 @@ services:
       METRICS_DB_NAME: defectdojo
       METRICS_DB_USER: metrics_writer
       METRICS_DB_PASSWORD: ${METRICS_WRITER_PASSWORD:?run setup-db.sh first}
-      NEXUS_URL: ${NEXUS_URL:-http://nexus.homelab.local:8081}
+      NEXUS_URL: ${NEXUS_URL:-https://nexus.homelab.local:8081}
+      NEXUS_CACERT: /homelab-ca.crt
       NEXUS_USER: ${NEXUS_USER:-}           # read-only account; empty = anonymous
       NEXUS_PASSWORD: ${NEXUS_PASSWORD:-}
       GITLAB_API: ${GITLAB_API:-https://gitlab.com/api/v4}
@@ -56,6 +57,7 @@ services:
       COLLECT_INTERVAL_SECONDS: ${COLLECT_INTERVAL_SECONDS:-900}   # both APIs allow 60 requests an hour without a login
     volumes:
       - ./config:/config:ro
+      - ../../ci/keys/homelab-ca.crt:/homelab-ca.crt:ro   # who signed the certificate of Nexus
     extra_hosts:
       # A container does not read the host's /etc/hosts; Nexus runs on this same host.
       - "nexus.homelab.local:host-gateway"

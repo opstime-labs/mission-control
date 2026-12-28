@@ -32,6 +32,8 @@ BUILDER_NAME="${BUILDER_NAME:-ci-builder}"
 IMAGE_ENV_FILE="${IMAGE_ENV_FILE:-image.env}"
 # shellcheck source=../lib/tool-images.sh
 . "$(dirname "$0")/../lib/tool-images.sh"   # TRIVY_IMAGE, BINFMT_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "$(dirname "$0")/../lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 # shellcheck source=../lib/trivy-image-reports.sh
 . "$(dirname "$0")/../lib/trivy-image-reports.sh"   # image_scan_reports, IMAGE_REPORT_DIR
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,10 +46,10 @@ trap cleanup EXIT
 mkdir -p "$IMAGE_REPORT_DIR"              # always exists (CI artifact)
 rm -f "$IMAGE_REPORT_DIR"/candidate-* "$IMAGE_REPORT_DIR"/digest-*   # no stale reports from a reused workspace
 
-# shellcheck disable=SC2054  # the comma is inside one --secret argument
+# shellcheck disable=SC2054  # the commas are inside --secret arguments
 BUILD_ARGS=(--allow network.host
   --build-arg "BUILD_NUMBER=${BUILD_NUMBER}" --build-arg "GIT_COMMIT=${GIT_COMMIT}"
-  --secret id=nuget_source_url,env=NUGET_SOURCE_URL -f Dockerfile)
+  --secret id=nuget_source_url,env=NUGET_SOURCE_URL --secret "id=nexus_ca,src=${NEXUS_CACERT}" -f Dockerfile)
 
 echo "=== [STAGE 4] CONTAINER GATE ==="
 echo "--> Building local amd64 candidate (chiseled runtime)..."
@@ -80,9 +82,9 @@ fi
 . "$SCRIPTS/lib/nexus-docker-login.sh"
 trap 'nexus_docker_logout; cleanup' EXIT
 
-echo "--> QEMU + buildx builder '$BUILDER_NAME' (host network, plain-HTTP Nexus)..."
+echo "--> QEMU + buildx builder '$BUILDER_NAME' (host network)..."
 docker run --privileged --rm "$BINFMT_IMAGE" --install all >/dev/null
-printf '[registry."%s"]\nhttp = true\ninsecure = true\n' "$REGISTRY_HOST" > "$WORK/buildkitd.toml"
+printf '[registry."%s"]\nca = ["%s"]\n' "$REGISTRY_HOST" "$NEXUS_CACERT" > "$WORK/buildkitd.toml"
 docker buildx rm "$BUILDER_NAME" >/dev/null 2>&1 || true
 docker buildx create --name "$BUILDER_NAME" --driver docker-container \
   --driver-opt network=host \
@@ -103,7 +105,7 @@ IMAGE_DIGEST=$(grep -o '"containerimage.digest": *"sha256:[a-f0-9]\{64\}"' "$WOR
 [ -n "$IMAGE_DIGEST" ] || { echo "Could not read pushed image digest" >&2; exit 1; }
 
 if [ "$TRIVY_SCAN" = "true" ]; then
-  TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" TRIVY_INSECURE=true \
+  TRIVY_USERNAME="$NEXUS_USER" TRIVY_PASSWORD="$NEXUS_PASS" \
     "$SCRIPTS/scan/scan-image-digest.sh" "${IMAGE}@${IMAGE_DIGEST}" linux/amd64 linux/arm64
 else
   echo "WARNING: TRIVY_SCAN=false: pushed digest NOT scanned." >&2

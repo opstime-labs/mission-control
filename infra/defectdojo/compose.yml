@@ -43,7 +43,7 @@ services:
     volumes:
       - dd-media:/usr/share/nginx/html/media
     ports:
-      - "8092:8080"   # DefectDojo web UI and API v2 (plain HTTP inside the homelab, like Nexus/SonarQube)
+      - "8092:8080"   # DefectDojo web UI and API v2 (plain HTTP inside the homelab, like SonarQube)
 
   dd-uwsgi:
     <<: *dd-django

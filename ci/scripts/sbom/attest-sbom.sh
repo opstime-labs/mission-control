@@ -12,6 +12,8 @@
 set -euo pipefail
 # shellcheck source=../lib/tool-images.sh
 . "$(dirname "$0")/../lib/tool-images.sh"   # COSIGN_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "$(dirname "$0")/../lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 REF="${1:?usage: attest-sbom.sh <image@sha256:digest> <sbom.json> [...]}"
 shift
 [ "$#" -gt 0 ] || { echo "No SBOM files given" >&2; exit 2; }
@@ -47,7 +49,7 @@ COSIGN() {   # paths under /work are the work dir in both runners
         -e VAULT_ADDR -e VAULT_TOKEN -e COSIGN_PASSWORD \
         -e VAULT_CACERT=/work/vault-ca.crt \
         -e DOCKER_CONFIG=/work/docker \
-        -v "${WORK}:/work" -w /work \
+        -v "${WORK}:/work" -w /work "${NEXUS_CA_FLAGS[@]}" \
         "${COSIGN_IMAGE}" "$@"
       ;;
     *) echo "COSIGN_RUNNER must be docker or local" >&2; exit 2 ;;
@@ -63,7 +65,6 @@ for sbom in "$@"; do
   COSIGN attest --yes --key "${KEY}" \
     --type cyclonedx --predicate "/work/sbom-${i}.json" \
     --signing-config /work/signing-config.json \
-    --allow-http-registry \
     "${REF}"
   echo "--> Attested $(basename "${sbom}") onto ${REF}"
 done

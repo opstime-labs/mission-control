@@ -59,11 +59,41 @@ After a few good days: `docker rm nexus-before-tls` and `sudo rm -r /opt/nexus-b
 
 ## Step 3: move the clients
 
-Not done yet. Pipelines, Docker on the mini PC and the Pi, K3s, Kyverno and the metrics collector get the CA and `https://` addresses in the next change.
+The pipelines need no setup: since this change they use `https://` and check the certificate against `ci/keys/homelab-ca.crt` from the repository. A wrong certificate stops the job. The machines and stored settings below are moved once, by hand, in any order. HTTP still works meanwhile.
+
+**1. Docker**, on the mini PC and on the Pi, from a checkout of this repository. No restart is needed:
+
+```bash
+sudo install -D -m 644 ci/keys/homelab-ca.crt /etc/docker/certs.d/nexus.homelab.local:8082/ca.crt
+```
+
+`insecure-registries` stays in `/etc/docker/daemon.json` until step 4. With it, Docker already uses HTTPS but does not check the certificate. New Pis get the CA from the Ansible baseline role.
+
+**2. K3s**, on `rpi-400` (restarts the K3s agent; running pods keep running):
+
+```bash
+sudo infra/k3s/prepare-node.sh
+```
+
+**3. Kyverno**, on the mini PC:
+
+```bash
+infra/k3s/setup-gitops.sh apply && infra/k3s/setup-gitops.sh check
+```
+
+**4. The NuGet address.** Change `NUGET_SOURCE_URL` from `http://` to `https://` (same host, port and path) in GitLab, GitHub, Azure DevOps and Jenkins (credential `nuget-source-url`).
+
+**5. Metrics collector**, on the mini PC. If `infra/metrics/.env` sets `NEXUS_URL`, change it to `https://nexus.homelab.local:8081`. Then:
+
+```bash
+cd infra/metrics && docker compose up -d --build && ./check.sh
+```
+
+**6. Browser.** Import `ci/keys/homelab-ca.crt` as a trusted authority, then open `https://nexus.homelab.local:8081`.
 
 ## Step 4: close HTTP
 
-Not done yet. When this has shown nobody for a day that included a release on every CI tool, nginx can refuse HTTP:
+Not done yet. When this has shown nobody for a day that included a release on every CI tool, nginx can refuse HTTP, and `insecure-registries` can go from Docker's settings:
 
 ```bash
 infra/nexus/check.sh http-clients 24h     # who still uses HTTP: port, client, program
@@ -86,4 +116,11 @@ infra/nexus/check.sh http-clients 24h     # who still uses HTTP: port, client, p
 
 ## Tested
 
-[`ci/tests/nexus-tls-test.sh`](../ci/tests/nexus-tls-test.sh), 2026-12-27, with the real Nexus 3.96.4 (the homelab version) and 3.99.2 on throwaway data: the switch, a switch that fails and goes back, HTTP and HTTPS on both ports, a 600 MB file, image push and pull, and the rollback. Not yet run on the homelab.
+[`ci/tests/nexus-tls-test.sh`](../ci/tests/nexus-tls-test.sh), 2026-12-27, with the real Nexus 3.96.4 (the homelab version) and 3.99.2 on throwaway data: the switch, a switch that fails and goes back, HTTP and HTTPS on both ports, a 600 MB file, image push and pull, and the rollback.
+
+Steps 1 and 2 ran on the homelab on 2026-12-27 (Nexus 3.96.4, 14 GB of data, less than a minute down). The first try found a mistake in our own check and went back to the old container by itself; the second passed.
+
+Step 3 was tested on 2026-12-28 on throwaway systems, not yet on the homelab:
+
+* The CI scripts against a real Nexus 3.96.4 behind this nginx: image build and push, scan, SBOM, signing and attestation with Vault, verify, promote, raw release upload, verify before deploy, evidence bundle, and a NuGet restore. nginx saw no plain HTTP from them. Without the right CA, the ones tried (image verify, SBOM, promote, raw upload, verify before deploy, NuGet) refuse to connect.
+* K3s, Argo CD and Kyverno with a registry that speaks only HTTPS: [`ci/tests/k3s-deploy-test.sh`](../ci/tests/k3s-deploy-test.sh). Kyverno also accepted an image signed only in cosign's new format, so the second signature can go in step 4. Not covered: `prepare-node.sh` itself (it needs systemd) and arm64.

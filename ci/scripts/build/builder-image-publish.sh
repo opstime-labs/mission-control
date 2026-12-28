@@ -19,6 +19,8 @@ set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/tool-images.sh
 . "${SCRIPTS}/lib/tool-images.sh"   # CRANE_IMAGE, TRIVY_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "${SCRIPTS}/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 # shellcheck source=/dev/null
 . infra/builder/image.env            # BUILDER_REPO, BUILDER_TAG: the one place the tag is set
 : "${BUILDER_REPO:?}" "${BUILDER_TAG:?}"
@@ -32,16 +34,16 @@ trap 'nexus_docker_logout; rm -rf "${WORK}"' EXIT
 echo "=== [BUILDER IMAGE] ${IMAGE}:${BUILDER_TAG} ==="
 # 1. Immutable tags: pipelines pin by digest, but a re-pushed tag would still confuse people.
 export NEXUS_USER NEXUS_PASS REGISTRY_HOST IMAGE BUILDER_TAG
-if docker run --rm --network host -e NEXUS_USER -e NEXUS_PASS -e REGISTRY_HOST -e IMAGE -e BUILDER_TAG \
+if docker run --rm --network host -e NEXUS_USER -e NEXUS_PASS -e REGISTRY_HOST -e IMAGE -e BUILDER_TAG "${NEXUS_CA_FLAGS[@]}" \
      --entrypoint sh "${CRANE_IMAGE}" -c '
        printf "%s" "$NEXUS_PASS" | crane auth login "$REGISTRY_HOST" -u "$NEXUS_USER" --password-stdin >/dev/null 2>&1
-       crane digest --insecure "$IMAGE:$BUILDER_TAG" >/dev/null 2>&1'; then
+       crane digest "$IMAGE:$BUILDER_TAG" >/dev/null 2>&1'; then
   echo "Refusing: ${IMAGE}:${BUILDER_TAG} already exists. Bump the -rN suffix in infra/builder/image.env." >&2
   exit 1
 fi
 
 # 2. Build + push (amd64 only: the image sets JAVA_HOME to the amd64 JDK path).
-printf '[registry."%s"]\nhttp = true\ninsecure = true\n' "${REGISTRY_HOST}" > "${WORK}/buildkitd.toml"
+printf '[registry."%s"]\nca = ["%s"]\n' "${REGISTRY_HOST}" "${NEXUS_CACERT}" > "${WORK}/buildkitd.toml"
 docker buildx rm "${BUILDER_NAME}" >/dev/null 2>&1 || true
 docker buildx create --name "${BUILDER_NAME}" --driver docker-container --driver-opt network=host \
   --config "${WORK}/buildkitd.toml" >/dev/null
@@ -55,13 +57,13 @@ echo "--> Pushed ${IMAGE}:${BUILDER_TAG} = ${DIGEST}"
 
 # 3. Scan the pushed digest (its own ignore file: builder findings are not app findings).
 #    Reports: image-scan/builder-linux-amd64.* (MCO-64).
-TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true \
+TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" \
 TRIVY_IGNOREFILE=infra/builder/.trivyignore.yaml TRIVY_IGNORE_POLICY=infra/builder/trivy-ignore.rego \
 IMAGE_SCAN_LABEL=builder \
   "${SCRIPTS}/scan/scan-image-digest.sh" "${REF}" linux/amd64
 
 # 4. SBOM of the same digest (no first-party native code in this image).
-TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" TRIVY_INSECURE=true \
+TRIVY_USERNAME="${NEXUS_USER}" TRIVY_PASSWORD="${NEXUS_PASS}" \
 SBOM_NATIVE_PATH=none "${SCRIPTS}/sbom/sbom-image.sh" "${REF}" linux/amd64
 
 # 5. Hand the digest to the signing step, and print the line to pin in the pipelines.

@@ -5,6 +5,8 @@
 set -euo pipefail
 # shellcheck source=../lib/tool-images.sh
 . "$(dirname "$0")/../lib/tool-images.sh"   # COSIGN_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "$(dirname "$0")/../lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 REF="${1:?usage: verify-image.sh <image@sha256:digest> <cosign.pub>}"
 PUB="${2:?missing public key path}"
 [[ "${REF}" == *@sha256:* ]] || { echo "Refusing to verify a tag; pass image@sha256:digest" >&2; exit 2; }
@@ -21,11 +23,10 @@ echo "${NEXUS_PASS}" | docker login -u "${NEXUS_USER}" --password-stdin "${REGIS
 if docker run --rm --network host \
     -u "$(id -u):$(id -g)" \
     -e DOCKER_CONFIG=/work/docker \
-    -v "${WORK}:/work" -w /work \
+    -v "${WORK}:/work" -w /work "${NEXUS_CA_FLAGS[@]}" \
     "${COSIGN_IMAGE}" verify \
       --key /work/cosign.pub \
       --insecure-ignore-tlog=true \
-      --allow-http-registry \
       "${REF}" > "${WORK}/verify.json"; then
   echo "VERIFIED: ${REF}"
 else

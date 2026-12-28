@@ -60,7 +60,7 @@
       # Allow deployer service user passwordless escalation for SIL maintenance scripts
       {{ deploy_user | default('deployer') }} ALL=(ALL) NOPASSWD: /opt/mission-control/bin/teardown-sil.sh, /usr/bin/systemctl restart sil-watchdog.service, /usr/bin/systemctl stop sil-watchdog.service, /usr/bin/systemctl start sil-watchdog.service
     owner: root
-    group: rooty
+    group: root
     mode: '0440'
     validate: '/usr/sbin/visudo -cf %s'
   become: yes
@@ -160,7 +160,28 @@
   become: yes
 
 # ------------------------------------------------------------------------------
-# 5. SYSTEMD SUPERVISOR REGISTRATION (OPTION A: DORMANT AT DAY-0)
+# 5. REGISTRY TRUST: DOCKER ACCEPTS THE NEXUS CERTIFICATE (HOMELAB CA, MCO-95)
+# ------------------------------------------------------------------------------
+- name: Ensure Docker's certificate directory for the Nexus registry exists
+  ansible.builtin.file:
+    path: /etc/docker/certs.d/nexus.homelab.local:8082
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  become: yes
+
+- name: Install the homelab CA for the Nexus registry (no Docker restart needed)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../ci/keys/homelab-ca.crt"
+    dest: /etc/docker/certs.d/nexus.homelab.local:8082/ca.crt
+    owner: root
+    group: root
+    mode: '0644'
+  become: yes
+
+# ------------------------------------------------------------------------------
+# 6. SYSTEMD SUPERVISOR REGISTRATION (OPTION A: DORMANT AT DAY-0)
 # ------------------------------------------------------------------------------
 - name: Deploy sil-watchdog systemd unit descriptor
   ansible.builtin.template:

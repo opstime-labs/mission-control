@@ -9,7 +9,7 @@
 #
 # Env:
 #   TRIVY_USERNAME / TRIVY_PASSWORD  registry credentials (read by Trivy from env; never on argv)
-#   TRIVY_INSECURE=true              allow a plain-HTTP registry (homelab Nexus :8082)
+#   TRIVY_INSECURE=true              allow a plain-HTTP registry (tests only; Nexus has TLS)
 #   TRIVY_IMAGE                      scanner image (default: pinned in ci/tool-images.conf)
 #   TRIVY_IGNOREFILE                 repo-relative ignore file (default .trivyignore.yaml)
 #   TRIVY_IGNORE_POLICY              optional repo-relative Rego ignore policy (whole-package
@@ -37,6 +37,8 @@ fi
 
 # shellcheck source=../lib/tool-images.sh
 . "$(dirname "$0")/../lib/tool-images.sh"   # TRIVY_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "$(dirname "$0")/../lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 # shellcheck source=../lib/trivy-image-reports.sh
 . "$(dirname "$0")/../lib/trivy-image-reports.sh"   # image_scan_reports, IMAGE_REPORT_DIR
 LABEL="${IMAGE_SCAN_LABEL:-digest}"
@@ -73,7 +75,7 @@ for platform in "${PLATFORMS[@]}"; do
   # A scan error (auth, missing platform, registry down) still stops the job here.
   docker run --rm \
     --network host \
-    -e TRIVY_USERNAME -e TRIVY_PASSWORD \
+    -e TRIVY_USERNAME -e TRIVY_PASSWORD "${NEXUS_CA_FLAGS[@]}" \
     -v "${CACHE_VOLUME}:/root/.cache/trivy" \
     -v "${HOST_WORKSPACE:-$PWD}:/workspace:ro" \
     -w /workspace \

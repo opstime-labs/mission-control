@@ -70,9 +70,9 @@ evidence that was not stored is a failed audit record.
 ## Check a bundle (2 minutes)
 
 ```bash
-B=http://nexus.homelab.local:8081/repository/raw-hosted/sensor-gateway/gitlab-123
+B=https://nexus.homelab.local:8081/repository/raw-hosted/sensor-gateway/gitlab-123
 Z=mission-control-evidence-123-abc1234.zip
-for f in "$Z" "$Z.sha256" "$Z.sha256.sig"; do curl -sfu "$NEXUS_USER" -O "$B/$f"; done
+for f in "$Z" "$Z.sha256" "$Z.sha256.sig"; do curl -sSf --cacert ci/keys/homelab-ca.crt -u "$NEXUS_USER" -O "$B/$f"; done
 ci/scripts/verify/verify-evidence-bundle.sh "$Z" "$Z.sha256" "$Z.sha256.sig" ci/keys/release-blob.pub
 # VERIFIED: mission-control-evidence-123-abc1234.zip sha256=... via signed manifest (key fingerprint ...)
 # VERIFIED: mission-control-evidence-123-abc1234.zip: 23 files match SHA256SUMS

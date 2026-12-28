@@ -18,6 +18,7 @@ import base64
 import io
 import json
 import os
+import ssl
 import sys
 import time
 import urllib.error
@@ -43,7 +44,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-OPENER = urllib.request.build_opener(NoRedirect)
+TLS = ssl.create_default_context()
+if os.environ.get("NEXUS_CACERT"):   # Nexus has a certificate from the homelab CA
+    TLS.load_verify_locations(os.environ["NEXUS_CACERT"])
+OPENER = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=TLS))
 
 
 def fetch(url, limit, headers=None):

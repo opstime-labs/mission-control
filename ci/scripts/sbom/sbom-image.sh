@@ -12,7 +12,7 @@
 #
 # Env:
 #   TRIVY_USERNAME / TRIVY_PASSWORD  registry credentials (read from env; never on argv)
-#   TRIVY_INSECURE=true              plain-HTTP registry (homelab Nexus :8082)
+#   TRIVY_INSECURE=true              plain-HTTP registry (tests only; Nexus has TLS)
 #   SBOM_RUNNER                      docker (default, CI) | local (trivy + crane on PATH; tests)
 #   SBOM_DIR                         output dir (default sbom)
 #   GIT_COMMIT                       recorded as the native library's version (default: git HEAD)
@@ -23,6 +23,8 @@ set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/tool-images.sh
 . "${SCRIPTS}/lib/tool-images.sh"   # TRIVY_IMAGE, CRANE_IMAGE (pinned)
+# shellcheck source=../lib/nexus-ca.sh
+. "${SCRIPTS}/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 
 REF="${1:?usage: sbom-image.sh <registry/repo@sha256:...> [platform ...]}"
 shift
@@ -44,7 +46,7 @@ trivy_sbom() {   # trivy_sbom <platform>  -> CycloneDX JSON on stdout
               --cache-backend memory "${insecure[@]}" "${REF}")
   case "${RUNNER}" in
     local)  trivy "${args[@]}" ;;
-    docker) docker run --rm --network host -e TRIVY_USERNAME -e TRIVY_PASSWORD \
+    docker) docker run --rm --network host -e TRIVY_USERNAME -e TRIVY_PASSWORD "${NEXUS_CA_FLAGS[@]}" \
               "${TRIVY_IMAGE}" "${args[@]}" ;;
     *) echo "SBOM_RUNNER must be docker or local" >&2; exit 2 ;;
   esac
@@ -62,7 +64,7 @@ native_sha256() {   # native_sha256 <platform>  -> hex digest of libsensor_hal.s
   [ "${TRIVY_INSECURE:-false}" = "true" ] && flags="--insecure"
   case "${RUNNER}" in
     local)  REF="${REF}" PLATFORM="$1" NATIVE_PATH="${NATIVE_PATH}" CRANE_FLAGS="${flags}" sh -c "${script}" ;;
-    docker) docker run --rm --network host -e TRIVY_USERNAME -e TRIVY_PASSWORD \
+    docker) docker run --rm --network host -e TRIVY_USERNAME -e TRIVY_PASSWORD "${NEXUS_CA_FLAGS[@]}" \
               -e REF="${REF}" -e PLATFORM="$1" -e NATIVE_PATH="${NATIVE_PATH}" -e CRANE_FLAGS="${flags}" \
               --entrypoint sh "${CRANE_IMAGE}" -c "${script}" ;;
   esac

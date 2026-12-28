@@ -7,6 +7,8 @@
 set -euo pipefail
 : "${TARGET_RELEASE_TAG:?}" "${CI_TOOL:?}" "${BUILD_NUMBER:?}" "${NEXUS_RAW_BASE:?}" "${NEXUS_USER:?}" "${NEXUS_PASS:?}"
 S="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../lib/nexus-ca.sh
+. "${S}/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
 PUB="${FIRMWARE_PUBLIC_KEY:-ci/keys/firmware.pub}"
 NAME="mission-control-fw-${TARGET_RELEASE_TAG}"
 
@@ -18,9 +20,9 @@ unset VAULT_TOKEN VAULT_ID_TOKEN
 "${S}/verify/tamper-test-firmware.sh" "firmware_dist/${NAME}.img" "firmware_dist/${NAME}.img.cdx.json" "${PUB}"
 
 CURL_CONF="$(mktemp)"; chmod 600 "${CURL_CONF}"; trap 'rm -f "${CURL_CONF}"' EXIT
-printf 'user = "%s:%s"\n' "${NEXUS_USER}" "${NEXUS_PASS}" > "${CURL_CONF}"   # not on argv
+printf 'user = "%s:%s"\ncacert = "%s"\n' "${NEXUS_USER}" "${NEXUS_PASS}" "${NEXUS_CACERT}" > "${CURL_CONF}"   # not on argv
 URL="${NEXUS_RAW_BASE}/firmware/${CI_TOOL}-${BUILD_NUMBER}"
 for f in "${NAME}.img.cdx.json" "${NAME}.img"; do   # SBOM first: no image in Nexus without one
-  curl -s -f -K "${CURL_CONF}" --upload-file "firmware_dist/${f}" "${URL}/${f}"
+  curl -sS -f -K "${CURL_CONF}" --upload-file "firmware_dist/${f}" "${URL}/${f}"
   echo "--> Uploaded ${URL}/${f}"
 done

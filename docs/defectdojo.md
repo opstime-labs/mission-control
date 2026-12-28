@@ -277,7 +277,7 @@ Not seen yet: the Jenkins push.
   branch only (Community Build). Jenkins has no Dependency-Track step, so nothing to link there.
 * Open source DefectDojo: no per-product roles and no SSO. The CI key can also edit findings in
   its product (DefectDojo has no import-only grant in open source). Plain HTTP inside the homelab
-  network, like Nexus and SonarQube.
+  network, like SonarQube.
 * Every CI tool pushes the same reports into its own engagement, so without deduplication each finding
   is counted once per tool (seen on the homelab: 3 tools x 191 = about 580 open). Deduplication is off
   in a new DefectDojo: turn it on (section 2, last step). Checked: after `manage.py dedupe` the second
