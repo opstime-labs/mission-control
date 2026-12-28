@@ -14,7 +14,9 @@
 #   (owned by the calling user).
 set -euo pipefail
 : "${DOTNET_BUILDER_IMAGE:?}" "${SONAR_TOKEN:?}" "${SONAR_HOST_URL:?}" "${SONAR_PROJECT_KEY:?}"
-export NUGET_SOURCE_URL="${NUGET_SOURCE_URL:-}"
+NUGET_SOURCE_URL="${NUGET_SOURCE_URL:-}"
+# A pasted secret can end in a space or newline. NuGet then fails with a misleading "NU1100 ... not considered".
+export NUGET_SOURCE_URL="${NUGET_SOURCE_URL//[[:space:]]/}"
 HOST_WORKSPACE="${HOST_WORKSPACE:-$PWD}"
 read -r -a NET_FLAGS <<< "${DOCKER_NET_FLAGS:---network host}"
 

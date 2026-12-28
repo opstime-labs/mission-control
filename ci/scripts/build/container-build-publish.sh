@@ -24,7 +24,9 @@
 #                        candidate-linux-amd64.* (local scan), digest-linux-<arch>.* (pushed digest)
 set -euo pipefail
 : "${REGISTRY_HOST:?}" "${IMAGE_NAME:?}" "${BUILD_NUMBER:?}" "${GIT_COMMIT:?}"
-export NUGET_SOURCE_URL="${NUGET_SOURCE_URL:-}"
+NUGET_SOURCE_URL="${NUGET_SOURCE_URL:-}"
+# A pasted secret can end in a space or newline. NuGet then fails with a misleading "NU1100 ... not considered".
+export NUGET_SOURCE_URL="${NUGET_SOURCE_URL//[[:space:]]/}"
 export HOST_WORKSPACE="${HOST_WORKSPACE:-$PWD}"
 TRIVY_SCAN="$(printf %s "${TRIVY_SCAN:-true}" | tr "[:upper:]" "[:lower:]")"   # Azure renders True
 PUBLISH="$(printf %s "${PUBLISH:-false}" | tr "[:upper:]" "[:lower:]")"
