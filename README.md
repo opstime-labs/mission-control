@@ -59,18 +59,18 @@ flowchart TB
 | Signature check at the target | Kyverno in K3s, behind Argo CD (GitOps) | The cluster refuses an image without a valid signature | Done | [K3s](docs/k3s-deployment.md) |
 | DAST | OWASP ZAP API scan | Findings report only; fails if ZAP reaches no endpoint | Done | [pipelines](docs/pipelines.md#dast) |
 | Findings triage | DefectDojo, Dependency-Track, Jira | Reports only | Done | [DefectDojo](docs/defectdojo.md), [Dependency-Track](docs/dependency-track.md) |
-| Firmware-style image for the Pi | ARM cross-compile, 10-minute X.509 certificate from Vault with a trusted timestamp, chain check on the Pi | The Pi refuses a changed, unsigned, wrong-board or older image | Signed and checked on the Pi with certificates; installed there with the older key; wrong-board and rollback tested on emulated ARM only | [firmware](docs/firmware-signing.md) |
+| Firmware-style image for the Pi | ARM cross-compile, 10-minute X.509 certificate from Vault with a trusted timestamp, chain check on the Pi | The Pi refuses a changed, unsigned, wrong-board or older image | Signed with a certificate, checked and installed on the real Pi from GitLab; wrong-board and rollback tested on emulated ARM only | [firmware](docs/firmware-signing.md) |
 | Fuzzing the C library | not chosen | None | Planned | |
 
 ## Results
 
-Measured on real runs up to 2026-12-22; sources are in [`docs/claims.md`](docs/claims.md).
+Measured on real runs up to 2026-12-22, the pipeline time on 2026-12-28; sources are in [`docs/claims.md`](docs/claims.md).
 
 * **7 of 7 tampered inputs refused** before each deploy: edited tarball, manifest, SBOM and provenance, and wrong file names.
 * **10 of 12 planted C bugs caught** by the three static analyzers together. CodeQL's security suite caught 0, which is why it adds to them and doesn't replace them.
 * **354 commits scanned for secrets.** 17 findings, all reviewed as false positives; no real secret found.
 * **0 HIGH or CRITICAL CVEs** in the shipped amd64 image, and 12 MEDIUM ones with no fix listed yet.
-* **About 6.5 minutes** of pipeline time from commit to verified deploy, not counting the wait for approval.
+* **About 8 minutes** of pipeline time from commit to verified K3s deploy, not counting the wait for approval.
 
 **Security metrics in Grafana:** latest pipeline runs, scanner coverage, open findings, time to fix (MTTR) and gate outcomes, read from DefectDojo, the evidence bundles, GitLab and GitHub. How each number is calculated: [`docs/security-metrics.md`](docs/security-metrics.md).
 
