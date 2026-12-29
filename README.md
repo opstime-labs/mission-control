@@ -59,7 +59,7 @@ flowchart TB
 | Signature check at the target | Kyverno in K3s, behind Argo CD (GitOps) | The cluster refuses an image without a valid signature | Done | [K3s](docs/k3s-deployment.md) |
 | DAST | OWASP ZAP API scan | Findings report only; fails if ZAP reaches no endpoint | Done | [pipelines](docs/pipelines.md#dast) |
 | Findings triage | DefectDojo, Dependency-Track, Jira | Reports only | Done | [DefectDojo](docs/defectdojo.md), [Dependency-Track](docs/dependency-track.md) |
-| Firmware-style image for the Pi | ARM cross-compile, 10-minute X.509 certificate from Vault with a trusted timestamp, chain check on the Pi | The Pi refuses a changed, unsigned, wrong-board or older image | Signed and checked on the Pi with certificates; installed there with the older key; wrong-board and rollback tested on emulated ARM only | [firmware](docs/firmware-signing.md) |
+| Firmware-style image for the Pi | ARM cross-compile, 10-minute X.509 certificate from Vault with a trusted timestamp, chain check on the Pi | The Pi refuses a changed, unsigned, wrong-board or older image | Signed with a certificate, checked and installed on the real Pi from GitLab; wrong-board and rollback tested on emulated ARM only | [firmware](docs/firmware-signing.md) |
 | Fuzzing the C library | not chosen | None | Planned | |
 
 ## Results
