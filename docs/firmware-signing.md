@@ -36,11 +36,12 @@ It names the payload by SHA-256, and the signed header names the SBOM by SHA-256
 | :--- | :--- |
 | `firmware_build` | Cross-compiles with `aarch64-linux-gnu-gcc` in [`infra/firmware/Dockerfile`](../infra/firmware/Dockerfile). Fails unless the binaries are aarch64, PIE/PIC, full RELRO, have no executable stack and need glibc 2.36 or older. Runs the self-test under QEMU. Writes the SBOM. Has no access to Vault |
 | `firmware_sign` | Signs the header with a certificate from Vault and gets a timestamp, then the SBOM must match the image, then seven changed images and a changed SBOM must be refused, then both are uploaded to Nexus, the SBOM first |
-| `firmware_verify_on_pi` | Started by hand. The Pi checks the real image and must refuse a changed copy |
+| `firmware_verify_on_pi` | Starts by itself. The Pi checks the real image and must refuse a changed copy. Changes nothing. If the Pi is off, this is a warning and the pipeline goes on |
+| `firmware_install_on_pi` | Started by hand (section 9). The Pi checks the image again, installs it, and the job reads back which release is active |
 
-**When they run (MCO-84).** On `main`, when a push changes a firmware input: the C code, `infra/firmware/`, a pinned key or certificate, or a firmware script (the list is `.firmware_inputs` in [`.gitlab-ci.yml`](../.gitlab-ci.yml)). Other pushes skip all three jobs, because the deployed container doesn't use this image. To run them anyway, start a pipeline on `main` with the input `ENABLE_FIRMWARE=true`. Do that after a firmware change whose pipeline was cancelled or failed before `firmware_sign`, because the next push doesn't build it again. Do it also after changing the firmware jobs in `.gitlab-ci.yml`, which isn't on the list.
+**When they run (MCO-84).** On `main`, when a push changes a firmware input: the C code, `infra/firmware/`, a pinned key or certificate, or a firmware script (the list is `.firmware_inputs` in [`.gitlab-ci.yml`](../.gitlab-ci.yml)). Other pushes skip all four jobs, because the deployed container doesn't use this image. To run them anyway, start a pipeline on `main` with the input `ENABLE_FIRMWARE=true`. Do that after a firmware change whose pipeline was cancelled or failed before `firmware_sign`, because the next push doesn't build it again. Do it also after changing the firmware jobs in `.gitlab-ci.yml`, which isn't on the list.
 
-The last two jobs appear only when `ci/keys/firmware.pub` exists. The login role for firmware is separate from the one for `release-blob` and `cosign`, so a token for those can't sign something the Pi accepts as firmware.
+The last three jobs appear only when `ci/keys/firmware.pub` exists. The login role for firmware is separate from the one for `release-blob` and `cosign`, so a token for those can't sign something the Pi accepts as firmware.
 
 ## 3. What the Pi checks, in order
 
@@ -93,7 +94,7 @@ sudo $FW install mission-control-fw-<version>.img && $FW status
 | Rollback counter | A file that root can edit | Ideally hardware, such as fuses or RPMB |
 
 * **It protects against** a changed, swapped or wrong image in Nexus or on the way to the Pi, and against installing an old vulnerable one.
-* **It doesn't protect against** someone who is root on the Pi, or who can take out the SD card. They can replace the script, the root certificate or the counter.
+* **It doesn't protect against** someone who is root on the Pi, or who can take out the SD card. They can replace the script, the root certificate or the counter. That includes whoever holds the SSH key of `deployer`: the user is in the `docker` group, and anyone in that group can become root through a container.
 * **Installed files aren't checked again** at boot or at run time.
 * The gateway container doesn't use this library; it ships its own copy in the signed container image.
 
@@ -181,3 +182,20 @@ sudo install -D -o root -g root -m 644 root.crt /etc/mission-control-fw/root-ca.
 * Any job on protected `main` can ask for the login role. The role limits what its token can do, not which job asks.
 * The Pi's `openssl` has to read certificates and a timestamp before anything is trusted. The old format had only a fixed 64-byte signature there.
 * On the real Pi, only a copy with one added byte was tried as a bad image. Self-made certificates and a missing timestamp are refused in `firmware_sign`; a key used after its certificate expired is refused in local tests.
+
+## 9. Installing from the pipeline (MCO-98)
+
+The job `firmware_install_on_pi` is a button in GitLab. It sends the image over SSH to `fw-update.sh install -`. The Pi decides: it copies the image to a root-only folder, makes every check of section 3, runs the self-test and only then switches. A failed check in the pipeline can't let a bad image in.
+
+**Setup on the Pi**, once, as an admin, from a checkout you trust:
+
+```bash
+sudo install -D -o root -g root -m 755 infra/firmware/fw-update.sh /opt/mission-control-fw/bin/fw-update.sh
+sudo visudo -cf infra/firmware/sudoers && sudo install -o root -g root -m 440 infra/firmware/sudoers /etc/sudoers.d/mission-control-fw
+```
+
+[`infra/firmware/sudoers`](../infra/firmware/sudoers) lets `deployer` run exactly one command as root, `fw-update.sh install -`, with no other argument and without choosing the root certificate. It is not a wall around `deployer`: see the limit about the `docker` group in section 5.
+
+**To go back to an older build**, press the button in that build's pipeline (images are kept for 90 days). The Pi accepts it if its security version isn't lower than the device minimum.
+
+**To switch this off**, delete `/etc/sudoers.d/mission-control-fw` on the Pi. The job then fails and nothing changes.

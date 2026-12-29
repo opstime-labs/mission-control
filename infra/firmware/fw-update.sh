@@ -2,7 +2,7 @@
 # Runs ON THE RASPBERRY PI: verify a signed firmware image, and install it only if it verifies (MCO-80).
 #
 #   fw-update.sh verify  <image>     check only, changes nothing, no root needed
-#   fw-update.sh install <image>     check, self-test, then switch to it (root)
+#   fw-update.sh install <image>     check, self-test, then switch to it (root). "-" reads the image from stdin
 #   fw-update.sh status              what is installed
 #
 # Two image formats. Which one this device accepts depends only on what an admin installed, never on the image:
@@ -24,7 +24,7 @@ ROOT_CA="${FW_ROOT_CA:-/etc/mission-control-fw/root-ca.crt}"        # if present
 TSA_ROOT="${FW_TSA_ROOT:-/etc/mission-control-fw/timestamp-root.crt}"
 STATE="${FW_STATE:-/var/lib/mission-control-fw}"                   # rollback counter
 DT="${FW_DT_COMPATIBLE:-/proc/device-tree/compatible}"
-SIG_SIZE=64; HEADER_SIZE=1024
+SIG_SIZE=64; HEADER_SIZE=1024; MAX_STDIN=67108864   # 64 MiB: a caller must not fill the disk
 X509_MAGIC="MCFW-X509-V2"; X509_BLOCK=25600; SIGNER=mission-control-firmware   # layout: ci/scripts/lib/firmware-x509.sh
 PRODUCT=mission-control-sensor
 
@@ -146,7 +146,7 @@ install_image() {
   # Copy first, then verify the copy: the original may sit in a folder another user can write to and could be
   # swapped between check and use.
   WORK="$(mktemp -d "$ROOT/.staging.XXXXXX")"
-  cp -- "$1" "${WORK}/image"
+  if [ "$1" = - ]; then head -c "$MAX_STDIN" > "${WORK}/image"; else cp -- "$1" "${WORK}/image"; fi
   verify_image "${WORK}/image"
 
   mkdir "${WORK}/root"
@@ -155,9 +155,10 @@ install_image() {
   echo "--> Self-test passed on $(uname -m)"
 
   release="$ROOT/releases/$VERSION"
-  rm -rf "$release"
   chmod 755 "${WORK}/root"
   cp "${WORK}/header" "${WORK}/root/HEADER"
+  # Same version again: move the old copy aside, so "current" points to nothing only for a moment
+  if [ -e "$release" ]; then mv "$release" "${WORK}/old"; fi
   mv "${WORK}/root" "$release"
   ln -s "releases/$VERSION" "${WORK}/current"
   mv -T "${WORK}/current" "$ROOT/current"            # atomic: "current" is the old release or the new one
@@ -171,7 +172,7 @@ install_image() {
 case "${1:-}" in
   verify)  [ $# -eq 2 ] || { echo "usage: $0 verify <image>" >&2; exit 2; }
            WORK="$(mktemp -d)"; verify_image "$2" ;;
-  install) [ $# -eq 2 ] || { echo "usage: $0 install <image>" >&2; exit 2; }
+  install) [ $# -eq 2 ] || { echo "usage: $0 install <image or ->" >&2; exit 2; }
            if [ "$(id -u)" -ne 0 ] && [ -z "${FW_ROOT:-}" ]; then echo "install needs root" >&2; exit 2; fi
            install_image "$2" ;;
   status)  echo "installed: $(readlink "$ROOT/current" 2>/dev/null || echo none)"
