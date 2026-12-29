@@ -335,8 +335,8 @@ build_and_test:
 
 # ==============================================================================
 # 2b. FIRMWARE-STYLE IMAGE FOR THE RASPBERRY PI (MCO-80, GitLab only)
-# firmware_build cross-compiles src/native for aarch64 and packs it, unsigned. firmware_sign is a separate
-# job, so the compiler never runs where a Vault ID token exists. firmware_sign and the two jobs for the Pi are
+# firmware_build cross-compiles src/native for aarch64 and packs it, unsigned. firmware_sign_publish is a separate
+# job, so the compiler never runs where a Vault ID token exists. firmware_sign_publish and the two jobs for the Pi are
 # further down and exist only once the public key is pinned in Git. Not hardware secure boot: see docs/firmware-signing.md.
 #
 # They run when a push changes one of the files below, or with ENABLE_FIRMWARE=true (MCO-84). "push" is
@@ -481,9 +481,9 @@ track_sbom:
     - ci/scripts/sbom/dtrack-upload.sh sensor-gateway "${TARGET_RELEASE_TAG}" sbom/*.cdx.json
 
 # ==============================================================================
-# 5. RELEASE GATE (a3): SIGN THE FIRMWARE IMAGE (MCO-80), ITS OWN KEY IN VAULT
+# 5. RELEASE GATE (a3): SIGN THE FIRMWARE IMAGE (MCO-80) AND PUBLISH IT, ITS OWN KEY IN VAULT
 # ==============================================================================
-firmware_sign:
+firmware_sign_publish:
   stage: release_gate
   needs: [audit_gate, firmware_build]
   rules:
@@ -669,7 +669,7 @@ verify_and_recover:
 # Checks only, changes nothing. allow_failure: a Pi that is off gives a warning and never blocks a release.
 firmware_verify_on_pi:
   stage: verify
-  needs: [audit_gate, firmware_sign]
+  needs: [audit_gate, firmware_sign_publish]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
       changes: *firmware_inputs
@@ -685,7 +685,7 @@ firmware_verify_on_pi:
 # failed check above can't let a bad image in.
 firmware_install_on_pi:
   stage: verify
-  needs: [audit_gate, firmware_sign, firmware_verify_on_pi]
+  needs: [audit_gate, firmware_sign_publish, firmware_verify_on_pi]
   resource_group: firmware_pi   # one install at a time
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
