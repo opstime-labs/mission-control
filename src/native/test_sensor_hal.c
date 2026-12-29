@@ -6,6 +6,8 @@
 static int check_json(const sensor_frame_t* frame, const char* expected) {
     char json[256];
     int length = sensor_frame_to_json(frame, json, sizeof(json));
+    /* expected is always a string literal from test_json(), so it is NUL-terminated. MCO-77. */
+    /* nosemgrep: flawfinder.strlen-1.wcslen-1._tcslen-1._mbslen-1 */
     return length == (int)strlen(expected) && strcmp(json, expected) == 0;
 }
 

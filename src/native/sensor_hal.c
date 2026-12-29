@@ -21,9 +21,10 @@ int read_sensor_frame(const char* device_path, uint32_t seq, sensor_frame_t* out
     out_frame->hardware_present = 0;
 
     /* open() alone: an access() check first would be a check-then-use race (CWE-367), and
-       open() already fails if the device is missing or not readable. MCO-52. */
+       open() already fails if the device is missing or not readable. MCO-52.
+       The GitLab SAST rule flags every open(), so it is accepted here. MCO-77. */
     if (device_path != NULL) {
-        int fd = open(device_path, O_RDONLY | O_NONBLOCK);
+        int fd = open(device_path, O_RDONLY | O_NONBLOCK); /* nosemgrep: flawfinder.fopen-1.open-1 */
         if (fd >= 0) {
             out_frame->hardware_present = 1;
             close(fd);
@@ -49,6 +50,8 @@ int sensor_frame_to_json(const sensor_frame_t* frame, char* out, size_t out_size
         cJSON_AddNumberToObject(json, "busVoltageV", frame->bus_voltage_mv / 1000.0) != NULL &&
         cJSON_AddBoolToObject(json, "hardwarePresent", frame->hardware_present == 1) != NULL &&
         cJSON_PrintPreallocated(json, out, (int)out_size, 0)) {
+        /* cJSON reported success, so out is NUL-terminated within out_size. MCO-77. */
+        /* nosemgrep: flawfinder.strlen-1.wcslen-1._tcslen-1._mbslen-1 */
         length = (int)strlen(out);
     }
 
