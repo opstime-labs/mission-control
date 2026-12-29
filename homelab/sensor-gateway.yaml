@@ -9,7 +9,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sensor-gateway
   annotations:
-    mission-control/release: "189-b107d16"
+    mission-control/release: "191-499b250"
 spec:
   revisionHistoryLimit: 5
   selector:
@@ -28,7 +28,7 @@ spec:
       labels:
         app.kubernetes.io/name: sensor-gateway
       annotations:
-        mission-control/release: "189-b107d16"
+        mission-control/release: "191-499b250"
     spec:
       nodeSelector:
         mission-control/sensor-gateway: "true"   # set by infra/k3s/setup-cluster.sh
@@ -45,12 +45,12 @@ spec:
           type: RuntimeDefault
       containers:
         - name: sensor-gateway
-          image: "nexus.homelab.local:8082/mission-control/sensor-gateway@sha256:3af4af2af89adad3830c2ad8c6197c3dd48255ce682cf4374a1fdcc4c95fe2f5"
+          image: "nexus.homelab.local:8082/mission-control/sensor-gateway@sha256:90425a06c35a4a546cf8ca6e1d15a5f4be8b9468218daead5dcc6e3ab1627318"
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production
             - name: BASELINE_TAG
-              value: "189-b107d16"
+              value: "191-499b250"
           ports:
             - name: http
               containerPort: 8080
