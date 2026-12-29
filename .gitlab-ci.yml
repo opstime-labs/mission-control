@@ -336,7 +336,7 @@ build_and_test:
 # ==============================================================================
 # 2b. FIRMWARE-STYLE IMAGE FOR THE RASPBERRY PI (MCO-80, GitLab only)
 # firmware_build cross-compiles src/native for aarch64 and packs it, unsigned. firmware_sign is a separate
-# job, so the compiler never runs where a Vault ID token exists. firmware_sign and firmware_verify_on_pi are
+# job, so the compiler never runs where a Vault ID token exists. firmware_sign and the two jobs for the Pi are
 # further down and exist only once the public key is pinned in Git. Not hardware secure boot: see docs/firmware-signing.md.
 #
 # They run when a push changes one of the files below, or with ENABLE_FIRMWARE=true (MCO-84). "push" is
@@ -350,6 +350,7 @@ build_and_test:
   - ci/keys/timestamp-root.crt
   - ci/scripts/auth/vault-login.sh
   - ci/scripts/build/firmware-image.sh
+  - ci/scripts/deploy/install-firmware-on-pi.sh
   - ci/scripts/in-container/firmware-cross-build.sh
   - ci/scripts/lib/firmware-x509.sh
   - ci/scripts/lib/firmware_sbom.py
@@ -663,12 +664,29 @@ verify_and_recover:
     expire_in: 30 days
 
 # ==============================================================================
-# 7b. FIRMWARE CHECK ON THE PI (MCO-80)
+# 7b. FIRMWARE ON THE PI: CHECK (MCO-80), THEN INSTALL WITH A BUTTON (MCO-98)
 # ==============================================================================
-# By hand, so a Pi that is off never blocks a release. Checks only: an admin installs on the Pi.
+# Checks only, changes nothing. allow_failure: a Pi that is off gives a warning and never blocks a release.
 firmware_verify_on_pi:
   stage: verify
   needs: [audit_gate, firmware_sign]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes: *firmware_inputs
+      exists: [ci/keys/firmware.pub]
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH == "main" && "$[[ inputs.ENABLE_FIRMWARE ]]" == "true"'
+      exists: [ci/keys/firmware.pub]
+      allow_failure: true
+  script:
+    - ci/scripts/verify/verify-firmware-on-pi.sh
+
+# By hand: a person decides when the device changes. The Pi makes every check again before it switches, so a
+# failed check above can't let a bad image in.
+firmware_install_on_pi:
+  stage: verify
+  needs: [audit_gate, firmware_sign, firmware_verify_on_pi]
+  resource_group: firmware_pi   # one install at a time
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
       changes: *firmware_inputs
@@ -680,7 +698,7 @@ firmware_verify_on_pi:
       when: manual
       allow_failure: true
   script:
-    - ci/scripts/verify/verify-firmware-on-pi.sh
+    - ci/scripts/deploy/install-firmware-on-pi.sh
 
 # ==============================================================================
 # 8. AUDIT SUMMARY: JIRA RECORD + SIGNED EVIDENCE BUNDLE FROM WHAT REALLY RAN

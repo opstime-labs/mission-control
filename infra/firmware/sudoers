@@ -1,0 +1,3 @@
+# /etc/sudoers.d/mission-control-fw on the Raspberry Pi (MCO-98), installed by an admin.
+# Exactly this command, no other argument: the image comes in on stdin, and fw-update.sh refuses it unless it verifies.
+deployer ALL=(root) NOPASSWD: /opt/mission-control-fw/bin/fw-update.sh install -

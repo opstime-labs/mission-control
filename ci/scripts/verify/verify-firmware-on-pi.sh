@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copy the signed firmware image to the Raspberry Pi and let the Pi check it with its own installed
 # fw-update.sh and its own copy of the public key (MCO-80). Then send a changed copy: the Pi must refuse it.
-# Checks only. Installing needs root, which the deploy user does not have: an admin does that on the Pi.
+# Checks only. deploy/install-firmware-on-pi.sh installs.
 # Env: TARGET_RELEASE_TAG, plus lib/sil-access.sh env. Run from the repo root.
 set -euo pipefail
 : "${TARGET_RELEASE_TAG:?}"

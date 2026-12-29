@@ -123,7 +123,7 @@ if [ "$(docker run --rm --platform linux/arm64 "${PI_IMAGE}" uname -m 2>/dev/nul
   echo "WARNING: arm64 containers do not run here; the install test was SKIPPED" >&2
   echo "CHECKS PASSED, install test skipped"; exit 0
 fi
-cp "$FW" "${WORK}/fw.pub" "${WORK}/dt" "${WORK}/pi/"; cp "$C/root/root.crt" "${WORK}/pi/root-ca.crt"; cp "$C/tsa/root.crt" "${WORK}/pi/timestamp-root.crt"
+cp "$FW" infra/firmware/sudoers "${WORK}/fw.pub" "${WORK}/dt" "${WORK}/pi/"; cp "$C/root/root.crt" "${WORK}/pi/root-ca.crt"; cp "$C/tsa/root.crt" "${WORK}/pi/timestamp-root.crt"
 cat > "${WORK}/pi/run.sh" <<'PI'
 set -euo pipefail
 mkdir -p /etc/mission-control-fw; cp /pi/fw.pub /etc/mission-control-fw/firmware.pub
@@ -140,8 +140,36 @@ cp /pi/root-ca.crt /pi/timestamp-root.crt /etc/mission-control-fw/
 if bash /pi/fw-update.sh install /pi/v2.img; then echo "old key accepted after the switch"; exit 1; fi
 if bash /pi/fw-update.sh install /pi/x1.img; then echo "downgrade accepted"; exit 1; fi
 bash /pi/fw-update.sh install /pi/x2.img
+# as the CI does it (MCO-98): deployer, through the one sudo rule, image on stdin. x2 is installed again.
+unset FW_DT_COMPATIBLE   # sudo drops it, so this copy of the script gets the test board as its default
+useradd deployer
+install -D -m 755 /pi/fw-update.sh /opt/mission-control-fw/bin/fw-update.sh
+sed -i 's|/proc/device-tree/compatible|/pi/dt|' /opt/mission-control-fw/bin/fw-update.sh
+install -m 440 /pi/sudoers /etc/sudoers.d/mission-control-fw; visudo -cq
+as_ci() { runuser -u deployer -- sudo -n "$@"; }
+FW=/opt/mission-control-fw/bin/fw-update.sh
+rm /opt/mission-control-fw/current/bin/sensor-selftest   # damaged: installing again repairs it
+as_ci "$FW" install - < /pi/x2.img
+/opt/mission-control-fw/current/bin/sensor-selftest
+if out="$(head -c 30000 /pi/x2.img | as_ci "$FW" install - 2>&1)"; then echo "cut-off image accepted"; exit 1; fi
+[[ "$out" == *"file size does not match"* ]] || { echo "cut-off image: wrong reason: $out"; exit 1; }
+if out="$(as_ci "$FW" install - < /pi/v2.img 2>&1)"; then echo "old key accepted"; exit 1; fi
+[[ "$out" == *"not signed with a certificate"* ]] || { echo "old key: wrong reason: $out"; exit 1; }
+for args in "install /pi/x2.img" "install - x" "status"; do
+  # shellcheck disable=SC2086
+  if out="$(as_ci "$FW" $args 2>&1)"; then echo "sudo allows: $args"; exit 1; fi
+  [[ "$out" == *"password is required"* ]] || { echo "sudo, $args: wrong reason: $out"; exit 1; }
+done
+if as_ci FW_ROOT_CA=/pi/fw.pub "$FW" install - < /pi/x2.img; then echo "sudo lets the caller choose the root"; exit 1; fi
+if as_ci id; then echo "sudo allows other commands"; exit 1; fi
+[ "$(readlink /opt/mission-control-fw/current)" = releases/2.0 ]
 [ -z "$(ls -d /opt/mission-control-fw/.staging.* 2>/dev/null)" ] || { echo "staging left behind"; exit 1; }
 PI
-docker run --rm --platform linux/arm64 --network none -v "${WORK}/pi:/pi:ro" "${PI_IMAGE}" bash /pi/run.sh || fail "install on arm64"
+docker build -q --platform linux/arm64 -t mc-fw-pi-test - >/dev/null <<EOF || fail "test image with sudo"
+FROM ${PI_IMAGE}
+RUN command -v sudo || { apt-get update -q && apt-get install -qy --no-install-recommends sudo; }
+EOF
+docker run --rm --platform linux/arm64 --network none -v "${WORK}/pi:/pi:ro" mc-fw-pi-test bash /pi/run.sh || fail "install on arm64"
 pass "install on Debian 12 arm64 (emulated): v1, then v2; downgrade and unsigned refused, v2 stays active; then the switch to certificates"
+pass "install as deployer: only through 'install -', a cut-off or old-key image refused, no other command or setting allowed"
 echo "ALL CHECKS PASSED"
