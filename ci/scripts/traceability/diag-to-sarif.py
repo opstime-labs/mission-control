@@ -46,8 +46,8 @@ def add_rule(rules, rule_id, cwes):
 
 
 def from_cppcheck_xml(src):
-    # Our own report from our own cppcheck run, not data from elsewhere.
-    root = ET.parse(src).getroot()   # noqa: S314
+    # Our own report from our own cppcheck run, not data from elsewhere. Accepted for GitLab SAST too (MCO-77).
+    root = ET.parse(src).getroot()   # noqa: S314  # nosemgrep: bandit.B314
     ver = root.find("cppcheck")
     version, results, rules = (ver.get("version", "") if ver is not None else ""), [], {}
     levels = {"error": "error", "warning": "warning"}

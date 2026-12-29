@@ -29,7 +29,7 @@ The pipeline's Security tab needs Ultimate. The `gitlab_findings` job (MCO-91) t
 | No complete report | A test error, and the job shows a warning |
 
 * It is a view, not a gate: findings do not fail the job or the pipeline.
-* It does not know about triage. A finding marked false positive in DefectDojo still shows as failed here.
+* It does not know about triage in DefectDojo: a finding marked false positive there still shows as failed here. A finding [accepted in the code](#findings-accepted-in-the-code) does not show.
 * Failed tests in this job are findings. The unit tests are in the `build_and_test` row.
 
 **Status:** live. First run: [pipeline #177](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3247044336), 2026-12-25. The [job](https://gitlab.com/opstime-labs/mission-control/-/jobs/19310358155) passed and the tab showed 5 SAST findings as failed tests and "No findings" for secrets, next to the 12 unit tests. Tested only locally, with made-up reports: a found secret and a missing report (`ci/tests/gitlab-findings-junit-test.sh`).
@@ -46,13 +46,32 @@ These details come from a sandbox run before the merge, with the analyzer built 
 
 A finding marked false positive in DefectDojo stays that way on the next push (tested).
 
+That triage is lost when the code moves: DefectDojo 3.6.100 matches these findings by title, CWE, file, description and line number, so the same finding on another line is a new one. That is why the false positives are now accepted in the code.
+
+## Findings accepted in the code
+
+A `nosemgrep: <rule id>` comment on the line, or alone on the line above, takes one rule off that line. The reason stands next to it and goes through review like any other change.
+
+| Severity | Where | Rule | Why it is not a bug here |
+| :--- | :--- | :--- | :--- |
+| High | `sensor_frame_to_json()` in `src/native/sensor_hal.c` | `strlen()` on text that may not be terminated (CWE-126) | It runs only after cJSON reported success, and the text is then terminated inside the buffer. Buffer sizes 1 to 300 under AddressSanitizer: no over-read |
+| High | `check_json()` in `src/native/test_sensor_hal.c` | The same | It measures string literals in the test. Not shipped |
+| Medium | `read_sensor_frame()` in `src/native/sensor_hal.c` | `open()` can be a race (CWE-362) | See the table above |
+| Medium | `from_cppcheck_xml()` in `ci/scripts/traceability/diag-to-sarif.py` | XML parser (CWE-611) | See the table above |
+
+* Always name the rule. A bare `nosemgrep` would hide every rule on that line.
+* An accepted finding is not in `gl-sast-report.json`, so it is not in the evidence bundle or in the Tests tab either, and the next push closes it in DefectDojo. The record is this table and the Git history.
+* The other analyzers still check these lines.
+
+**Status:** tested in a sandbox with the analyzer built from GitLab's source (v6.48.0, rules v2.10.3): 4 findings before, 0 after. Not yet seen in a pipeline.
+
 ## On the 12 planted C bugs
 
 Same rule as in the [comparison](c-static-analysis.md): a finding must point at the BUG line.
 
 * It caught 3 of 12: heap overflow, format string, and the `access()`-then-`open()` race.
 * No other tool caught the race. With GitLab SAST the static tools together reach 11 of 12.
-* That hit is weak evidence. The rule flags any `open()`, so it also flags the fixed code in `sensor_hal.c`. It marks a place to review; it does not detect the race.
+* That hit is weak evidence. The rule flags any `open()`, so it also flagged the fixed code in `sensor_hal.c`. It marks a place to review; it does not detect the race.
 
 ## The other CI tools
 
