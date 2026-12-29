@@ -64,13 +64,13 @@ flowchart TB
 
 ## Results
 
-Measured on real runs up to 2026-12-22; sources are in [`docs/claims.md`](docs/claims.md).
+Measured on real runs up to 2026-12-22, the pipeline time on 2026-12-28; sources are in [`docs/claims.md`](docs/claims.md).
 
 * **7 of 7 tampered inputs refused** before each deploy: edited tarball, manifest, SBOM and provenance, and wrong file names.
 * **10 of 12 planted C bugs caught** by the three static analyzers together. CodeQL's security suite caught 0, which is why it adds to them and doesn't replace them.
 * **354 commits scanned for secrets.** 17 findings, all reviewed as false positives; no real secret found.
 * **0 HIGH or CRITICAL CVEs** in the shipped amd64 image, and 12 MEDIUM ones with no fix listed yet.
-* **About 6.5 minutes** of pipeline time from commit to verified deploy, not counting the wait for approval.
+* **About 8 minutes** of pipeline time from commit to verified K3s deploy, not counting the wait for approval.
 
 **Security metrics in Grafana:** latest pipeline runs, scanner coverage, open findings, time to fix (MTTR) and gate outcomes, read from DefectDojo, the evidence bundles, GitLab and GitHub. How each number is calculated: [`docs/security-metrics.md`](docs/security-metrics.md).
 

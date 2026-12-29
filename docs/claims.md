@@ -44,7 +44,7 @@ Reference runs, both of `main` on 2026-12-22:
 | 354 commits scanned | GitHub #214 `secret-scan`. It includes branch history, so it is higher than the commit count on `main` |
 | 17 findings, all false positives | [`secret-scanning-findings.md`](secret-scanning-findings.md) |
 | 0 HIGH/CRITICAL and 12 MEDIUM CVEs | `image-scan/digest-linux-amd64.json`, artifact of GitLab #127 `build_and_push_image` (12 CVE ids, 25 rows, because one CVE can affect several packages) |
-| About 6.5 minutes | GitLab #127 reports a duration of 394 seconds, which leaves out the wait for approval |
+| About 8 minutes | [GitLab #189](https://gitlab.com/opstime-labs/mission-control/-/pipelines/3258299424) deployed to K3s through Git and reports a duration of 488 seconds, which leaves out the wait for approval. The seven GitLab runs with this deploy took 451 to 538 seconds |
 
 ## Not proven by a public run
 
