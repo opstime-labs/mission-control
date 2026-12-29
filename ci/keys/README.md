@@ -30,5 +30,5 @@ Here the anchor is pinned in Git, and changes to `ci/keys/` should require revie
 ## Known limits
 - No signing key is stored in GitLab. CI can only ask Vault to sign, from protected main, with a 5-minute token.
 - One key per purpose, no expiry or revocation list yet.
-- `Jenkinsfile.infra` (first-time provisioning of a fresh Pi) and the `ci_controller` playbooks, run by hand, still use trust on first use (`accept-new`). Only the release pipelines pin the host key.
+- The `ci_controller` playbooks in `infra/ansible/`, run by hand, still use trust on first use (`accept-new`). Only the release pipelines pin the host key.
 - Verification runs on the CI runner, and with K3s again in the cluster: Kyverno uses `cosign.pub` too, so after a key change run `infra/k3s/setup-gitops.sh apply` again. The Pi pulls by the verified digest but does not re-verify on device.
