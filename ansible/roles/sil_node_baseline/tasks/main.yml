@@ -200,3 +200,29 @@
     enabled: yes
     state: stopped
   become: yes
+
+# ------------------------------------------------------------------------------
+# 7. WEEKLY CLEANUP OF UNUSED DOCKER IMAGES (MCO-102)
+#    On a node that is already in use, run only this part: --tags image-cleanup
+# ------------------------------------------------------------------------------
+- name: Install the image cleanup service and timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - docker-image-prune.service
+    - docker-image-prune.timer
+  become: yes
+  tags: image-cleanup
+
+- name: Enable the weekly image cleanup timer
+  ansible.builtin.systemd:
+    name: docker-image-prune.timer
+    enabled: yes
+    state: started
+    daemon_reload: yes
+  become: yes
+  tags: image-cleanup

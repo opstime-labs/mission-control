@@ -101,6 +101,13 @@ ansible-playbook -i ansible/inventory.ini ansible/provision_sil.yml \
   -u deployer \
   --ask-become-pass
 ```
+
+The baseline also installs `docker-image-prune.timer`. Every Sunday at 03:00 it removes Docker images that no container uses and that were built more than 7 days ago. A stopped container counts as using its image, so the standby slot can still be rolled back to. To add only the timer to a node that is already in use, from the repository root, as an account with full sudo rights (`deployer` may run only a few commands):
+
+```Bash
+cd ansible && ansible-playbook provision_sil.yml --tags image-cleanup \
+  -e ansible_user=pi --ask-pass --ask-become-pass
+```
 ## 4. Hardware-in-the-Loop (HIL) Pre-Flight Diagnostics
 Before any software container cutover is executed, Ansible checks the device nodes, free disk space and CPU temperature. To run the same checks by hand, plus a memory check:
 ```bash

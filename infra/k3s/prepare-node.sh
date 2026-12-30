@@ -2,7 +2,7 @@
 # Node side of the K3s deploy target (MCO-87). Run on each Raspberry Pi that should run the gateway:
 #   sudo ./prepare-node.sh
 # 1. checks what K3s needs   2. gives containerd the CA of the lab's Nexus registry (HTTPS, MCO-95)
-# 3. (re)starts k3s-agent and enables it at boot
+# 3. lets K3s remove images that no pod used for a week (MCO-102)   4. (re)starts k3s-agent, enables it at boot
 # It does not touch Docker, the blue/green containers or /opt/mission-control.
 set -euo pipefail
 [ "$EUID" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
@@ -32,6 +32,15 @@ fi
 install -d -m 755 "$(dirname "$FILE")"
 install -m 644 "$CA_SOURCE" "$CA"
 printf '%s\n' "$WANT" > "$FILE"
+# By default K3s removes unused images only when the disk is 85% full. Not "crictl rmi --prune" on a timer:
+# that also deletes the pause image, which every new pod needs. The week starts again when K3s restarts.
+KUBELET_DIR=/var/lib/rancher/k3s/agent/etc/kubelet.conf.d
+install -d -m 755 "$KUBELET_DIR"
+cat > "$KUBELET_DIR/50-image-gc.conf" <<'EOF'
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+imageMaximumGCAge: 168h
+EOF
 systemctl enable k3s-agent
 systemctl restart k3s-agent
 echo "Done. On the control plane, 'kubectl get nodes' should show this node as Ready within a minute."
