@@ -31,6 +31,9 @@ S="$(cd "$(dirname "$0")/.." && pwd)"
 
 # ------------------------------------------------------------------------------
 # 2. Generate ephemeral P-256 key & CSR in RAM (/dev/shm, never on disk)
+#    build.key: ECDSA NIST P-256 private key (0600); public key is derived from it.
+#    build.csr: embeds the derived public key + CN=mission-control-firmware, signed
+#               with build.key so Vault can verify proof of possession (ownership).
 # ------------------------------------------------------------------------------
 umask 077
 WORK="$(mktemp -d /dev/shm/fw-sign.XXXXXX)"; trap 'rm -rf "${WORK}"' EXIT INT TERM   # memory, never the disk
@@ -39,6 +42,13 @@ openssl req -new -key "${WORK}/build.key" -subj "/CN=mission-control-firmware" -
 
 # ------------------------------------------------------------------------------
 # 3. Request a 10-minute certificate from Vault PKI (token kept off argv)
+#    Vault verifies the CSR signature using the embedded public key, then returns:
+#      leaf.crt (data.certificate) — 10-minute end-entity cert for this build
+#      int.crt  (data.issuing_ca)  — Vault's intermediate CA that signed leaf.crt
+#    Both are packed into the image so the Pi (which only pins firmware-root.crt)
+#    can verify the full chain offline: Does firmware-root.crt trust int.crt?
+#     -> Does int.crt trust leaf.crt? > Does leaf.crt's public key verify the
+#    signature of the 1024-byte firmware header?
 # ------------------------------------------------------------------------------
 printf 'X-Vault-Token: %s\n' "${VAULT_TOKEN}" > "${WORK}/hdr"   # not on argv
 printf '{"common_name":"mission-control-firmware","exclude_cn_from_sans":true,"ttl":"%s","csr":"%s"}' \
@@ -67,6 +77,9 @@ echo "Signed with a build key, now deleted. Certificate $(openssl x509 -in "${WO
 
 # ------------------------------------------------------------------------------
 # 5. Request & verify RFC 3161 trusted timestamp over the signature hash
+#    DigiCert's public TSA only sees the SHA-256 hash of the signature (never the
+#    firmware). Plain HTTP is safe because the response is signed and verified
+#    against FIRMWARE_TSA_ROOT below (including nonce check to prevent replay).
 # ------------------------------------------------------------------------------
 openssl ts -query -data "${WORK}/sig" -sha256 -cert -out "${WORK}/ts.req" 2>/dev/null
 curl -sS -f --retry 3 --retry-all-errors --max-time 30 -H 'Content-Type: application/timestamp-query' \

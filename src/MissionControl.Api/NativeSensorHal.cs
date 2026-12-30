@@ -35,6 +35,7 @@ internal static partial class NativeSensorHal
         return IntPtr.Zero;
     }
 
+    // LibraryImport avoids runtime marshaling overhead and supports Native AOT
     [LibraryImport("sensor_hal", StringMarshalling = StringMarshalling.Utf8)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int read_sensor_frame(string devicePath, uint seq, out SensorFrame outFrame);
