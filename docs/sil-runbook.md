@@ -93,21 +93,33 @@ Grant the unprivileged deployer account access to Docker and hardware device bus
 sudo usermod -aG docker,i2c,gpio,dialout deployer
 ```
 ### Step 3: Run Automated Baseline Provisioning from Workstation
-From the development controller (ThinkPad WSL2), invoke the Day-0 configuration playbook:
+Run these from the repository root on the development controller (ThinkPad WSL2). Password login needs `sshpass`, and SSH must know the Pi's host key. The repository has that key:
+
+```Bash
+sudo apt-get install -y sshpass
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+grep -qxFf ci/keys/sil_known_hosts ~/.ssh/known_hosts 2>/dev/null || cat ci/keys/sil_known_hosts >> ~/.ssh/known_hosts
+```
+
+A newly imaged Pi has a new host key. Update `ci/keys/sil_known_hosts` first ([how](../ci/keys/README.md)).
+
+The full baseline creates the `deployer` account, so log in as an account with full sudo rights, here `pi`. The inventory sets the user to `deployer`, and `-u` does not override that; `-e ansible_user=pi` does.
 
 ```Bash
 ansible-playbook -i ansible/inventory.ini ansible/provision_sil.yml \
-  --private-key ~/.ssh/id_ed25519 \
-  -u deployer \
-  --ask-become-pass
+  -e ansible_user=pi --ask-pass --ask-become-pass \
+  -e deploy_ssh_pub_key=~/.ssh/id_ed25519.pub
 ```
 
-The baseline also installs `docker-image-prune.timer`. Every Sunday at 03:00 it removes Docker images that no container uses and that were built more than 7 days ago. A stopped container counts as using its image, so the standby slot can still be rolled back to. To add only the timer to a node that is already in use, from the repository root, as an account with full sudo rights (`deployer` may run only a few commands):
+On a node that is already in use, the full baseline leaves the watchdog stopped, unless it installed a changed watchdog script. The next Ansible deploy starts it again, or run `sudo systemctl start sil-watchdog.service` on the Pi.
+
+The baseline also installs `docker-image-prune.timer`. Every Sunday at 03:00 it removes Docker images that no container uses and that were built more than 7 days ago. A stopped container counts as using its image, so the standby slot can still be rolled back to. To install only the timer:
 
 ```Bash
-cd ansible && ansible-playbook provision_sil.yml --tags image-cleanup \
-  -e ansible_user=pi --ask-pass --ask-become-pass
+ansible-playbook -i ansible/inventory.ini ansible/provision_sil.yml \
+  --tags image-cleanup -e ansible_user=pi --ask-pass --ask-become-pass
 ```
+
 ## 4. Hardware-in-the-Loop (HIL) Pre-Flight Diagnostics
 Before any software container cutover is executed, Ansible checks the device nodes, free disk space and CPU temperature. To run the same checks by hand, plus a memory check:
 ```bash
