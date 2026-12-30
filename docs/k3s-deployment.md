@@ -53,7 +53,7 @@ Limits:
 * The Argo CD image is pinned by version, not by digest. Kyverno and redis are pinned by digest.
 * The CI token and the deploy key are stored secrets, not OIDC.
 * The nodes and Kyverno check the certificate of Nexus against the homelab CA. When that CA is replaced, run `prepare-node.sh` and `setup-gitops.sh apply` again.
-* `prepare-node.sh` lets a node remove images that no pod used for a week. The week starts again when K3s restarts. A rollback to a removed image pulls it from Nexus again.
+* `prepare-node.sh` lets a node remove images that no pod used for a week. The week starts again when K3s restarts. The pause image, which every new pod needs, is protected by name, so run the script again after a K3s upgrade. A rollback to a removed image pulls it from Nexus again.
 * The control plane is one node, and Argo CD and Kyverno run there with one replica each.
 * Jenkins has no `K3S` option, on purpose: it does not sign its images, so Kyverno would refuse them.
 
