@@ -140,12 +140,13 @@
   ansible.builtin.debug:
     msg: "Target container coordinate -> {{ full_image_ref }}"
 
+# unless-stopped, not always: with always, a Docker restart or a reboot also starts the stopped standby slot.
 - name: Ensure target idle slot container is running
   community.docker.docker_container:
     name: "mc-{{ target_slot }}"
     image: "{{ full_image_ref }}"
     state: started
-    restart_policy: always
+    restart_policy: unless-stopped
     network_mode: host
     env:
       ASPNETCORE_URLS: "http://0.0.0.0:{{ target_port }}"
@@ -156,7 +157,7 @@
     name: "mc-{{ target_slot }}"
     image: "{{ release_image_ref }}"
     state: started
-    restart_policy: always
+    restart_policy: unless-stopped
     published_ports:
       - "0.0.0.0:{{ target_port }}:8080"
     env:

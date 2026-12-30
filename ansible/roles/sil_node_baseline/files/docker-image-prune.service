@@ -1,0 +1,12 @@
+# Removes Docker images that no container uses (MCO-102). Started weekly by docker-image-prune.timer.
+# -a is needed: without it Docker keeps old tags and images pulled by digest, which is how releases arrive.
+# A stopped container still counts as "in use", so the standby slot keeps its image for a rollback.
+# until=168h: only images built more than 7 days ago.
+[Unit]
+Description=Remove Docker images that no container uses
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker image prune -a -f --filter until=168h
