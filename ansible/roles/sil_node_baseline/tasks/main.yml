@@ -3,16 +3,7 @@
 # DAY-0 HARDWARE-IN-THE-LOOP & SIL BASELINE COMMISSIONING
 # Target: Raspberry Pi 400 (Debian ARM64 SIL Target Node)
 # Governance: Controlled Goods Program (CGP) & IEEE 828 Configuration Management
-# Command line example: Initial Day-0 bootstrap run (authenticating via initial admin user to create 'deployer')
-#  ansible-playbook -i ansible/inventory.ini ansible/provision_sil.yml \
-#  -u pi \
-#  --ask-pass \
-#  --ask-become-pass \
-#  -e "deploy_ssh_pub_key=~/.ssh/id_ed25519.pub"
-# Command line example: Day-2 verification run using the newly created deployer account
-# ansible-playbook -i ansible/inventory.ini ansible/provision_sil.yml \
-#  --private-key ~/.ssh/id_ed25519 \
-#  -u deployer
+# Commands: docs/sil-runbook.md, section 3. On a node in use, a full run can leave the watchdog stopped: see there.
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
@@ -23,6 +14,7 @@
     name: "{{ item }}"
     state: present
   loop:
+    - "{{ deploy_group | default('deployer') }}"
     - docker
     - i2c
     - gpio
@@ -142,7 +134,7 @@
 # ------------------------------------------------------------------------------
 - name: Deploy versioned host teardown and sanitization script
   ansible.builtin.copy:
-    src: teardown-sil.sh
+    src: "{{ playbook_dir }}/../infra/scripts/teardown-sil.sh"
     dest: "{{ app_base_dir }}/bin/teardown-sil.sh"
     owner: root
     group: "{{ deploy_group | default('deployer') }}"
