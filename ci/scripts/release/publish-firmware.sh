@@ -36,8 +36,9 @@ fi
 # 3. Sign in Vault, assemble .img, then drop tokens immediately
 #    firmware-image.sh only creates the three unsigned pieces (${NAME}.header,
 #    ${NAME}.payload, ${NAME}.img.cdx.json). The signing script takes that
-#    .header, signs it in Vault, and combines signature + header + payload into
-#    the final firmware_dist/${NAME}.img (verified and uploaded in steps 4 & 5).
+#    .header, signs it in Vault, and combines 2 X.509 DER certificates (leaf + intermediate)
+#    + signature + RFC 3161 trusted timestamp + header + payload into the final firmware_dist/${NAME}.img 
+#    (verified and uploaded in steps 4 & 5).
 # ------------------------------------------------------------------------------
 VAULT_TOKEN="$("${S}/auth/vault-login.sh")"
 VAULT_TOKEN="${VAULT_TOKEN}" "${S}/sign/${SIGN}" "firmware_dist/${NAME}.header"
