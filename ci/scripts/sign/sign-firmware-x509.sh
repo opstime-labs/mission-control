@@ -32,24 +32,23 @@ S="$(cd "$(dirname "$0")/.." && pwd)"
 # ------------------------------------------------------------------------------
 # 2. Generate ephemeral P-256 key & CSR in RAM (/dev/shm, never on disk)
 #    build.key: ECDSA NIST P-256 private key (0600); public key is derived from it.
-#    build.csr: embeds the derived public key + CN=mission-control-firmware, signed
-#               with build.key so Vault can verify proof of possession (ownership).
+#    build.csr: Embeds the derived public key + identity metadata CN=mission-control-firmware,
+#               self-signed with build.key so Vault can verify proof of possession (ownership).
 # ------------------------------------------------------------------------------
 umask 077
 WORK="$(mktemp -d /dev/shm/fw-sign.XXXXXX)"; trap 'rm -rf "${WORK}"' EXIT INT TERM   # memory, never the disk
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${WORK}/build.key" 2>/dev/null
 openssl req -new -key "${WORK}/build.key" -subj "/CN=mission-control-firmware" -out "${WORK}/build.csr"
 
-# ------------------------------------------------------------------------------
-# 3. Request a 10-minute certificate from Vault PKI (token kept off argv)
-#    Vault verifies the CSR signature using the embedded public key, then returns:
-#      leaf.crt (data.certificate) — 10-minute end-entity cert for this build
-#      int.crt  (data.issuing_ca)  — Vault's intermediate CA that signed leaf.crt
-#    Both are packed into the image so the Pi (which only pins firmware-root.crt)
-#    can verify the full chain offline: Does firmware-root.crt trust int.crt?
-#     -> Does int.crt trust leaf.crt? > Does leaf.crt's public key verify the
-#    signature of the 1024-byte firmware header?
-# ------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------------------------
+# 3. Request a 10-minute X.509 certificate (leaf.crt) from Vault PKI (token kept off argv)
+#    Vault processes the CSR in three steps:
+#      1. Verifies public key ownership (proof-of-possession) via the CSR signature.
+#      2. Builds `leaf.crt` (10m TTL) embedding the verified public key and identity metadata.
+#      3. Signs `leaf.crt` with its Intermediate CA private key and returns it along with `int.crt`.
+#    Both certs are bundled into the image so the Pi (pinning only `firmware-root.crt`)
+#    can verify the chain offline: Root CA -> int.crt -> leaf.crt -> 1024B header signature.
+# ----------------------------------------------------------------------------------------------
 printf 'X-Vault-Token: %s\n' "${VAULT_TOKEN}" > "${WORK}/hdr"   # not on argv
 printf '{"common_name":"mission-control-firmware","exclude_cn_from_sans":true,"ttl":"%s","csr":"%s"}' \
   "${FIRMWARE_CERT_TTL:-10m}" "$(awk '{printf "%s\\n", $0}' "${WORK}/build.csr")" > "${WORK}/body.json"
