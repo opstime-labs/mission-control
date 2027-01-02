@@ -19,13 +19,21 @@
 #   SBOM_NATIVE_PATH                 path of our native library in the image (default
 #                                    app/libsensor_hal.so); "none" for images without it (builder)
 #   TRIVY_IMAGE, CRANE_IMAGE         pinned in ci/tool-images.conf
+
 set -euo pipefail
+
+# ------------------------------------------------------------------------------
+# 1. Load shared library helpers (pinned tool images & Nexus CA flags)
+# ------------------------------------------------------------------------------
 SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/tool-images.sh
 . "${SCRIPTS}/lib/tool-images.sh"   # TRIVY_IMAGE, CRANE_IMAGE (pinned)
 # shellcheck source=../lib/nexus-ca.sh
-. "${SCRIPTS}/lib/nexus-ca.sh"   # NEXUS_CACERT, NEXUS_CA_FLAGS
+. "${SCRIPTS}/lib/nexus-ca.sh"      # NEXUS_CACERT, NEXUS_CA_FLAGS
 
+# ------------------------------------------------------------------------------
+# 2. Parse arguments, enforce digest-only ref, and initialize defaults
+# ------------------------------------------------------------------------------
 REF="${1:?usage: sbom-image.sh <registry/repo@sha256:...> [platform ...]}"
 shift
 PLATFORMS=("$@")
@@ -36,14 +44,17 @@ RUNNER="${SBOM_RUNNER:-docker}"
 SBOM_DIR="${SBOM_DIR:-sbom}"
 NATIVE_PATH="${SBOM_NATIVE_PATH:-app/libsensor_hal.so}"   # Dockerfile: WORKDIR /app, next to the .dll
 COMMIT="${GIT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
+
 mkdir -p "${SBOM_DIR}"
 
+# ------------------------------------------------------------------------------
+# 3. Generate base CycloneDX SBOM via Trivy (inventory only, no DB scan)
+# ------------------------------------------------------------------------------
 trivy_sbom() {   # trivy_sbom <platform>  -> CycloneDX JSON on stdout
   local insecure=()
   [ "${TRIVY_INSECURE:-false}" = "true" ] && insecure=(--insecure)
   # No --scanners: a CycloneDX SBOM is an inventory; no vulnerability DB is needed.
-  local args=(image --image-src remote --platform "$1" --format cyclonedx --quiet
-              --cache-backend memory "${insecure[@]}" "${REF}")
+  local args=(image --image-src remote --platform "$1" --format cyclonedx --quiet --cache-backend memory "${insecure[@]}" "${REF}")
   case "${RUNNER}" in
     local)  trivy "${args[@]}" ;;
     docker) docker run --rm --network host -e TRIVY_USERNAME -e TRIVY_PASSWORD "${NEXUS_CA_FLAGS[@]}" \
@@ -52,6 +63,9 @@ trivy_sbom() {   # trivy_sbom <platform>  -> CycloneDX JSON on stdout
   esac
 }
 
+# ------------------------------------------------------------------------------
+# 4. Extract and SHA-256 hash the first-party native library from the image
+# ------------------------------------------------------------------------------
 native_sha256() {   # native_sha256 <platform>  -> hex digest of libsensor_hal.so in that image
   # shellcheck disable=SC2016  # expanded by the inner sh, not here
   local script='
@@ -70,21 +84,27 @@ native_sha256() {   # native_sha256 <platform>  -> hex digest of libsensor_hal.s
   esac
 }
 
+# ------------------------------------------------------------------------------
+# 5. Build per-platform CycloneDX SBOMs and attach native library metadata
+# ------------------------------------------------------------------------------
 for platform in "${PLATFORMS[@]}"; do
   out="${SBOM_DIR}/sbom-${platform//\//-}.cdx.json"
   echo "--> [SBOM] ${REF} (${platform})"
   trivy_sbom "${platform}" > "${out}.trivy"
+
   if [ "${NATIVE_PATH}" = "none" ]; then   # no first-party native code in this image
     python3 -I "${SCRIPTS}/lib/sbom_add_native.py" --platform-only "${out}.trivy" "${out}" "${platform}"
     rm -f "${out}.trivy"
     echo "    $(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["components"]))' "${out}") components -> ${out}"
     continue
   fi
+
   sha="$(native_sha256 "${platform}")"
   # sha256 of empty input = the file was not in the image: fail rather than record a lie.
   if [ -z "${sha}" ] || [ "${sha}" = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]; then
     echo "SBOM FAILED: /${NATIVE_PATH} not found in ${REF} (${platform})" >&2; exit 1
   fi
+
   python3 -I "${SCRIPTS}/lib/sbom_add_native.py" "${out}.trivy" "${out}" \
     "/${NATIVE_PATH}" "${sha}" "${COMMIT}" "${platform}"
   rm -f "${out}.trivy"
